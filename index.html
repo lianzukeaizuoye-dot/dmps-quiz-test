@@ -136,6 +136,11 @@ dl.facts dd{margin:0;font-weight:700}
 .choices{display:grid;gap:8px}
 .choices .btn{min-height:52px;justify-content:flex-start;text-align:left;font-size:16px;padding:8px 16px}
 .subacts{display:flex;justify-content:space-between;margin-top:10px}
+/* 初心者モードの候補 */
+ul.sug{list-style:none;margin:6px 0 0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+ul.sug li + li{border-top:1px solid var(--line)}
+ul.sug button{appearance:none;display:block;width:100%;text-align:left;padding:10px 14px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;overflow-wrap:anywhere}
+ul.sug li.on button,ul.sug button:hover{background:var(--primary-soft)}
 
 /* result */
 .result{text-align:center;padding:8px 0 4px}
@@ -321,6 +326,18 @@ function storeNs(pathname, hostname, protocol){
   return seg.replace(/[^a-z0-9_-]/g, '').slice(0, 40) || '_';
 }
 const STORE_NS = storeNs(location.pathname, location.hostname, location.protocol);
+/* 公開データ（cards.csv.gz）を自動で取りに行くページか。テスト用ページ（/dmps-quiz-test/）だけ有効で、本番（/dmps-quiz/）・ルート直下・その他のパスでは無効
+   （本番ではカードデータを主催者が自分の端末に読み込み、大会で渡すかを主催者が決める）。ローカル開発（localhost / 127.0.0.1 と file://）は有効にする
+   （file:// は pubCanLoad で取得しない）。ただし本番のパスはホストに関係なく無効。パスの見方は storeNs と同じ。テストから呼べるように純粋関数にしている */
+function pubAutoOf(pathname, hostname, protocol){
+  const m = /^\/([^/]+)(\/|$)/.exec(String(pathname || ''));
+  if(m && m[1].toLowerCase() === 'dmps-quiz') return false;
+  if(String(protocol || '') === 'file:') return true;
+  const h = String(hostname || '').toLowerCase();
+  if(h === 'localhost' || h === '127.0.0.1') return true;
+  return storeNs(pathname, hostname, protocol) === 'dmps-quiz-test';
+}
+const PUB_AUTO = pubAutoOf(location.pathname, location.hostname, location.protocol);
 const nsKey = k => STORE_NS ? `${k}@${STORE_NS}` : k;  // IndexedDB の名前と localStorage のキーの後ろに付ける
 function loadJSON(k, d){ try{ const v = localStorage.getItem(nsKey(k)); return v ? Object.assign(clone(d), JSON.parse(v)) : clone(d); }catch(e){ return clone(d); } }
 function saveJSON(k, v){ try{ localStorage.setItem(nsKey(k), JSON.stringify(v)); }catch(e){} }
@@ -345,7 +362,7 @@ let settings = loadJSON('dmpq-settings', {th2:0.6, th3:0.3, margin:0.1, article:
 // カード別の成績は、id が __proto__ などでも壊れないようにプロトタイプのないオブジェクトに入れる（保存形式は変わらない）
 const statCards = o => Object.assign(Object.create(null), o && typeof o === 'object' && !Array.isArray(o) ? o : {});
 let stats = loadJSON('dmpq-stats', {total:0, correct:0, cards:{}}); stats.cards = statCards(stats.cards);
-let quizCfg = loadJSON('dmpq-quiz', {formats:['ft','spec'], customFields:['civ','cost','power'], civs:[], sets:[], count:10, mode:'free', play:'normal', time:60});
+let quizCfg = loadJSON('dmpq-quiz', {formats:['ft','spec'], customFields:['civ','cost','power'], civs:[], sets:[], count:10, mode:'free', play:'normal', time:60, narrow:false, ncost:10, npower:15000, nexcl:true, beginner:false});
 // 以前の設定（収録弾を1つだけ選ぶ set）を、複数選べる sets に移す。空の配列は「すべて」
 if(Object.prototype.hasOwnProperty.call(quizCfg, 'set')){ if(typeof quizCfg.set === 'string' && quizCfg.set && !(Array.isArray(quizCfg.sets) && quizCfg.sets.length)) quizCfg.sets = [quizCfg.set]; delete quizCfg.set; }
 quizCfg.sets = Array.isArray(quizCfg.sets) ? quizCfg.sets.filter(v => typeof v === 'string' && v) : [];
@@ -353,6 +370,7 @@ quizCfg.sets = Array.isArray(quizCfg.sets) ? quizCfg.sets.filter(v => typeof v =
 const PRACTICE_TIMES = [30, 60, 120];
 quizCfg.play = ['theme', 'nsen'].includes(quizCfg.play) ? quizCfg.play : 'normal';  // nsen は「○○のカードn選」の練習
 quizCfg.time = PRACTICE_TIMES.includes(quizCfg.time) ? quizCfg.time : 60;
+quizCfg.beginner = quizCfg.beginner === true;  // 初心者モード（回答欄にカード名の候補を出す）
 // 「すべて解除」の状態。空の配列（＝すべて）と区別するため、収録弾の名前にならない値だけを入れる（どのカードにも当たらないので範囲は0件）
 const SETS_NONE = '\u0000none';
 const setsNone = () => quizCfg.sets.length > 0 && quizCfg.sets.every(x => x === SETS_NONE);
@@ -378,6 +396,7 @@ function norm(s){
   if(!s) return '';
   s = String(s).normalize('NFKC').toLowerCase().replace(/[\uFE0E\uFE0F]/g, '');  // 異体字セレクタ（✖︎ の U+FE0E など）は除く
   s = s.replace(/[×✕✖⨯]/g, 'x');  // かけ算の記号（スパーク×スパーク など）は x と同じにする
+  s = s.replace(/ζ/g, 'z');  // ギリシャ文字のゼータ（Ζ は小文字にして ζ）は z と同じにする（全角のＺは NFKC で z になる）
   s = s.replace(/[\u30A1-\u30F6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
   s = s.replace(/[‐‑‒–—―−\-〜~─━ｰ]/g, 'ー');  // 横線（罫線の ─ ━ を含む）は長音にそろえる
   s = s.replace(/[\s・･=＝゠≒≠《》〈〉「」『』【】\[\]()（）!！?？、。,.:：;；'"’‘“”☆★♪]/g, '');
@@ -431,16 +450,17 @@ function judgeName(input, ans, hintUsed){
   // ツインパクトはもう片面の名前で答えても同じカード。一致度は両面の良いほうを使う
   let sc = cardScore(q, ans, 0, qc);
   if(ans._twin && !sc.exact){ const st = cardScore(q, ans._twin, 0, qc); if(st.exact || st.score > sc.score) sc = st; }
+  if(ans._twin && !sc.exact && twinKeys(ans).includes(q)) sc = {exact:true, score:1, near:false};  // ツインパクトは「A/B」の形で答えてもよい
   let res;
   if(sc.exact) res = {g:'◎'};
-  else if(partCards(q).some(c => c._grp === ans._grp)) res = {g:'○', msg:'部分一致で○'};  // 名前の一部（空白で区切った部分・カタカナ部分）で1枚に決まる
+  else if(partCards(q).some(c => c._ngrp === ans._ngrp)) res = {g:'○', msg:'部分一致で○'};  // 名前の一部（空白で区切った部分・カタカナ部分）で1枚に決まる
   else {
     // 正解と1文字違い、または一致度が th3 未満なら、判定に効くのはほかのカードとの完全一致と1文字違いだけ
     // それ以外は、正解との一致度より margin 以上低いカードは best にしても結果が変わらないので枝刈りする
     const full = !sc.near && sc.score >= settings.th3, low = sc.score - settings.margin - 1e-9;
     let best = null, bestS = -1, bestExact = false, near = null;
     for(const c of cards){
-      if(c === ans || c._norm === ans._norm || c._grp === ans._grp) continue;
+      if(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp) continue;  // 同じ名前のまとまり（ツインパクトの両面と、片面と同じ名前の単独のカード）は比べない
       if(!full){
         if(c._keys.includes(q)){ best = c; bestExact = true; break; }
         if(sc.near && !near && nearCard(qc, c)) near = c;
@@ -485,9 +505,9 @@ function buildKeys(c){
   c._keys = [...ks]; c._keyChars = c._keys.map(chars); c._norm = norm(c.name);
 }
 /* 部分一致：カード名を空白で区切った各部分と、カタカナの連続部分（長音・中黒・＝などを挟んでもつながる最長の列）を norm したもの（部分キー）
-   norm 後2文字以下と、カード名全体と同じものは使わない。PART_INDEX は キー → {grps:名前（同一カードキー）の集合, cards:そのキーを部分キーに持つカード}
+   norm 後2文字以下と、カード名全体と同じものは使わない。PART_INDEX は キー → {grps:名前（_ngrp）の集合, cards:そのキーを部分キーに持つカード}
    grps には全カードの名前・読み・別名のキーも入れる（ほかのカードの名前と同じ部分キーは1枚に決まらない） */
-let PART_INDEX = new Map();
+let PART_INDEX = new Map(), SUG = null;  // SUG は初心者モードの候補の索引（sugIndex で作る）
 const KANA_RUN_RE = /[ァ-ヺヽ-ヿ](?:[ァ-ヺーヽ-ヿ]|[・゠=\-‐−](?=[ァ-ヺーヽ-ヿ]))*/g;
 const PART_NAME_MAX = 200;  // これより長い名前からは部分キーを作らない（索引が大きくなりすぎないように）
 function partKeys(c){
@@ -499,10 +519,19 @@ function partKeys(c){
 function buildPartIndex(){
   PART_INDEX = new Map();
   const at = k => { let e = PART_INDEX.get(k); if(!e){ e = {grps:new Set(), cards:[]}; PART_INDEX.set(k, e); } return e; };
-  for(const c of cards){ for(const k of c._keys) at(k).grps.add(c._grp); for(const k of partKeys(c)){ const e = at(k); e.grps.add(c._grp); e.cards.push(c); } }
+  for(const c of cards){ for(const k of c._keys) at(k).grps.add(c._ngrp); for(const k of partKeys(c)){ const e = at(k); e.grps.add(c._ngrp); e.cards.push(c); } }
+  SUG = null;  // 初心者モードの候補の索引も作り直す（名前・読みのキーが変わるため）
 }
-// 部分キー q が1つのカード（ツインパクトは両面で1つ）にだけ当たるとき、そのカードの面の一覧。当たらなければ空
+// 部分キー q が1つの名前（_ngrp。ツインパクトは両面と、片面と同じ名前の単独のカードで1つ）にだけ当たるとき、そのカードの面の一覧。当たらなければ空
 const partCards = q => { const e = PART_INDEX.get(q); return e && e.grps.size === 1 ? e.cards : []; };
+// ツインパクトを「A/B」の形（どちらの順でも）で答えたときのキー（norm は「/」「／」を残すので、norm(A/B) は norm(A)/norm(B) になる）
+const twinKeys = c => c._twin ? [c._norm + '/' + c._twin._norm, c._twin._norm + '/' + c._norm] : [];
+// 同じ名前の単独のカードとツインパクトの面のどちらにも当たるときに、どちらとして扱うか（list は同じ名前・同じカードの面）
+// 単独のカードを先に見て、まだ出ていない（used（_grp の集合）に無い）有効なものを選ぶ。どれも出ていれば最初の有効なもの（呼び出し側で既出にする）。有効なものが無ければ先頭
+function pickFace(list, ok, used){
+  const order = [...list.filter(c => !c._twin), ...list.filter(c => c._twin)];
+  return order.find(c => ok(c) && !(used && used.has(c._grp))) || order.find(ok) || order[0];
+}
 const civKey = c => [...c.civ].sort().join('/');
 const FIELD = {
   civ:{label:'文明', get:c => c.civ.length ? civKey(c) : null, show:c => pips(c.civ) + ' ' + esc(c.civ.join('/'))},
@@ -532,11 +561,12 @@ function rebuild(){
   cards.forEach(buildKeys);
   byId = new Map(cards.map(c => [c.id, c]));
   // ツインパクト：互いの id を twin_id に持つ2枚を1枚のカードとして扱う（_grp は両面の _norm をソートして名前に出ない \u0000 で結合。片面だけなら _norm）
-  // ツインパクトの片面と同じ名前の単独のカード（再録）も、同じ _grp にまとめる（被り・既出・正解一覧を名前の比較とそろえる）
+  // ツインパクトの片面と同じ名前の単独のカード（再録）は、別のカード（別の _grp）として扱う（お題では別々の答え。どちらとして扱うかは pickFace）
+  // _ngrp は名前のまとまり（ツインパクトと、片面と同じ名前の単独のカードを1つにまとめる）。部分一致の索引と、名前の1文字違いで1枚に決まるかの判定に使う
   for(const c of cards){ const t = c.twin_id && byId.get(c.twin_id); c._twin = t && t !== c && t.twin_id === c.id ? t : null; }
   const twinGrp = new Map();
-  for(const c of cards) if(c._twin){ c._grp = [c._norm, c._twin._norm].sort().join('\u0000'); if(!twinGrp.has(c._norm)) twinGrp.set(c._norm, c._grp); }
-  for(const c of cards) if(!c._twin) c._grp = twinGrp.get(c._norm) || c._norm;
+  for(const c of cards) if(c._twin){ c._grp = c._ngrp = [c._norm, c._twin._norm].sort().join('\u0000'); if(!twinGrp.has(c._norm)) twinGrp.set(c._norm, c._grp); }
+  for(const c of cards) if(!c._twin){ c._grp = c._norm; c._ngrp = twinGrp.get(c._norm) || c._norm; }
   // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
   if(play.ak){ play.ak = null; play.notice = 'カードデータが変わったため、アキネイターを最初からやり直します。'; }
   play.tier = null;
@@ -546,9 +576,33 @@ function rebuild(){
   customCache = null;
   $('#meta').textContent = `${cards.length}枚${dataSource === 'sample' ? '（サンプル）' : ''}`;
 }
-function rangeCards(){
+/* 出題範囲を絞る（コスト N 以下・パワー N 以下・特殊なカードを除く）。設定は一人用（quizCfg）と大会（partyCfg）で別々に持ち、キーは narrow・ncost・npower・nexcl */
+const NARROW_KEYS = ['ncost', 'npower'];  // < > のボタンで変えられる値（許可リスト）
+const NARROW_RANGE = {ncost:{min:0, max:99, step:1, def:10}, npower:{min:0, max:99000, step:1000, def:15000}};
+const intIn = (v, r) => Number.isInteger(v) && v >= r.min && v <= r.max && (!r.step || v % r.step === 0) ? v : r.def;  // 刻み（step）に合わない値も既定値
+// 保存値や受け取った値を確かめて、想定外なら既定に戻す（narrow は既定オフ、nexcl は既定オン）
+function cleanNarrow(cfg){ cfg.narrow = cfg.narrow === true; cfg.ncost = intIn(cfg.ncost, NARROW_RANGE.ncost); cfg.npower = intIn(cfg.npower, NARROW_RANGE.npower); cfg.nexcl = typeof cfg.nexcl === 'boolean' ? cfg.nexcl : true; return cfg; }
+// < > で1段階（コストは1、パワーは1000）動かした値。端は範囲に収める（パワーの上限は 99000）
+function narrowStep(k, v, dir){ const r = NARROW_RANGE[k]; return dir > 0 ? Math.min(r.max, (Math.floor(v / r.step) + 1) * r.step) : Math.max(r.min, (Math.ceil(v / r.step) - 1) * r.step); }
+// 絞り込みの条件（オフなら null）
+const narrowOf = cfg => cfg && cfg.narrow === true ? {cost:cfg.ncost, power:cfg.npower, excl:cfg.nexcl !== false} : null;
+// 「特殊なカードを除外する」の対象：ゴッド・リンクで合体した後のゴッド（テキストの先頭が「（《X》と《Y》がリンク中）」）・サイキック・スーパー・クリーチャー・
+// ゴッドカード（種類がゴッド。リンク用のコスト0のカード）・禁断・ドルマゲドン（名前か種類）。リンク前のゴッド（ゴッド・クリーチャー）は除かない
+// 禁断は禁断系の特殊カードだけ：禁断の鼓動・最終禁断フィールド・最終禁断クリーチャーと、禁断解放で裏返って出る禁断クリーチャー（伝説の禁断 ドキンダムX）。
+// ふつうに召喚する禁断クリーチャー（禁断機関 VV-8）や、名前・種族に「禁断」を含むだけのカードは除かない
+const LINKED_GOD_RE = /^（《[^《》]+》(?:と《[^《》]+》)+がリンク中）/;
+const FORBIDDEN_TYPES = ['禁断の鼓動', '最終禁断フィールド', '最終禁断クリーチャー'];
+const isForbiddenSpecial = c => FORBIDDEN_TYPES.includes(c.type) || (c.type === '禁断クリーチャー' && c.text.includes('禁断解放'));
+const narrowExcluded = c => c.type === 'ゴッド' || LINKED_GOD_RE.test(c.text) || c.type.includes('サイキック・スーパー・クリーチャー')
+  || c.name.includes('ドルマゲドン') || c.type.includes('ドルマゲドン') || isForbiddenSpecial(c);
+// パワーの無いカード（呪文など）はパワーの条件では除かない
+const narrowOk = (c, nr) => !nr || (c.cost <= nr.cost && (c.power == null || c.power <= nr.power) && !(nr.excl && narrowExcluded(c)));
+cleanNarrow(quizCfg);  // 保存済みの一人用の設定を確かめる（大会の設定は partyCfg を読み込んだところで確かめる）
+const narrowText = nr => nr ?`コスト${nr.cost}以下・パワー${nr.power}以下${nr.excl ? '（特殊なカード（リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）を除く）' : ''}` : '';
+// 出題範囲。nr は絞り込みの条件（既定は一人用の設定。大会の主催者は partyNarrow() を渡す）
+function rangeCards(nr = narrowOf(quizCfg)){
   const sets = new Set(quizCfg.sets);
-  return cards.filter(c => (!searchRange || searchRange.has(c.id)) && (!quizCfg.civs.length || c.civ.some(x => quizCfg.civs.includes(x))) && (!sets.size || c.set.some(x => sets.has(x))));
+  return cards.filter(c => (!searchRange || searchRange.has(c.id)) && (!quizCfg.civs.length || c.civ.some(x => quizCfg.civs.includes(x))) && (!sets.size || c.set.some(x => sets.has(x))) && narrowOk(c, nr));
 }
 function eligible(fmt, range){ if(fmt === 'num') return range; const s = fmt === 'custom' ? customUniq() : UNIQ[fmt]; return range.filter(c => s.has(c.id)); }
 const uniqVals = f => [...new Set(cards.flatMap(f))].filter(Boolean);
@@ -757,6 +811,7 @@ async function makeEnc(){
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
    中身は取り込んだカードから作り直した14列の CSV（cardsToCsv。cards.enc の平文と同じ）を gzip したもの。
    index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開いたときに取得し、手元がサンプルか前回の公開データのときだけ取り込む。
+   取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
    合言葉での受け取り（cards.enc）は、置いてあってもいつでも使える。
    上限は cards.enc と同じ（gzip のままならダウンロード20MiB・展開後50MiB。ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
 const PUB_FILE = 'cards.csv.gz', PUB_MAKE_LABEL = '公開用ファイル（暗号化なし）cards.csv.gz を作る';
@@ -797,6 +852,7 @@ async function readPubBody(stream){
 }
 // 取得して展開する。取り込めるときは {csv, hash}（hash は展開後のバイト列の SHA-256）、取り込めないときは {state}
 async function fetchPub(){
+  if(!PUB_AUTO) return {state:'off'};  // 念のためここでも止める（本番では cards.csv.gz を要求しない）
   let res;
   try{ res = await fetch(PUB_FILE, {cache:'no-cache', mode:'same-origin', credentials:'same-origin'}); }catch(e){ return {state:'none'}; }
   if(!res.ok || !res.body){ try{ if(res.body) await res.body.cancel(); }catch(e){} return {state:'none'}; }
@@ -817,6 +873,7 @@ async function fetchPub(){
 // 公開データの取得と取り込み。force でないときは、手元にデータが無いか、前回この公開データから取り込んで中身が違うときだけ取り込む
 // force（「公開データを読み込む」）は、利用者が確かめたうえで手元のデータを上書きする
 async function loadPub(force = false){
+  if(!PUB_AUTO){ pubState = 'off'; pubPending = false; return; }  // 本番などでは取りに行かない（ボタン・保留からの呼び出しも止める）
   if(pubBusy) return;
   if(pubBlocked()){ pubState = 'blocked'; pubShow(); return; }
   if(!pubCanLoad()){ pubState = 'unsupported'; pubShow(); return; }
@@ -852,6 +909,7 @@ const pubRun = (force = false) => loadPub(force).catch(() => { pubBusy = false; 
 // 保留した自動読み込みを、クイズが終わって（設定画面に戻って）から1回だけ試す（render の最後で呼ぶ）
 function pubRetry(){ if(pubPending && !pubBusy && !quizBusy()){ pubPending = false; setTimeout(() => pubRun(), 0); } }
 function pubHTML(){
+  if(!PUB_AUTO) return '';  // 本番などでは公開データの状態を出さない
   const org = dataSource === 'sample' ? '' : `いまのデータの出所：${esc(own(ORIGIN_LABEL, dataOrigin) || '不明')}。`;
   return `<p class="note">${org}公開データ（${esc(PUB_FILE)}）：${esc(own(PUB_TEXT, pubState) || PUB_TEXT.idle)}</p>
     <div class="row"><button class="btn" data-act="pub-refetch" ${pubBusy ? 'disabled' : ''}>公開データを取得し直す</button>${pubState === 'held' ? `<button class="btn" data-act="pub-load" ${pubBusy ? 'disabled' : ''}>公開データを読み込む</button>` : ''}</div>`;
@@ -889,6 +947,14 @@ const FORMATS = [
 ];
 const FMT_LABEL = Object.fromEntries(FORMATS.map(f => [f[0], f[1]]));
 function saveCfg(){ saveJSON('dmpq-quiz', quizCfg); }
+// 「出題範囲を絞る」の欄（一人用は scope 'q'、大会の設定は 'p'）。値は cleanNarrow 済みの整数・真偽値だが esc を通す
+function narrowHTML(cfg, scope){
+  const step = (k, label) => `<div><h3>${label}</h3><div class="rangebox"><button class="btn" data-act="${scope}narrow" data-k="${k}" data-v="-1" aria-label="${label}を下げる">&lt;</button><b style="min-width:4.5em;text-align:center">${esc(cfg[k])}</b><button class="btn" data-act="${scope}narrow" data-k="${k}" data-v="1" aria-label="${label}を上げる">&gt;</button></div></div>`;
+  return `<label class="check"><input type="checkbox" data-${scope}narrow="narrow" ${cfg.narrow ? 'checked' : ''}>出題範囲を絞る</label>
+    ${cfg.narrow ? `<div class="grid2" style="margin-bottom:4px">${step('ncost', 'コスト（以下）')}${step('npower', 'パワー（以下）')}</div>
+    <label class="check"><input type="checkbox" data-${scope}narrow="nexcl" ${cfg.nexcl ? 'checked' : ''}>特殊なカードを除外する（リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）</label>
+    <p class="note" style="margin-top:0">指定したコスト以下・パワー以下のカードだけを出題します（パワーの無いカードは、パワーでは除きません）。</p>` : ''}`;
+}
 function setupHTML(){
   const range = rangeCards(), theme = quizCfg.play !== 'normal', nsen = quizCfg.play === 'nsen';  // theme はお題練習・n選練習のどちらも
   const counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
@@ -920,6 +986,7 @@ function setupHTML(){
       <div class="setlist">${sets.map(s => `<label class="check"><input type="checkbox" data-qset value="${esc(s)}" ${allSets || quizCfg.sets.includes(s) ? 'checked' : ''}>${esc(s)}</label>`).join('') || '<p class="note">収録弾のデータがありません</p>'}</div>
     </details>
     <p class="note">文明を選ばなければ全文明から出題します。収録弾は最初はすべて選ばれています（新しい弾から並べています。順は推定です）。</p>
+    ${narrowHTML(quizCfg, 'q')}
   </section>
   <section class="block"><div class="grid2">
     <div><h3>${theme ? 'お題の数' : '問題数'}</h3><div class="seg">${[[10, theme ? '10個' : '10問'],[20, theme ? '20個' : '20問'],[0,'エンドレス']].map(([v, l]) => `<button class="${quizCfg.count === v ? 'on' : ''}" data-act="count" data-v="${v}">${l}</button>`).join('')}</div></div>
@@ -927,6 +994,7 @@ function setupHTML(){
       ? `<div><h3>制限時間（1つのお題）</h3><div class="seg">${PRACTICE_TIMES.map(v => `<button class="${quizCfg.time === v ? 'on' : ''}" data-act="ptime" data-v="${v}">${v}秒</button>`).join('')}</div></div>`
       : `<div><h3>回答方式</h3><div class="seg">${[['free','自由入力'],['choice','4択']].map(([v, l]) => `<button class="${quizCfg.mode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div></div>`}
   </div></section>
+  <section class="block"><label class="check" style="border-top:0"><input type="checkbox" data-qbeginner ${quizCfg.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補を出します。4択・数値当てでは出しません）</label></section>
   ${theme && practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
   <button class="btn primary big" data-act="start" ${total ? '' : 'disabled'}>${total ? `${total}枚の中から${theme ? 'お題を作る' : '出題する'}` : theme ? 'お題を作れるカードがありません' : '出題できる問題がありません'}</button>
   ${total ? '' : `<p class="note">${theme ? '出題範囲を広げてください。' : '形式を選ぶか、出題範囲を広げてください。'}</p>`}`;
@@ -951,7 +1019,7 @@ function makeChoices(q){
     for(const d of shuffle(steps)){ if(opts.size >= 4) break; const x = v + d; if(x > 0) opts.add(x); }
     return shuffle([...opts]).map(String);
   }
-  const ans = q.card, others = cards.filter(c => c._norm !== ans._norm && c._grp !== ans._grp);
+  const ans = q.card, others = cards.filter(c => c._norm !== ans._norm && c._ngrp !== ans._ngrp);  // 同じ名前のまとまり（_ngrp）は誤答に出さない
   const near = shuffle(others.filter(c => c.civ.some(x => ans.civ.includes(x)) || c.cost === ans.cost));
   const names = new Set([ans.name]), picked = [];
   for(const c of [...near, ...shuffle(others)]){ if(picked.length >= 3) break; if(names.has(c.name)) continue; names.add(c.name); picked.push(c.name); }
@@ -1054,6 +1122,92 @@ function summaryHTML(){
   <div class="tally">${['◎','○','△',X].map(g => `<div><span class="s ${GRADE[g].cls}">${g}</span><span class="n">${cnt(g)}</span></div>`).join('')}</div>
   ${missed.length ? `<h3>復習したいカード</h3><ul class="cardlist" style="margin-bottom:20px">${missed.map(rowHTML).join('')}</ul><p class="note" style="margin-top:-12px;margin-bottom:20px">間違えたカードは、次から出題されやすくなります。</p>` : ''}
   <div class="row"><button class="btn primary" data-act="again">同じ設定でもう一度</button><button class="btn" data-act="to-setup">設定に戻る</button></div>`;
+}
+
+/* ===== 初心者モード：回答欄のカード名の候補 =====
+   出題範囲に絞ると答えのヒントになるので、全カードから出す。名前・読み・別名を norm したキー（ひらがなとカタカナの違い・記号などは norm で吸収）で、
+   前方一致 → 部分一致の順に並べ、足りなければ1文字違い（キーの先頭の同じ長さの部分、または長さが1文字以内の違いのキー全体）で補う。最大 SUG_MAX 件
+   索引（名前ごとのキー）は、カードデータか判定の設定（キー）が変わったら作り直す（buildPartIndex で SUG を空にする）。ツインパクトは「A／B」の候補も出す */
+const SUG_MAX = 8, SUG_WAIT_MS = 80, SUG_PARTY_WAIT_MS = 300, SUG_GAP_MS = 250;  // 入力から候補を出すまでの間（大会の参加者は主催者に頼むので長め）、主催者が同じ人の要求を受け付ける最短の間隔
+const BEG_MARK = '<span title="初心者モード" aria-label="初心者モード">🔰</span>';
+function sugIndex(){
+  if(SUG && SUG.src === cards) return SUG;
+  const m = new Map(), put = (label, twin, keys) => { let e = m.get(label); if(!e){ e = {label, twin, keys:new Set()}; m.set(label, e); } for(const k of keys) e.keys.add(k); };
+  for(const c of cards){ if(c.name) put(c.name, false, c._keys); if(c._twin) put(grpLabel(c), true, [...c._keys, ...c._twin._keys]); }
+  const list = [...m.values()].map(e => { const keys = [...e.keys]; return {label:e.label, twin:e.twin, len:chars(e.label).length, kc:keys.map(chars), hay:'\u0001' + keys.join('\u0001')}; });
+  SUG = {src:cards, list};
+  return SUG;
+}
+function sugSearch(text){
+  const qc = chars(norm(text).replace(/\u0001/g, '')).slice(0, MAX_ANSWER), q = qc.join(''), ql = qc.length;
+  if(!q) return [];
+  const pre = '\u0001' + q, hit = [], fuzzy = [];
+  for(const e of sugIndex().list){
+    if(e.hay.includes(pre)) hit.push([0, e]);
+    else if(e.hay.includes(q)) hit.push([1, e]);
+    else if(hit.length < SUG_MAX && ql >= 3 && e.kc.some(kc => (kc.length > ql && lev(qc, kc.slice(0, ql), 1) <= 1) || (Math.abs(kc.length - ql) <= 1 && lev(qc, kc, 1) <= 1))) fuzzy.push([2, e]);
+  }
+  // 前方一致・部分一致で SUG_MAX 件そろったら、それより後は1文字違い（lev）を計算しない（1文字違いは使わないため）
+  // 一致の種類 → 単独の名前を先に → 短い名前 → 名前の順（多いときは並べる前に上位だけを残す）
+  const cmp = (a, b) => a[0] - b[0] || a[1].twin - b[1].twin || a[1].len - b[1].len || (a[1].label < b[1].label ? -1 : a[1].label > b[1].label ? 1 : 0);
+  const all = hit.length >= SUG_MAX ? hit : hit.concat(fuzzy);
+  return all.sort(cmp).slice(0, SUG_MAX).map(x => x[1].label);
+}
+// 画面の候補の一覧。id は候補を出している回答欄、list は候補の名前、active は矢印キーで選んでいる位置
+let sugUI = {id:'', list:[], active:-1, timer:0};
+// 候補を出す回答欄か（一人用は設定の初心者モード、大会の参加者は主催者から届いた状態の初心者モード。数値当て・4択では出さない）
+function sugOn(id){
+  if(id === 'answer') return quizCfg.beginner && tab === 'quiz' && quizView === 'question' && !!session && !!session.q && session.q.fmt !== 'num' && session.mode !== 'choice';
+  if(id === 'pr-answer') return quizCfg.beginner && tab === 'quiz' && quizView === 'tquestion';
+  if(id === 'p-answer') return !!(player && player.state && player.state.me.beginner && player.state.phase === 'question' && !(player.state.q && player.state.q.fmt === 'num'));
+  return false;
+}
+// 入力のたびに呼ぶ。間引いてから候補を出す（大会の参加者は主催者に頼む）
+function sugInput(el){
+  clearTimeout(sugUI.timer); sugUI.timer = 0;
+  if(!sugOn(el.id) || !norm(el.value)){ sugClose(); return; }
+  sugUI.timer = setTimeout(() => {
+    sugUI.timer = 0;
+    if(!el.isConnected || !sugOn(el.id) || !norm(el.value)){ sugClose(); return; }
+    if(el.id === 'p-answer') playerSuggest(el.value); else sugShow(el.id, sugSearch(el.value));
+  }, el.id === 'p-answer' ? SUG_PARTY_WAIT_MS : SUG_WAIT_MS);
+}
+// 回答欄（.answerbox）のすぐ下に候補の一覧を出す。名前は esc する
+function sugShow(id, list){
+  const el = document.getElementById(id), box = el && el.isConnected ? el.closest('.answerbox') : null;
+  if(!box || !list.length){ sugClose(); return; }
+  let ul = $('#sug-list');
+  if(!ul || ul.previousElementSibling !== box){ if(ul) ul.remove(); ul = document.createElement('ul'); ul.id = 'sug-list'; ul.className = 'sug'; ul.setAttribute('role', 'listbox'); ul.setAttribute('aria-label', 'カード名の候補'); box.after(ul); }
+  sugUI.id = id; sugUI.list = list; sugUI.active = -1;
+  ul.innerHTML = list.map((n, i) => `<li role="option" id="sug-${i}" aria-selected="false"><button type="button" tabindex="-1" data-act="sug-pick" data-i="${i}">${esc(n)}</button></li>`).join('');
+  el.setAttribute('aria-controls', 'sug-list'); el.setAttribute('aria-expanded', 'true'); el.removeAttribute('aria-activedescendant');
+}
+function sugClose(){
+  clearTimeout(sugUI.timer); sugUI.timer = 0;
+  const ul = $('#sug-list'); if(ul) ul.remove();
+  const el = sugUI.id && document.getElementById(sugUI.id); if(el){ el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); }
+  sugUI.list = []; sugUI.active = -1;
+}
+// 候補を選ぶと回答欄に入れる（回答はしない）
+function sugPick(i){
+  const el = document.getElementById(sugUI.id), v = sugUI.list[i];
+  if(!el || typeof v !== 'string') return;
+  el.value = v; sugClose(); el.focus({preventScroll:true});
+}
+// 回答欄での矢印キー・Enter・Escape。候補を出しているときだけ扱い、扱ったら true
+function sugKey(e){
+  const n = sugUI.list.length;
+  if(!n || e.target.id !== sugUI.id || !$('#sug-list')) return false;
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    sugUI.active = e.key === 'ArrowDown' ? (sugUI.active + 1) % n : sugUI.active <= 0 ? n - 1 : sugUI.active - 1;
+    document.querySelectorAll('#sug-list li').forEach((li, i) => { li.classList.toggle('on', i === sugUI.active); li.setAttribute('aria-selected', String(i === sugUI.active)); });
+    e.target.setAttribute('aria-activedescendant', 'sug-' + sugUI.active);
+    return true;
+  }
+  if(e.key === 'Enter' && sugUI.active >= 0){ e.preventDefault(); sugPick(sugUI.active); return true; }
+  if(e.key === 'Escape'){ e.preventDefault(); sugClose(); return true; }  // 検索型の入力欄は Escape で中身が消えるので止める
+  return false;
 }
 
 /* ===== 検索 ===== */
@@ -1172,7 +1326,7 @@ function dataHTML(){
     <h3>カードデータ</h3>
     <p>いまは<b>${cards.length}枚</b>（${own(SOURCE_LABEL, dataSource) || SOURCE_LABEL.sample}）です。</p>
     <div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label><button class="btn" data-act="enc-open">合言葉でデータを受け取る</button>${dataSource === 'csv' ? '<button class="btn" data-act="reset-data">カードデータを消す</button>' : ''}</div>
-    ${dataSource === 'csv' && dataOrigin === 'pub' ? '<p class="note">いまのデータは公開データです。消しても、次にこのページを開くと公開データを読み込み直します。</p>' : ''}
+    ${PUB_AUTO && dataSource === 'csv' && dataOrigin === 'pub' ? '<p class="note">いまのデータは公開データです。消しても、次にこのページを開くと公開データを読み込み直します。</p>' : ''}
     ${encOpen || encBusy ? `<div class="row" style="margin-top:12px;flex-wrap:nowrap"><input type="password" id="enc-pass" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉" aria-label="合言葉" ${encBusy ? 'disabled' : ''}><button class="btn primary" data-act="enc-get" style="flex:none" ${encBusy ? 'disabled' : ''}>${encBusy ? '受け取り中…' : '受け取る'}</button></div>
     <p class="note">このページと同じ場所に置かれた暗号化ファイル（${esc(ENC_FILE)}）を、合言葉で開いて読み込みます。合言葉は保存しません。</p>` : ''}
     <div id="pub-status" style="margin-top:12px">${pubHTML()}</div>
@@ -1200,12 +1354,13 @@ function dataHTML(){
   </section>
   <section class="block panel">
     <details id="encmake" ${encMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">管理者向け：公開用ファイル・暗号化ファイルを作る</summary><div style="margin-top:12px">
-      <p style="font-size:14px">公開ページで暗号化するかしないかは、index.html と一緒に公開リポジトリに置くファイルで切り替えます。${esc(PUB_FILE)} が置いてあると、ページを開いた人の手元がサンプルデータか、前回この公開データから取り込んだデータのときに、自動で読み込みます（ほかのデータがあるときは「公開データを読み込む」で選べます）。「合言葉でデータを受け取る」（${esc(ENC_FILE)}）は、どちらの場合もいつでも使えます。${esc(PUB_FILE)} が無い・取得できないときは、合言葉で受け取ってもらう運用になります。</p>
-      <ul style="font-size:14px;margin:8px 0 0;padding-left:1.4em"><li>暗号化しない：${esc(PUB_FILE)} を置きます。</li><li>暗号化する：${esc(PUB_FILE)} を消して、${esc(ENC_FILE)} を置きます。</li></ul>
+      <p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開いた人の手元がサンプルデータか、前回この公開データから取り込んだデータのときに、自動で読み込みます（ほかのデータがあるときは「公開データを読み込む」で選べます）。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会で参加者に渡すかを主催者が決めます。「合言葉でデータを受け取る」（${esc(ENC_FILE)}）は、どのページでもいつでも使えます。</p>
+      <p class="ng" style="font-size:14px">${esc(PUB_FILE)} は暗号化していないので、公開リポジトリに置くと、ページが読み込まなくても URL を知っている人は誰でもダウンロードできます。本番のリポジトリには置かないでください（ここで作れても、置くのはテスト用ページのリポジトリだけにします）。</p>
+      <ul style="font-size:14px;margin:8px 0 0;padding-left:1.4em"><li>テスト用ページ：${esc(PUB_FILE)} を置くと、誰でも取得・自動読み込みできます。</li><li>本番ページ：${esc(PUB_FILE)} は置かず、必要なら合言葉で暗号化した ${esc(ENC_FILE)} を置きます。</li></ul>
       <p class="note">公開リポジトリに置いたファイルは、消しても git の履歴に残ります。</p>
       ${csvOk ? '' : '<p class="note">いまはサンプルデータなので作れません。CSVを読み込むか、合言葉でデータを受け取ると作れます。</p>'}
       <h4 style="margin:16px 0 0">暗号化しない（${esc(PUB_FILE)}）</h4>
-      <p style="font-size:14px">いま読み込んでいるカードデータを、暗号化せずに gzip で圧縮して ${esc(PUB_FILE)} を作ります。誰でも中身を読めます。中身を確かめるときは、展開した CSV を Excel などの表計算ソフトで開かず、テキストエディタで開いてください（セルの内容が数式として実行されるおそれがあるため）。</p>
+      <p style="font-size:14px">いま読み込んでいるカードデータを、暗号化せずに gzip で圧縮して ${esc(PUB_FILE)} を作ります。誰でも中身を読めます。テスト用ページのリポジトリにだけ置いてください（本番のリポジトリには置きません）。中身を確かめるときは、展開した CSV を Excel などの表計算ソフトで開かず、テキストエディタで開いてください（セルの内容が数式として実行されるおそれがあるため）。</p>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="pub-make" ${off || (pubMaking ? 'disabled' : '')}>${pubMaking ? '作成中…' : esc(PUB_MAKE_LABEL)}</button></div>
       <p class="note" id="pub-make-msg"></p>
       <h4 style="margin:16px 0 0">暗号化する（${esc(ENC_FILE)}）</h4>
@@ -1224,11 +1379,14 @@ function dataHTML(){
 // 使えないため、名前空間の記号の連続は「-」1つにまとめ、端の記号は外す（記号だけなら「x」）
 const PEER_PREFIX = 'dmpq-party-v1-' + (STORE_NS ? (STORE_NS.replace(/[_-]+/g, '-').replace(/^-+|-+$/g, '') || 'x') + '-' : '');
 const BASE_PTS = {'◎':100, '○':70, '△':30, [X]:0};
-let partyCfg = loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal'});
+let partyCfg = cleanNarrow(loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal', narrow:false, ncost:10, npower:15000, nexcl:true}));
+// 大会の出題範囲の絞り込み：部屋があればその設定（ロビーで変えられる）、無ければ保存した設定
+const partyNarrow = () => narrowOf(host ? host.cfg : partyCfg);
 /* 大会の形式。kabu・five・nsen はお題（makeTheme）に合うカード名を答える形式で、回答方式は自由入力だけ */
-// ファイブボンバーの共有の制限時間（1人あたりの秒数。お題開始時のオンライン人数を掛ける。30人で600秒）、お題ごとに残す回答の行数、同じ人が続けて答えるときの最短の間隔（ミリ秒。ファイブボンバー・n選で共通）
-const FIVE_SEC = 20, FIVE_LOG_MAX = 100, ANSWER_GAP_MS = 1500;
-const JUDGE_MAX_PER_SEC = 10;  // お題中の回答を受け付けたときに主催者が判定（matchTheme）する回数の上限（部屋全体で1秒あたり。ファイブボンバー・n選）
+// ファイブボンバーの共有の制限時間（1人あたりの秒数。お題開始時のオンライン人数を掛ける。30人で1350秒）、お題ごとに残す回答の行数、同じ人が続けて答えるときの最短の間隔（ミリ秒。ファイブボンバー・n選で共通）
+const FIVE_SEC = 45, FIVE_LOG_MAX = 100, ANSWER_GAP_MS = 1500;
+const KABU_GRACE_SEC = 10, KABU_REWRITE_MAX = 3, KABU_REWRITE_MIN_MS = 3000;  // かぶっちゃやーよ：全員が答えてから締め切るまでの猶予（秒）、1人が1問で書き直せる回数、書き直しを受け付ける元の残り時間の下限（ミリ秒。猶予を始めたときの残りがこれ未満なら書き直せない）
+const JUDGE_MAX_PER_SEC = 10, SUG_MAX_PER_SEC = 20;  // お題中の回答を受け付けたときに主催者が判定（matchTheme）する回数の上限（部屋全体で1秒あたり。ファイブボンバー・n選）、初心者モードの候補の要求に答える回数の上限（部屋全体で1秒あたり）
 const PARTY_TIMES = [15, 30, 60];  // 大会設定の制限時間（秒）の選択肢
 const PARTY_COUNTS = [5, 10, 20];  // 大会設定の問題数の選択肢
 const NSEN_LO = 3, NSEN_HI = 10;  // ○○のカードn選のお題の答えの数（同一カードキーで数える。参加人数によらない）
@@ -1236,8 +1394,8 @@ const THEME_RULE = 'お題の文明は「単色の〇文明」（〇文明だけ
 const GAMES = {
   normal:{label:'通常', rule:'全員が同じ問題に答えます。評価と速さで点が入ります。'},
   dobon:{label:'ドボン', rule:'出題と配点は通常と同じ。✖︎か時間切れで失格になり、以後は観戦です。最後まで生き残った人が優勝です。'},
-  kabu:{label:'かぶっちゃやーよ', rule:'お題に合うカード名を全員が1枚ずつ答えます。ほかの人と同じカードを答えると0点です。判定は通常クイズと同じで、少し違っても○（1文字違い・名前の一部で1枚に決まるとき）や△（30点）になります。' + THEME_RULE},
-  five:{label:'ファイブボンバー', rule:'ランダムな順番で1人ずつ、お題に合うカード名をリレーで答えます。✖︎（お題に合わない・既出・見つからないなど）なら同じ人が答え直し、有効なら次の人へ回ります（一巡したら先頭に戻ります）。制限時間は全員で共有で、1人あたり' + FIVE_SEC + '秒×人数です。答え直しは' + ANSWER_GAP_MS / 1000 + '秒あけてください。時間切れか、有効な答えが出尽くすとお題が終わります。点数は付けません。判定は通常クイズと同じで、少し違っても○（1文字違い・名前の一部で1枚に決まるとき）や△で有効になります。' + THEME_RULE},
+  kabu:{label:'かぶっちゃやーよ', rule:'お題に合うカード名を全員が1枚ずつ答えます。ほかの人と同じカードを答えると0点です。全員が答えると' + KABU_GRACE_SEC + '秒後に締め切り、その間は「書き直す」で答え直せます（1問' + KABU_REWRITE_MAX + '回まで。全員が答えた時点で元の制限時間の残りが' + KABU_REWRITE_MIN_MS / 1000 + '秒未満なら書き直せません）。判定は通常クイズと同じで、少し違っても○（1文字違い・名前の一部で1枚に決まるとき）や△（30点）になります。' + THEME_RULE},
+  five:{label:'ファイブボンバー', rule:'ランダムな順番で1人ずつ、お題に合うカード名をリレーで答えます。✖︎（お題に合わない・既出・見つからないなど）なら同じ人が答え直し、有効なら次の人へ回ります（一巡したら先頭に戻ります）。制限時間は全員で共有で、1人あたり' + FIVE_SEC + '秒×人数です。チーム戦では、持ち時間はチームごと（1人あたり' + FIVE_SEC + '秒×そのチームの人数）で、そのチームの人の番の間だけ減ります。使い切ったチームはそのお題ではもう答えられません。お題が終わったときに残っていた秒数を、そのチームの得点に足します（お題の終わりにメンバー全員がオフラインのチームには足しません）。答え直しは' + ANSWER_GAP_MS / 1000 + '秒あけてください。時間切れか、有効な答えが出尽くすとお題が終わります。個人の点数は付けません。判定は通常クイズと同じで、少し違っても○（1文字違い・名前の一部で1枚に決まるとき）や△で有効になります。' + THEME_RULE},
   nsen:{label:'○○のカードn選', rule:'お題に合うカードが' + NSEN_LO + '〜' + NSEN_HI + '種類あります（例：「単色の火文明で、種族に「ドラゴン」を含むカード7選」）。全員で協力して、全部出るまで何度でも答えます。時間制限はなく、点数も付けません。当てたカードと当てた人は全員に表示し、既出や✖︎は答えた人にだけ伝えます。主催者が打ち切ると、残りの答えを見せて終えます。答え直しは' + ANSWER_GAP_MS / 1000 + '秒あけてください。判定は通常クイズと同じで、少し違っても○（1文字違い・名前の一部で1枚に決まるとき）や△で有効になります。' + THEME_RULE}
 };
 const THEME_GAMES = ['kabu', 'five', 'nsen'];
@@ -1251,15 +1409,16 @@ const teamName = i => `チーム${'ABCDEF'[i] || ''}`;
 // チーム名の印（番号が範囲外なら出さない。名前は決まった文字だが esc を通す）
 const teamTag = i => Number.isInteger(i) && i >= 0 && i < TEAM_MAX ? `<span class="team team-${i}">${esc(teamName(i))}</span>` : '';
 // チームの順位表（主催者・参加者で共通。参加者側の値は cleanTeams 済み）。five は boardHTML と同じ（点数のない形式は件数で出す）
+// チーム戦のファイブボンバーは、有効な回答の数と残り秒数のボーナス（bonus）の内訳を出す
+const teamScoreText = (t, five) => t.bonus !== undefined ? `有効${esc(t.valid)}＋残り${esc(t.bonus)}秒（計${esc(t.score)}）` : five ? `${five === 'nsen' ? '発見' : '有効'}${esc(t.score)}件` : `${esc(t.score)}点`;
 function teamBoardHTML(list, five = false, mine = -1){
-  const unit = five === 'nsen' ? '発見' : '有効';
-  return list.length ? `<h3>チームの順位</h3><ol class="board">${list.map(t => `<li class="${t.team === mine ? 'me' : ''}"><span class="rk">${esc(t.rank)}</span><span>${teamTag(t.team)}<small>　${esc(t.members)}人</small></span><span class="sc">${five ? `${unit}${esc(t.score)}件` : `${esc(t.score)}点`}</span></li>`).join('')}</ol>` : '';
+  return list.length ? `<h3>チームの順位</h3><ol class="board">${list.map(t => `<li class="${t.team === mine ? 'me' : ''}"><span class="rk">${esc(t.rank)}</span><span>${teamTag(t.team)}<small>　${esc(t.members)}人</small></span><span class="sc">${teamScoreText(t, five)}</span></li>`).join('')}</ol>` : '';
 }
 // 優勝したチーム（チーム合計が1位のチーム）
 function teamWinHTML(list, five = false){
   const top = list.filter(t => t.rank === 1);
   if(!top.length) return '';
-  return `<div class="correct-big"><div class="k">優勝</div><div class="v">${top.map(t => esc(teamName(t.team))).join('、')}</div><small>${five ? `${five === 'nsen' ? '発見' : '有効'}${esc(top[0].score)}件` : `${esc(top[0].score)}点`}</small></div>`;
+  return `<div class="correct-big"><div class="k">優勝</div><div class="v">${top.map(t => esc(teamName(t.team))).join('、')}</div><small>${teamScoreText(top[0], five)}</small></div>`;
 }
 let host = null, player = null, partyError = '';
 const params = new URLSearchParams(location.search);
@@ -1287,7 +1446,7 @@ function rankRows(list, cmp = byScore){
 // five（ファイブボンバー：true か 'five'）・'nsen'（n選）は順位と点数を出さず、score を有効な回答（n選は発見）の数として出す
 function boardHTML(rows, limit = 30, five = false){
   const unit = five === 'nsen' ? '発見' : '有効';
-  return `<ol class="board">${rows.slice(0, limit).map(r => `<li class="${r.me ? 'me' : ''} ${r.online === false ? 'off' : ''}"><span class="rk">${five ? '' : esc(r.rank)}</span><span>${esc(r.name)}${teamTag(r.team)}${r.me ? '（あなた）' : ''}${r.out ? ' <small class="ng">失格</small>' : ''}</span><span class="sc">${five ? `${unit}${esc(r.score)}件` : `${esc(r.score)}点`}</span></li>`).join('')}</ol>`;
+  return `<ol class="board">${rows.slice(0, limit).map(r => `<li class="${r.me ? 'me' : ''} ${r.online === false ? 'off' : ''}"><span class="rk">${five ? '' : esc(r.rank)}</span><span>${esc(r.name)}${r.beginner ? BEG_MARK : ''}${teamTag(r.team)}${r.me ? '（あなた）' : ''}${r.out ? ' <small class="ng">失格</small>' : ''}</span><span class="sc">${five ? `${unit}${esc(r.score)}件` : `${esc(r.score)}点`}</span></li>`).join('')}</ol>`;
 }
 // 順位表の出し方（boardHTML の3つ目の引数）。点数のない形式はその名前、ほかは false
 const boardKind = g => NOPTS_GAMES.includes(g) ? g : false;
@@ -1299,7 +1458,7 @@ const themeClueHTML = t => `<p class="ask">次のお題に当てはまる${askTa
 const nsenText = (text, n) => { text = String(text ?? ''); return (text.endsWith('カード名') ? text.slice(0, -4) : text + 'の') + `カード${n}選`; };
 const nsenClueHTML = text => `<p class="ask">全員で協力して、お題に当てはまる${askTarget('カード名')}を全部答えてください（何度でも答えられます）</p><p class="qname">${esc(text)}</p>`;
 // 見つかったカードと当てた人の一覧（主催者・参加者で共通。参加者側の値は cleanNsen 済み）
-const nsenFoundHTML = list => list.length ? `<ul class="reslist">${list.map((f, i) => `<li class="${f.me ? 'me' : ''}"><span class="rg">${esc(i + 1)}</span><span>${esc(f.card)}<small>${esc(f.name)}${f.me ? '（あなた）' : ''}が発見</small></span><span></span></li>`).join('')}</ul>` : '<p class="note">まだ見つかっていません</p>';
+const nsenFoundHTML = list => list.length ? `<ul class="reslist">${list.map((f, i) => [f, i]).reverse().map(([f, i]) => `<li class="${f.me ? 'me' : ''}"><span class="rg">${esc(i + 1)}</span><span>${esc(f.card)}<small>${esc(f.name)}${f.me ? '（あなた）' : ''}が発見</small></span><span></span></li>`).join('')}</ul>` : '<p class="note">まだ見つかっていません</p>';
 // 発見率の文（例：7枚中5枚（71%））
 const nsenRate = (found, total) => `${total}枚中${found}枚（${total > 0 ? Math.round(found / total * 100) : 0}%）`;
 const nsenHistHTML = hist => hist.length ? `<h3>お題ごとの発見率</h3><ul class="reslist">${hist.map((h, i) => `<li><span class="rg">${esc(i + 1)}</span><span>${esc(h.text)}</span><span class="rp">${esc(nsenRate(h.found, h.total))}</span></li>`).join('')}</ul>` : '';
@@ -1357,8 +1516,22 @@ const THEME_EXAMPLES = 40;  // 正解発表で見せる有効な答えの最大�
 const THEME_COST_MAX = 20, THEME_VALUES_MAX = 500;  // コストの条件は0〜20だけ。タイプ・種族は多い順に500種類まで、文明は決まった6つだけ（アトムの数を抑える）
 // 誤答の理由に出す、そのカードの実際の値（アトムの describe。種類ごと。テキストの言葉はアトムごとに作る）
 const civDesc = x => !x.civ.length ? '文明なし' : x.civ.length > 1 ? `${x.civ.join('/')}文明（多色）` : `単色の${x.civ[0]}文明`;
+/* ゴッド・クリーチャー：種類がゴッド・クリーチャーか、種類に「クリーチャー」を含み、種族を「/」で区切った中に「ゴッド」と完全に一致するものがあるカード
+   （例：煉獄邪神M・R・C・ロマノフ（進化クリーチャー・ゴッド/ダークロード/ナイト）。種族の「ゴッド・ノヴァ」「ゴッド・ノヴァ OMG」は「ゴッド」ではない）
+   お題・誤答の理由・アキネイターの質問は、タイプのアトム（type|ゴッド・クリーチャー）でこの条件を使う。種類が「ゴッド」のカード（ゴッドカード）はゴッド・クリーチャーではない */
+const GOD_CREATURE = 'ゴッド・クリーチャー', GOD_CARD = 'ゴッド';
+const isGodCreature = c => c.type === GOD_CREATURE || (c.type.includes('クリーチャー') && c.race.includes('ゴッド'));
+// タイプのアトムの値：種類そのものと、種類がゴッド・クリーチャーでなくても上の条件に合えば「ゴッド・クリーチャー」
+const typeVals = c => { const v = c.type ? [c.type] : []; if(c.type !== GOD_CREATURE && isGodCreature(c)) v.push(GOD_CREATURE); return v; };
+const typeTest = t => t === GOD_CREATURE ? isGodCreature : x => x.type === t;
+// お題の文の部品。ゴッドカードの条件には、ゴッド・クリーチャーと取り違えないように注釈を付ける（お題の表示・n選・アキネイターの質問にそのまま出る）
+const GOD_CARD_NOTE = '（※ゴッド・クリーチャーではありません）';
+const typePhrase = t => t === GOD_CARD ? GOD_CARD + GOD_CARD_NOTE : t;
+const typeDesc = x => x.type === GOD_CARD ? GOD_CARD + '（ゴッド・クリーチャーではない）' : x.type || 'タイプなし';
 const ATOM_DESC = {civ:civDesc, cost:x => `コスト${x.cost}`, power:x => Number.isFinite(x.power) ? `パワー${x.power}` : 'パワーなし',
-  type:x => x.type || 'タイプなし', race:x => x.race.length ? `種族:${x.race.join('/')}` : '種族なし'};
+  type:typeDesc, race:x => x.race.length ? `種族:${x.race.join('/')}` : '種族なし'};
+// ゴッド・クリーチャーの条件に合わなかったときの理由（種類がクリーチャーなら、種族に「ゴッド」が無いことも書く）
+const godCreatureDesc = x => x.type.includes('クリーチャー') ? `${x.type}（種族に「ゴッド」なし）` : typeDesc(x);
 // list（出題範囲のカード）について、アトムごとに当てはまるカードのビット集合と、カードごとに満たすアトムの一覧を1回だけ作る
 // アトムの test は list の外のカードにも使える（回答の判定用）。phrase はお題の文の部品で、noun は「〜で、」「〜の」でつなぐ名詞か。describe は誤答の理由
 // 文明は3種類：単色（civ=v）・多色（civ+v）・どちらも（civ|v）。ゼロ文明は単色だけ
@@ -1375,7 +1548,7 @@ function themeAtoms(list){
     for(const c of list) for(const v of new Set(f(c))) m.set(v, (m.get(v) || 0) + 1);
     return new Set([...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, THEME_VALUES_MAX).map(e => e[0]));
   };
-  const okRace = topValues(c => c.race), okType = topValues(c => c.type ? [c.type] : []);
+  const okRace = topValues(c => c.race), okType = topValues(typeVals);
   const okCiv = new Set([...CIVS, 'ゼロ']);  // 文明は決まった6つだけ
   const okCost = v => Number.isInteger(v) && v >= 0 && v <= THEME_COST_MAX;
   const costs = [...new Set(list.map(c => c.cost).filter(okCost))].sort((a, b) => a - b);
@@ -1406,7 +1579,7 @@ function themeAtoms(list){
       if(c.power >= N) add(i, 'power', `power>=${N}`, () => ({phrase:`パワー${N}以上`, noun:true, test:x => Number.isFinite(x.power) && x.power >= N}));
       if(c.power <= N) add(i, 'power', `power<=${N}`, () => ({phrase:`パワー${N}以下`, noun:true, test:x => Number.isFinite(x.power) && x.power <= N}));
     }
-    if(c.type && okType.has(c.type)){ const t = c.type; add(i, 'type', `type|${t}`, () => ({phrase:t, noun:true, test:x => x.type === t})); }
+    for(const t of typeVals(c)) if(okType.has(t)) add(i, 'type', `type|${t}`, () => ({phrase:typePhrase(t), noun:true, test:typeTest(t), ...(t === GOD_CREATURE ? {describe:godCreatureDesc} : {})}));
     for(const r of new Set(c.race)) if(okRace.has(r)) add(i, 'race', `race|${r}`, () => ({phrase:`種族に「${r}」を持つ`, noun:false, test:x => x.race.includes(r)}));
     for(const w of RACE_PARTS) if(c.race.some(r => r.includes(w))) add(i, 'race', `race~${w}`, () => ({phrase:`種族に「${w}」を含む`, noun:false, test:x => x.race.some(r => r.includes(w))}));
     const t = ntext(c);
@@ -1517,7 +1690,9 @@ function makeTheme(list, lo, used = new Set(), hi = Math.max(30, lo + 10), kindC
 // ✖︎で候補の名前も出せないときは、全カードとの1文字違いで無効なカードに決まれば「出題範囲外／お題に合わない」と伝える
 // 有効なのは、出題範囲（ctx.rangeIds）にあってお題に合うカード。同じ名前のカードが複数あるときは有効なものを選ぶ
 // ctx は出題範囲と名前の索引（range・rangeIds・nameIndex）。既定は主催者の host、お題練習では session.ctx を渡す
-function matchTheme(text, theme, ctx = host){
+// used はそのお題ですでに出た答え（_grp の集合。ファイブボンバー・n選・お題練習）。ツインパクトの片面と同じ名前の単独のカードがあるとき、
+// 片面の名前の答えは、単独のカードがまだ出ていなくて有効なら単独のカード、出ていればツインパクトとして扱う（pickFace）。「A/B」の形ならツインパクト
+function matchTheme(text, theme, ctx = host, used = null){
   // ツインパクトは面ごとに条件を見て、どちらかの面が出題範囲にあってお題の条件をすべて満たせば有効（両面の値は混ぜない）
   const face = c => ctx.rangeIds.has(c.id) && theme.test(c);
   const ok = c => face(c) || !!(c._twin && face(c._twin));
@@ -1533,14 +1708,14 @@ function matchTheme(text, theme, ctx = host){
   const found = ctx.nameIndex.get(q);
   if(found){
     if(!found.every(c => same(c, found[0]))) return {g:X, msg:'カードを1枚に決められない'};  // 読み・別名が名前の違う複数のカードに当たる
-    const card = found.find(ok) || found[0];
+    const card = pickFace(found, ok, used);
     if(!ok(card)) return bad(card);
     return {g:'◎', card, valid:true, msg:`「${card.name}」`};
   }
   // 名前の一部（部分キー）が1枚のカードに決まるときは○
   const part = partCards(q);
   if(part.length){
-    const card = part.find(ok) || part[0];
+    const card = pickFace(part, ok, used);
     if(!ok(card)) return bad(card);
     return {g:'○', card, valid:true, msg:`「${card.name}」・部分一致で○`};
   }
@@ -1552,17 +1727,18 @@ function matchTheme(text, theme, ctx = host){
   if(r.g === X && r.msg) return r.other && cand.some(c => same(c, r.other)) ? {g:X, msg:'カードを1枚に決められない'} : {g:X, msg:r.msg};  // 有効なカード名はヒントになるので出さない（範囲外の再録が other になっても名前で比べる）
   if(r.g === X){
     // 有効なカードに当たらないときだけ、全カードと1文字違いを見て、無効なカード（出題範囲外・お題に合わない）に決まればそれを伝える
-    const byName = new Map();
-    for(const c of cards){ if(nearCard(qc, c)){ const a = byName.get(c._grp); a ? a.push(c) : byName.set(c._grp, [c]); if(byName.size > 1) break; } }
+    const byName = new Map();  // 名前のまとまり（_ngrp）ごと。ツインパクトの片面と同じ名前の単独のカードは1つの名前と数える
+    for(const c of cards){ if(nearCard(qc, c)){ const a = byName.get(c._ngrp); a ? a.push(c) : byName.set(c._ngrp, [c]); if(byName.size > 1) break; } }
     if(byName.size > 1) return {g:X, msg:'カードを1枚に決められない'};
-    const sm = byName.size ? [...byName.values()][0] : [], card = sm.find(ok) || sm[0];
+    const sm = byName.size ? [...byName.values()][0] : [], card = sm.length ? pickFace(sm, ok, used) : null;
     if(card && !ok(card)) return bad(card);
     return {g:X, msg:'カードが見つからない'};
   }
   // 有効な答えが2つに絞れない（judgeName の other 1枚ではなく有効なカード全体で見る。CSV の並び順で結果が変わらないように）
   const sc = cardScore(q, ans, 0, qc), low = sc.score - settings.margin;
   if(cand.some(c => !same(c, ans) && (sc.near ? nearCard(qc, c) : cardScore(q, c, low, qc).score > low))) return {g:X, msg:'カードを1枚に決められない'};
-  return {g:r.g, card:ans, valid:true, msg:`「${ans.name}」` + (r.msg ? '・' + r.msg : '')};
+  const card = pickFace([ans, ...cand.filter(c => c !== ans && same(c, ans))], ok, used);  // 同じ名前の単独のカードとツインパクトのどちらとして扱うか
+  return {g:r.g, card, valid:true, msg:`「${card.name}」` + (r.msg ? '・' + r.msg : '')};
 }
 // 有効なカードを同一カードキーでまとめた [表示名, _grp] の一覧（日本語順）。ツインパクトは両面の名前を「A／B」で出す
 const grpLabel = c => c._twin ? [c, c._twin].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(x => x.name).join('／') : c.name;  // 両面は id 順
@@ -1581,9 +1757,13 @@ function themeValid(theme, ctx = host){
 let practiceError = '';
 // お題の判定に使う出題範囲と名前の索引（matchTheme・themeValid の ctx。作り方は hostStart と同じ）
 function themeCtx(range){
-  const nameIndex = new Map();  // 正規化した名前・読み・別名 → カード（お題の回答の照合用）
-  for(const c of cards) for(const k of c._keys){ const a = nameIndex.get(k); a ? a.push(c) : nameIndex.set(k, [c]); }
-  return {range, rangeIds:new Set(range.map(c => c.id)), nameIndex};
+  return {range, rangeIds:new Set(range.map(c => c.id)), nameIndex:themeNameIndex()};
+}
+// 正規化した名前・読み・別名 → カード（お題の回答の照合用。お題練習と大会で共通）。ツインパクトは「A/B」の形（どちらの順でも）も両面に当てる
+function themeNameIndex(){
+  const nameIndex = new Map(), put = (k, c) => { const a = nameIndex.get(k); if(!a) nameIndex.set(k, [c]); else if(!a.includes(c)) a.push(c); };
+  for(const c of cards){ for(const k of c._keys) put(k, c); for(const k of twinKeys(c)){ put(k, c); put(k, c._twin); } }
+  return nameIndex;
 }
 function startPractice(){
   practiceError = '';
@@ -1616,7 +1796,7 @@ function practiceAnswer(text){
   if(Date.now() >= t.endsAt){ closePracticeTheme(); render(); return; }  // 時間切れのあとの回答は数えない（タイマーの確認は200msごと）
   text = String(text ?? '').slice(0, MAX_ANSWER);
   if(!text.trim()) return;  // 空欄の回答は数えない
-  const res = matchTheme(text, t.theme, s.ctx);
+  const res = matchTheme(text, t.theme, s.ctx, t.used);
   if(res.valid && t.used.has(res.card._grp)){ res.valid = false; res.g = X; res.msg = `「${res.card.name}」は既出`; }
   const pts = res.valid && !s.nsen ? BASE_PTS[res.g] : 0;  // n選は点数なし
   if(res.valid){ t.used.add(res.card._grp); if(s.nsen) t.found.push(grpLabel(res.card)); }
@@ -1644,7 +1824,7 @@ function practiceQuestionHTML(){
   <div class="clue"><p class="ask">お題に当てはまる${askTarget('カード名')}を全部答えてください（時間制限なし）</p><p class="qname">${esc(nsenText(t.theme.text, t.n))}</p></div>
   <div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>
   <div class="subacts"><span>発見 <b>${esc(t.used.size)}</b> / ${esc(t.n)}枚</span><button class="btn ghost" data-act="pr-end">ギブアップ</button></div>
-  <h3>見つけたカード</h3>${nsenListHTML(t.found)}
+  <h3>見つけたカード</h3>${nsenListHTML(t.found.slice().reverse())}
   ${t.log.length ? `<h3>回答の履歴</h3>${practiceLogHTML(t.log.slice().reverse(), false)}` : ''}`;
   return `
   ${practiceBarHTML(s)}
@@ -1664,14 +1844,14 @@ function practiceResultHTML(){
   <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn">${last ? '結果を見る' : '次のお題'}</button></div>
   <h3>見つけたカード（${esc(t.used.size)}件）</h3>${nsenListHTML(valid.filter(([, g]) => t.used.has(g)).map(e => '✓' + e[0]))}
   <h3>未発見（${esc(valid.length - valid.filter(([, g]) => t.used.has(g)).length)}件）</h3>${nsenListHTML(valid.filter(([, g]) => !t.used.has(g)).map(e => e[0]))}
-  <h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log, false) : '<p class="note">回答なし</p>'}`;
+  <h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse(), false) : '<p class="note">回答なし</p>'}`;
   return `
   ${practiceBarHTML(s)}
   <div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(t.theme.text)}</div><small>このお題の得点 ${esc(t.score)}点（有効な回答 ${esc(t.used.size)}枚）</small></div>
   <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn">${last ? '結果を見る' : '次のお題'}</button></div>
   <h3>有効な答え（${esc(valid.length)}件）</h3>
   <p class="note">${valid.map(([name, g]) => t.used.has(g) ? `<b>✓${esc(name)}</b>` : esc(name)).join('、')}</p>
-  <h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log) : '<p class="note">回答なし</p>'}`;
+  <h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse()) : '<p class="note">回答なし</p>'}`;
 }
 function practiceSummaryHTML(){
   const s = session, th = s.themes, log = th.flatMap(t => t.log);
@@ -1698,7 +1878,7 @@ function practiceSummaryHTML(){
 
 /* --- 主催者 --- */
 function partyPools(){
-  const range = rangeCards(), pools = {};
+  const range = rangeCards(partyNarrow()), pools = {};
   quizCfg.formats.forEach(f => { const e = eligible(f, range); if(e.length) pools[f] = e; });
   return pools;
 }
@@ -1740,6 +1920,7 @@ function hostOnData(conn, m){
     if(host.banned && host.banned.has(pid)){ dropConn(conn, {t:'kicked'}); return; }  // 除外した pid は、同じ部屋の間は参加させない
     const name = (typeof m.name === 'string' ? m.name : '').trim().slice(0, 16) || '名無し';
     let p = host.players.get(pid);
+    const fresh = !p;  // 新しく入った人（参加者の一覧にいなかった）
     if(!p){
       // 満員のとき、ロビーなら、切断してから60秒以上たった人のうち最も前から参加している人を外して枠を空ける
       // 悪用（つなぎ直しをくり返して人を追い出す）を防ぐため、外すのは部屋全体で10秒に1人まで。進行中・最終結果では外さない（得点と順位表を保つ）
@@ -1749,13 +1930,16 @@ function hostOnData(conn, m){
         if(old){ host.players.delete(old.pid); host.answers.delete(old.pid); host.evictAt = now; host.evictCount = (host.evictCount || 0) + 1; setNotice(`満員のため、切断中の${old.name}さんを外しました。`); }
       }
       if(host.players.size >= MAX_PLAYERS){ try{ conn.send({t:'error', msg:'満員のため参加できません（最大30人）。'}); }catch(e){} return; }
-      p = {pid, name, score:0, team:-1}; host.players.set(pid, p);
+      p = {pid, name, score:0, team:-1, beginner:false}; host.players.set(pid, p);
       const mt = host.teamMemo.get(pid); if(Number.isInteger(mt) && mt >= 0 && mt < hostTeamN()) p.team = mt;  // 前に入っていたチーム（外されたあと入り直したときなど）
       if(gameOf(host.cfg) === 'dobon' && (host.phase === 'question' || host.phase === 'reveal')){ p.out = true; p.outAt = 0; }  // ドボンの途中から入った人は観戦
     }
     const re = !p.online || p.conn !== conn;  // 新しく入った・つなぎ直した（同じ接続からの join の再送ではない）
     if(p.conn && p.conn !== conn){ try{ p.conn.close(); }catch(e){} }
     p.name = name; p.conn = conn; p.online = true; p.offAt = 0; conn._pid = pid;
+    // 初心者モード：参加するとき（名前の入力画面）の選択は、ロビーのときと、大会の途中で新しく入った人だけ受け付ける（真偽値か、無ければオフ）
+    // 大会の途中でつなぎ直した人は今の値のまま（主催者・本人が切り替えられるのはロビー中だけ）
+    if((host.phase === 'lobby' || fresh) &&(m.beginner === undefined || typeof m.beginner === 'boolean')) p.beginner = m.beginner === true;
     // 大会の途中（問題中・正解発表）で入った・つなぎ直した人がチームに入っていなければ、人数の少ないチームへ（つなぎ直した人は前のチームのまま。最終結果では振り分けない）
     if(hostTeamN() && (host.phase === 'question' || host.phase === 'reveal') && !(p.team >= 0 && p.team < hostTeamN())) setTeam(p, smallestTeam());
     // ファイブボンバーのお題の途中で参加・つなぎ直した人は、順番の末尾に加える（今の順番の人はそのまま。同じ接続からの再送では動かさない。共有の時間は変えない）
@@ -1766,7 +1950,7 @@ function hostOnData(conn, m){
     const p = host.players.get(conn._pid);
     if(!p || host.phase !== 'question' || m.idx !== host.idx) return;
     const game = gameOf(host.cfg);
-    const a = {text:typeof m.text === 'string' ? m.text.slice(0, MAX_ANSWER) : '', ms:Date.now() - host.startedAt};
+    const a = {text:typeof m.text === 'string' ? m.text.slice(0, MAX_ANSWER) : '', ms:hostElapsed()};
     // ファイブボンバーは順番の人だけが答えられ、✖︎なら同じ人が答え直す（host.answers には入れない）
     if(game === 'five'){
       if(!host.turn || host.turn.order[host.turn.i] !== p.pid) return;  // 順番でない人の回答は捨てる
@@ -1778,15 +1962,27 @@ function hostOnData(conn, m){
     if(host.answers.has(p.pid)) return;
     if(game === 'dobon' && p.out) return;  // 失格した人の回答は捨てる
     host.answers.set(p.pid, a);
-    if(allAnswered()) closeQuestion();
+    if(allAnswered()) hostAllAnswered();
     else hostSyncSoon();
+  } else if(m.t === 'rewrite'){
+    // かぶっちゃやーよの書き直し：問題中の猶予の間だけ、本人の今の接続から、回答済みで、1問 KABU_REWRITE_MAX 回までのときだけ受け付ける
+    // 猶予を始めたときの元の残り時間が KABU_REWRITE_MIN_MS 未満なら受け付けない（再開してもすぐ締め切りになるため）
+    const p = host.players.get(conn._pid);
+    if(!p || p.conn !== conn || host.phase !== 'question' || gameOf(host.cfg) !== 'kabu' || !host.kabuGrace || host.kabuGrace.rem < KABU_REWRITE_MIN_MS || !host.answers.has(p.pid) || (p.rewrites || 0) >= KABU_REWRITE_MAX) return;
+    kabuRewrite(p);
   } else if(m.t === 'team'){
     // チームを選ぶ：ロビー中だけ、本人の今の接続から、整数で -1（未所属）か 0〜チーム数-1 のときだけ受け付ける
     const p = host.players.get(conn._pid), v = m.team;
     if(!p || p.conn !== conn || host.phase !== 'lobby' || !hostTeamN()) return;
     if(!Number.isInteger(v) || v < -1 || v >= hostTeamN()) return;
     setTeam(p, v); hostSyncSoon();
-  } else if(m.t === 'data-req') hostSendData(conn);
+  } else if(m.t === 'beginner'){
+    // 初心者モードの付け外し：ロビー中だけ、本人の今の接続から、真偽値のときだけ受け付ける
+    const p = host.players.get(conn._pid), v = m.on;
+    if(!p || p.conn !== conn || host.phase !== 'lobby' || typeof v !== 'boolean') return;
+    p.beginner = v; hostSyncSoon();
+  } else if(m.t === 'suggest') hostSuggest(conn, m);
+  else if(m.t === 'data-req') hostSendData(conn);
 }
 // チーム分け（主催者）。hostTeamN はチームの数（0 は個人戦）
 const hostTeamN = () => host && TEAM_COUNTS.includes(host.cfg.teams) ? host.cfg.teams : 0;
@@ -1815,6 +2011,8 @@ function hostTeamRanking(){
   const n = hostTeamN(); if(!n) return null;
   const rows = Array.from({length:n}, (_, i) => ({team:i, score:0, members:0}));
   for(const p of host.players.values()) if(p.team >= 0 && p.team < n){ rows[p.team].score += teamValue(p); rows[p.team].members++; }
+  // チーム戦のファイブボンバー：有効な回答の数（valid）に、お題ごとの残り秒数の合計（bonus）を足したものがチームの値
+  if(gameOf(host.cfg) === 'five') for(const r of rows){ r.valid = r.score; r.bonus = (host.teamBonus && host.teamBonus[r.team]) || 0; r.score = r.valid + r.bonus; }
   return rankRows(rows.filter(r => r.members > 0));  // メンバーが0人のチームは順位・優勝に出さない（全チームが空なら空の一覧）
 }
 // お題中に受け付けた回答を判定してよいか（ファイブボンバー・n選）。同じ人が ANSWER_GAP_MS より短い間隔で答えたときと、部屋全体の判定が1秒に JUDGE_MAX_PER_SEC 回を超えたときは false
@@ -1828,8 +2026,42 @@ function answerGate(p){
   if(ts.length >= JUDGE_MAX_PER_SEC) return say('混み合っています。少し待ってから答えてください');
   ts.push(now); p.answerAt = now; return true;
 }
+// 初心者モードの参加者に、回答欄のカード名の候補を返す（参加者の端末にはカードデータが無いので、主催者のカードデータの全カードから引く）
+// 送るのは、初心者モードの本人の今の接続から、問題中（数値当て・4択を除く）に届いた要求にだけ。同じ人の要求は SUG_GAP_MS あける（短すぎる要求は捨てる）
+function hostSuggest(conn, m){
+  const p = host.players.get(conn._pid);
+  if(!p || p.conn !== conn || !p.beginner || host.phase !== 'question' || !Number.isInteger(m.n) || typeof m.q !== 'string') return;
+  if(!host.q || host.q.fmt === 'num' || (!THEME_GAMES.includes(gameOf(host.cfg)) && host.cfg.mode === 'choice')) return;
+  const now = Date.now(); if(now - (p.sugAt || 0) < SUG_GAP_MS) return;
+  // 部屋全体で直近1秒に SUG_MAX_PER_SEC 回を超えた要求は捨てる（捨てた要求では sugAt を更新しない）
+  const ts = host.sugTimes || (host.sugTimes = []);
+  while(ts.length && now - ts[0] >= 1000) ts.shift();
+  if(ts.length >= SUG_MAX_PER_SEC) return;
+  ts.push(now); p.sugAt = now;
+  try{ conn.send({t:'suggest', n:m.n, list:sugSearch(m.q.slice(0, MAX_ANSWER))}); }catch(e){}
+}
 // 1人にだけ今の状態を送る（本人にだけ返す知らせ・n選の✖︎や既出）
 function hostSendTo(p){ try{ if(p.online && p.conn && p.conn.open) p.conn.send(stateFor(p, hostRanking())); }catch(e){} }
+/* かぶっちゃやーよの猶予：全員が答えたら、すぐには締め切らず KABU_GRACE_SEC 秒の猶予を始める（host.kabuGrace）。猶予の間は元の制限時間を止め、endsAt を猶予の終わりにする
+   猶予の間に誰かが書き直すと、猶予をやめて、止めた残り時間から再開する（押した人の回答は未回答に戻る）。もう一度全員が答えたら、また猶予を始める
+   猶予が0になったら締め切る（hostTimeUp）。主催者の手動の締め切りはいつでも使える */
+function hostAllAnswered(){
+  if(gameOf(host.cfg) !== 'kabu'){ closeQuestion(); return; }
+  if(host.kabuGrace){ hostSyncSoon(); return; }
+  const now = Date.now();
+  host.kabuGrace = {rem:Math.max(0, host.endsAt - now), at:now};
+  host.endsAt = now + KABU_GRACE_SEC * 1000;
+  hostSync();
+}
+function kabuRewrite(p){
+  const g = host.kabuGrace, now = Date.now();
+  host.answers.delete(p.pid); p.rewrites = (p.rewrites || 0) + 1;
+  host.pausedMs = (host.pausedMs || 0) + (now - g.at);  // 猶予の間は早押しの経過時間に数えない
+  host.endsAt = now + g.rem; host.kabuGrace = null;
+  hostSync();
+}
+// 問題が始まってからの経過（ミリ秒。早押しボーナス用）。かぶっちゃやーよの猶予の間（止めていた時間）は数えない
+const hostElapsed = () => { const now = Date.now(); return now - host.startedAt - (host.pausedMs || 0) - (host.kabuGrace ? now - host.kabuGrace.at : 0); };
 // 回答を待つ人（ドボンでは失格した人を除く）が全員答えたか。ファイブボンバー・n選は使わない
 function allAnswered(){
   const wait = [...host.players.values()].filter(x => x.online && !(gameOf(host.cfg) === 'dobon' && x.out));
@@ -1855,7 +2087,7 @@ function hostKick(pid){
   if(j >= 0){ t.order.splice(j, 1); if(j <= t.i) t.i--; }
   if(host.phase === 'question'){
     if(gameOf(host.cfg) === 'five'){ if(cur){ fiveAdvance(); return; } }
-    else if(allAnswered()){ closeQuestion(); return; }
+    else if(allAnswered()){ hostAllAnswered(); return; }
   }
   hostSync();
 }
@@ -1952,7 +2184,7 @@ function hostOnClose(conn){
 // ドボンは、生き残った人を上に（その中は点数順）、失格した人は遅く落ちた順・点数順に並べる
 const dobonCmp = (a, b) => (a.out - b.out) || (a.out ? b.outAt - a.outAt : 0) || byScore(a, b);
 function hostRanking(){
-  const tm = p => hostTeamN() ? {team:p.team >= 0 && p.team < hostTeamN() ? p.team : -1} : {};  // チーム分けのときだけ、各人のチーム
+  const tm = p => ({...(hostTeamN() ? {team:p.team >= 0 && p.team < hostTeamN() ? p.team : -1} : {}), ...(p.beginner ? {beginner:true} : {})});  // チーム分けのときだけ各人のチーム。初心者モードの人だけ beginner
   if(NOPTS_GAMES.includes(gameOf(host.cfg))) return [...host.players.values()].map(p => ({pid:p.pid, name:p.name, score:p.valid || 0, online:!!p.online, out:false, outAt:0, rank:'-', ...tm(p)}));  // ファイブボンバー・n選は点数・順位なし。score は有効な回答（n選は発見）の数
   const rows = [...host.players.values()].map(p => ({pid:p.pid, name:p.name, score:p.score, online:!!p.online, out:!!p.out, outAt:p.outAt || 0, ...tm(p)}));
   return gameOf(host.cfg) === 'dobon' ? rankRows(rows, dobonCmp) : rankRows(rows);
@@ -1973,22 +2205,28 @@ function stateFor(p, rk){
   const game = gameOf(host.cfg), theme = THEME_GAMES.includes(game);
   const inQ = host.phase === 'question' || host.phase === 'reveal', turn = game === 'five' && host.phase === 'question' && host.turn ? host.turn : null;
   const s = {
-    t:'state', phase:host.phase, game, idx:host.idx, total:host.total, mode:theme ? 'free' : host.cfg.mode, time:game === 'nsen' ? 0 : game === 'five' && host.turn ? host.turn.dur / 1000 : host.cfg.time,
-    remain:host.phase === 'question' && game !== 'nsen' ? Math.max(0, host.endsAt - Date.now()) : 0,  // n選は時間制限なし
+    t:'state', phase:host.phase, game, idx:host.idx, total:host.total, mode:theme ? 'free' : host.cfg.mode, time:game === 'nsen' ? 0 : game === 'five' && host.turn ? fiveTimerOf(host.turn).dur / 1000 : host.kabuGrace ? KABU_GRACE_SEC : host.cfg.time,
+    remain:host.phase === 'question' && game !== 'nsen' ? (game === 'five' && host.turn ? fiveTimerOf(host.turn).rem : Math.max(0, host.endsAt - Date.now())) : 0,  // n選は時間制限なし。チーム戦のファイブボンバーは番のチームの持ち時間
     remainNext:host.phase === 'reveal' && host.nextAt ? Math.min(NEXT_MS, Math.max(0, host.nextAt - Date.now())) : 0,
     q:inQ && !theme ? host.pub : null,
     theme:inQ && theme && host.q ? {text:game === 'nsen' ? nsenText(host.q.theme.text, nsenTotal()) : host.q.theme.text} : null,
     // ファイブボンバーの順番と、それまでの回答（全員に公開）
     relay:turn ? {i:turn.i, turn:str((host.players.get(turn.order[turn.i]) || {}).name || '', 16), mine:turn.order[turn.i] === p.pid,
       order:turn.order.slice(0, MAX_PLAYERS).map(id => str((host.players.get(id) || {}).name || '（退出）', 16)),
-      log:turn.log.slice(-MAX_PLAYERS).map(r => cleanResult({...r, me:r.pid === p.pid}))} : null,  // 答え直しで多くなるので新しいほうから
+      log:turn.log.slice(-MAX_PLAYERS).map(r => cleanResult({...r, me:r.pid === p.pid})),  // 答え直しで多くなるので新しいほうから
+      ...(turn.tt ? {teams:fiveTeamList(turn)} : {})} : null,  // チーム戦：各チームの残りの持ち時間
     answered:host.answers.size, online:[...host.players.values()].filter(x => x.online).length,
     share:!!(host.share && dataSource === 'csv' && host.phase === 'lobby'),
-    board:rk.map(r => ({name:r.name, score:r.score, rank:r.rank, online:r.online, me:r.pid === p.pid, out:r.out, ...(r.team !== undefined ? {team:r.team} : {})})),
-    me:{name:p.name, score:p.score, rank:(rk.find(r => r.pid === p.pid) || {}).rank || '-', answered:host.answers.has(p.pid), answerText:(host.answers.get(p.pid) || {}).text || '', out:!!p.out, ...(p.notice ? {notice:p.notice} : {})}
+    board:rk.map(r => ({name:r.name, score:r.score, rank:r.rank, online:r.online, me:r.pid === p.pid, out:r.out, ...(r.team !== undefined ? {team:r.team} : {}), ...(r.beginner ? {beginner:true} : {})})),
+    me:{name:p.name, score:p.score, rank:(rk.find(r => r.pid === p.pid) || {}).rank || '-', answered:host.answers.has(p.pid), answerText:(host.answers.get(p.pid) || {}).text || '', out:!!p.out, ...(p.notice ? {notice:p.notice} : {}), ...(p.beginner ? {beginner:true} : {})}
   };
+  // 出題範囲の絞り込み（主催者の大会の設定。オンのときだけ送る）
+  const nr = narrowOf(host.cfg); if(nr) s.narrow = nr;
+  // かぶっちゃやーよ：猶予の間か（remain は猶予の残り）と、本人が書き直せる残りの回数（問題中だけ）
+  // 猶予を始めたときの元の残り時間が KABU_REWRITE_MIN_MS 未満なら0（書き直しのボタンを出さない）
+  if(game === 'kabu' && host.phase === 'question'){ if(host.kabuGrace) s.grace = true; s.me.rewrite = host.kabuGrace && host.kabuGrace.rem < KABU_REWRITE_MIN_MS ? 0 : Math.max(0, KABU_REWRITE_MAX - (p.rewrites || 0)); }
   // チーム分け：チームの数・チームの順位（合計・人数）・自分のチーム。個人戦のときは送らない
-  if(hostTeamN()){ const tr = hostTeamRanking(); s.teams = {n:hostTeamN(), mine:p.team >= 0 && p.team < hostTeamN() ? p.team : -1, list:tr.map(t => ({team:t.team, score:t.score, rank:t.rank, members:t.members}))}; }
+  if(hostTeamN()){ const tr = hostTeamRanking(); s.teams = {n:hostTeamN(), mine:p.team >= 0 && p.team < hostTeamN() ? p.team : -1, list:tr.map(t => ({team:t.team, score:t.score, rank:t.rank, members:t.members, ...(t.bonus !== undefined ? {valid:t.valid, bonus:t.bonus} : {})}))}; }
   // ○○のカードn選：答えの数・見つかったカードと当てた人（全員に公開）・自分の直近の回答の結果（本人だけ）。未発見のカードは正解発表でだけ送る。発見率の履歴は最終結果でだけ送る
   if(game === 'nsen' && host.phase !== 'lobby'){
     const n = host.nsen || {found:[]}, rv = host.phase === 'reveal', found = new Set(n.found.map(f => f.grp));
@@ -2028,12 +2266,11 @@ function hostStart(){
   if(![...host.players.values()].some(p => p.online)){ partyError = '参加者がいないため開始できません。'; render(); return; }
   const game = gameOf(host.cfg);
   if(THEME_GAMES.includes(game)){
-    const range = rangeCards();
+    const range = rangeCards(partyNarrow());
     if(!range.length){ partyError = '出題範囲にカードがありません。クイズタブで範囲を見直してください。'; render(); return; }
     host.range = range; host.rangeIds = new Set(range.map(c => c.id)); host.usedThemes = new Set(); host.themeKinds = {}; host.nsenHist = [];
     themeAtoms(range);  // お題の索引は開始時に作っておく（最初の問題で画面が止まらないように）
-    host.nameIndex = new Map();  // 正規化した名前・読み・別名 → カード（お題の回答の照合用）
-    for(const c of cards) for(const k of c._keys){ const a = host.nameIndex.get(k); a ? a.push(c) : host.nameIndex.set(k, [c]); }
+    host.nameIndex = themeNameIndex();  // 正規化した名前・読み・別名 → カード（お題の回答の照合用）
   } else {
     const pools = partyPools();
     if(!Object.keys(pools).length){ partyError = '出題できる問題がありません。クイズタブで形式や範囲を見直してください。'; render(); return; }
@@ -2043,6 +2280,7 @@ function hostStart(){
   hostStopNext();
   host.used = new Set(); host.idx = 0; host.total = host.cfg.count; host.themeOut = false;
   for(const p of host.players.values()){ p.score = 0; p.valid = 0; p.out = false; p.outAt = 0; }
+  host.teamBonus = new Array(TEAM_MAX).fill(0);  // チーム戦のファイブボンバーの残り秒数のボーナス（チームごとの合計）
   teamAssignFree();  // チーム分けのとき、未所属の人は人数の少ないチームへ
   host.startCount = [...host.players.values()].filter(p => p.online).length;
   hostNextQ();
@@ -2050,7 +2288,8 @@ function hostStart(){
 function hostNextQ(){
   const game = gameOf(host.cfg);
   host.idx++;
-  host.answers = new Map(); host.results = null; host.turn = null; host.nsen = null;
+  host.answers = new Map(); host.results = null; host.turn = null; host.nsen = null; host.kabuGrace = null; host.pausedMs = 0;
+  for(const p of host.players.values()) p.rewrites = 0;  // かぶっちゃやーよの書き直しの回数は問題ごと
   if(THEME_GAMES.includes(game)){
     const online = [...host.players.values()].filter(p => p.online);
     // 答えの数の目標（その時点のオンライン人数で決める。ファイブボンバーは全員に順番が回るので、人数分は必要）。n選は人数によらず NSEN_LO〜NSEN_HI
@@ -2064,9 +2303,11 @@ function hostNextQ(){
     host.q = {fmt:'theme', theme}; host.pub = null;
     if(game === 'five'){
       // 制限時間はお題ごとに全員で共有（1人あたり FIVE_SEC 秒 × お題開始時のオンライン人数）。途中で人数が変わっても変えない
-      const dur = FIVE_SEC * online.length * 1000;
+      // チーム戦では、持ち時間をチームごとに持つ（1人あたり FIVE_SEC 秒 × お題開始時のそのチームのオンライン人数。お題ごとに満タン）。共有の時間は使わない（endsAt は Infinity）
+      const dur = FIVE_SEC * online.length * 1000, tn = hostTeamN();
       host.turn = {order:shuffle(online.map(p => p.pid)), i:-1, log:[], used:new Set(), dur};
-      host.startedAt = Date.now(); host.endsAt = host.startedAt + dur;
+      if(tn){ const total = Array.from({length:tn}, (_, k) => FIVE_SEC * 1000 * online.filter(p => p.team === k).length); host.turn.tt = {total, left:total.slice(), active:-1, at:Date.now()}; }
+      host.startedAt = Date.now(); host.endsAt = tn ? Infinity : host.startedAt + dur;
       host.phase = 'question'; fiveAdvance(); return;
     }
     if(game === 'nsen'){
@@ -2088,7 +2329,7 @@ const nsenTotal = () => host && host.q && host.q.theme ? new Set(themeValid(host
 const NSEN_HIST_MAX = 50;  // 参加者に送る発見率の履歴の件数（お題の数は最大20）
 // n選の回答。有効でまだ出ていないカードなら発見として全員に公開し、全部出たらお題を終える。既出・✖︎は本人にだけ返す（有効なカード名は出さない。matchTheme の方針どおり）
 function nsenAnswer(p, a){
-  const n = host.nsen, res = matchTheme(a.text, host.q.theme), input = a.text;
+  const n = host.nsen, res = matchTheme(a.text, host.q.theme, host, new Set(n.found.map(f => f.grp))), input = a.text;
   if(res.valid && n.found.some(f => f.grp === res.card._grp)){ p.nlast = {g:X, input, msg:`「${res.card.name}」は既出`}; hostSendTo(p); return; }
   if(!res.valid){ p.nlast = {g:res.g, input, msg:res.msg || ''}; hostSendTo(p); return; }
   n.found.push({grp:res.card._grp, label:grpLabel(res.card), name:p.name, pid:p.pid});
@@ -2098,6 +2339,29 @@ function nsenAnswer(p, a){
 }
 // ファイブボンバーの回答の行を足す。答え直しで増え続けないように、新しいほうから FIVE_LOG_MAX 件だけ残す
 function fiveLog(t, row){ t.log.push(row); if(t.log.length > FIVE_LOG_MAX) t.log.splice(0, t.log.length - FIVE_LOG_MAX); }
+/* チーム戦のファイブボンバーの持ち時間（t.tt）。total・left はチームごとのミリ秒、active は今減っているチーム（番の人のチーム。いなければ -1）、at は left を最後に減らした時刻
+   番がそのチームのメンバーにある間だけ減る。チームの全員がオフラインなら、そのチームに番が回らないので減らない */
+const FIVE_MAX_MS = FIVE_SEC * MAX_PLAYERS * 1000;
+// 今までの経過を番のチームの left から引く（番を動かす前・判定の前・締め切る前に呼ぶ）
+function fiveTick(t, now = Date.now()){ const tt = t && t.tt; if(!tt) return; if(tt.active >= 0) tt.left[tt.active] = Math.max(0, tt.left[tt.active] - (now - tt.at)); tt.at = now; }
+const fiveTeamLeft = (tt, k, now = Date.now()) => k === tt.active ? Math.max(0, tt.left[k] - (now - tt.at)) : tt.left[k];
+// 番が回ってよい人：オンラインで、チーム戦ならそのチームに持ち時間が残っている
+const fiveCanTurn = (t, p) => !!(p && p.online) && (!t.tt || (p.team >= 0 && p.team < t.tt.left.length && t.tt.left[p.team] > 0));
+// 表示と送信に使う残り時間と長さ（個人戦は共有の時間、チーム戦は番のチームの持ち時間）
+const fiveTimerOf = t => { if(!t.tt) return {rem:Math.max(0, host.endsAt - Date.now()), dur:t.dur}; const a = t.tt.active; return a >= 0 ? {rem:fiveTeamLeft(t.tt, a), dur:t.tt.total[a]} : {rem:0, dur:0}; };
+// 参加者に送る各チームの残り時間（ミリ秒）。お題の開始時にメンバーがいなかったチーム（total が0）も送る
+const fiveTeamList = t => t.tt.total.map((total, k) => ({team:k, remain:fiveTeamLeft(t.tt, k), total, active:k === t.tt.active}));
+// 番のチームが持ち時間を使い切ったら、番の人の行に残して次へ（タイマーの確認と、回答を受け付けたときに呼ぶ）。使い切っていたら true
+function fiveTeamTimeUp(){
+  const t = host.turn; if(!t || !t.tt || host.phase !== 'question') return false;
+  fiveTick(t);
+  if(t.tt.active < 0 || t.tt.left[t.tt.active] > 0) return false;
+  fiveAdvance('チームの持ち時間切れ');
+  return true;
+}
+// 各チームの残りの持ち時間の表示（主催者・参加者で共通。値は秒に切り上げて出す。参加者側は cleanRelay 済み）。番のチームの秒数はタイマーで書き換える（data-ftk）
+const fiveTeamsHTML = list => list.length ? `<div class="plist">${list.filter(x => x.total > 0).map(x => `<span class="pchip ${x.active ? 'done' : ''}">${teamTag(x.team)} 残り<b data-ftk="${esc(x.team)}">${esc(Math.ceil(x.remain / 1000))}</b>秒${x.remain <= 0 ? '（使い切り）' : ''}</span>`).join('')}</div>` : '';
+function updFiveTeams(list, elapsed){ for(const x of list) if(x.active){ const el = document.querySelector(`[data-ftk="${x.team}"]`); if(el) el.textContent = Math.max(0, Math.ceil((x.remain - elapsed) / 1000)); } }
 /* ファイブボンバー：順番の人が有効な答えを出すか、切断・除外で次の人へ（reason があれば今の人の行として残す）。一巡したら先頭に戻り、共有の時間が切れるまで続ける
    順番が来た時点で切断している人・除外された人は飛ばす。オンラインの人がいなければ締め切る */
 function fiveAdvance(reason){
@@ -2106,16 +2370,19 @@ function fiveAdvance(reason){
     const p = host.players.get(t.order[t.i]);
     if(p) fiveLog(t, {pid:p.pid, name:p.name, input:'', g:X, pts:0, msg:reason});
   }
+  fiveTick(t);  // チーム戦：ここまでの時間を番のチームから引く
   const n = t.order.length;
   let next = -1;
-  for(let k = 1; k <= n; k++){ const j = ((t.i + k) % n + n) % n; if((host.players.get(t.order[j]) || {}).online){ next = j; break; } }
-  if(next < 0){ closeQuestion(); return; }
+  for(let k = 1; k <= n; k++){ const j = ((t.i + k) % n + n) % n; if(fiveCanTurn(t, host.players.get(t.order[j]))){ next = j; break; } }
+  if(next < 0){ if(t.tt) t.tt.active = -1; closeQuestion(); return; }  // チーム戦で全チームが使い切った（か、時間の残るチームに誰もいない）ときも締め切る
   t.i = next;
+  if(t.tt){ t.tt.active = host.players.get(t.order[next]).team; t.tt.at = Date.now(); }
   hostSync();
 }
 // 順番の人の回答。✖︎（無効・既出・見つからないなど）なら同じ人がもう一度答える。有効なら次の人へ。有効な答えが出尽くしたらお題を終える。点数は付けない
 function fiveAnswer(p, a){
-  const t = host.turn, res = matchTheme(a.text, host.q.theme);
+  if(fiveTeamTimeUp()) return;  // チーム戦：持ち時間を使い切ったあとに届いた回答は数えない
+  const t = host.turn, res = matchTheme(a.text, host.q.theme, host, t.used);
   if(res.valid && t.used.has(res.card._grp)){ res.valid = false; res.g = X; res.msg = `「${res.card.name}」は既出`; }
   fiveLog(t, {pid:p.pid, name:p.name, input:a.text, g:res.g, pts:0, msg:res.msg});
   if(!res.valid){ hostSyncSoon(); return; }
@@ -2131,8 +2398,19 @@ function hostTimeUp(){
 }
 function closeQuestion(){
   if(!host || host.phase !== 'question') return;
+  host.kabuGrace = null;  // かぶっちゃやーよの猶予中に締め切ったとき（猶予が0になった・主催者が締め切った）
   const q = host.q, dur = host.cfg.time * 1000, game = gameOf(host.cfg);
-  if(game === 'five') host.results = host.turn ? host.turn.log.slice() : [];  // 点数は付けない（有効な回答の数は fiveAnswer で数えてある）
+  if(game === 'five'){
+    host.results = host.turn ? host.turn.log.slice() : [];  // 点数は付けない（有効な回答の数は fiveAnswer で数えてある）
+    // チーム戦：各チームの残りの持ち時間（秒。切り捨て）をチームの得点に足す
+    // お題の終わりにオンラインのメンバーがいないチームには足さない（わざと切断して持ち時間を残すほうが得にならないように）
+    const tt = host.turn && host.turn.tt;
+    if(tt){
+      fiveTick(host.turn); tt.active = -1; host.teamBonus = host.teamBonus || new Array(TEAM_MAX).fill(0);
+      const on = new Set([...host.players.values()].filter(p => p.online).map(p => p.team));
+      tt.left.forEach((ms, k) => { if(on.has(k)) host.teamBonus[k] = (host.teamBonus[k] || 0) + Math.floor(ms / 1000); });
+    }
+  }
   else if(game === 'nsen'){ host.results = []; host.examples = []; if(host.nsen) (host.nsenHist = host.nsenHist || []).push({text:nsenText(q.theme.text, nsenTotal()), found:host.nsen.found.length, total:nsenTotal()}); }  // 全部出た・打ち切った。結果の代わりに発見の一覧と未発見を出す
   else if(game === 'kabu') host.results = kabuResults(dur);
   else {
@@ -2206,6 +2484,8 @@ function resultsHTML(list, pts = true){
 // ロビーで主催者が各人のチームを変える欄
 const teamSelectHTML = p => `<select data-pteam="${esc(p.pid)}" aria-label="${esc(p.name)}のチーム">${[-1, ...Array.from({length:hostTeamN()}, (_, i) => i)].map(i => `<option value="${i}" ${p.team === i || (i < 0 && !(p.team >= 0)) ? 'selected' : ''}>${i < 0 ? '未所属' : esc(teamName(i))}</option>`).join('')}</select>`;
 const kickBtn = p => `<button class="kick" data-act="host-kick" data-pid="${esc(p.pid)}" aria-label="${esc(p.name)}を除外">除外</button>`;
+// ロビーで主催者が各人の初心者モードを付け外しする欄
+const begToggleHTML = p => `<label style="margin-left:6px;font-size:13px;font-weight:400"><input type="checkbox" data-pbeg="${esc(p.pid)}" ${p.beginner ? 'checked' : ''} aria-label="${esc(p.name)}の初心者モード">初心者</label>`;
 function hostHTML(){
   const h = host;
   if(h.phase === 'opening') return waitingHTML('部屋を準備しています…');
@@ -2222,13 +2502,14 @@ function hostHTML(){
       <p class="joinurl">${esc(joinURL(h.code))}</p>
       ${location.protocol === 'file:' ? '<p class="note ng">ファイルを直接開いているため、このURLは参加者には使えません。参加者には同じファイルを開いて、大会タブからコードを入力してもらってください。</p>' : ''}
       <p><button class="btn" data-act="copy-url">参加URLをコピー</button></p>
+      <p class="note">参加できない人は、主催者と同じ Wi‑Fi につなぐか、別の回線（携帯回線と Wi‑Fi を切り替えるなど）で試してもらってください。端末どうしの通信が通らないネットワークがあります。</p>
     </div>
     <h3>参加者 ${online.length}人</h3>
-    <div class="plist">${players.length ? players.map(p => `<span class="pchip ${p.online ? '' : 'off'}">${esc(p.name)}${hostTeamN() ? teamSelectHTML(p) : ''}${kickBtn(p)}</span>`).join('') : '<span class="note">まだ誰も参加していません</span>'}</div>
+    <div class="plist">${players.length ? players.map(p => `<span class="pchip ${p.online ? '' : 'off'}">${esc(p.name)}${p.beginner ? BEG_MARK : ''}${hostTeamN() ? teamSelectHTML(p) : ''}${begToggleHTML(p)}${kickBtn(p)}</span>`).join('') : '<span class="note">まだ誰も参加していません</span>'}</div>
     ${hostTeamN() && players.length ? '<div class="row" style="margin-bottom:16px"><button class="btn" data-act="team-free">未所属をランダムに振り分け</button><button class="btn" data-act="team-all">全員をランダムに振り分け（人数をそろえる）</button></div>' : ''}
     ${players.length ? '<p><button class="btn" data-act="host-reset">メンバーをリセット</button></p>' : ''}
     ${ruleHTML(gameOf(h.cfg))}
-    <details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? `1人あたり${FIVE_SEC}秒の共有` : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}）</summary><div style="margin-top:12px">${partyCfgHTML(h.cfg)}</div></details>
+    <details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? (hostTeamN() ? `チームごとに1人あたり${FIVE_SEC}秒` : `1人あたり${FIVE_SEC}秒の共有`) : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}${narrowOf(h.cfg) ? '・範囲を絞る' : ''}）</summary><div style="margin-top:12px">${partyCfgHTML(h.cfg)}</div></details>
     <div class="panel" style="margin-bottom:16px">
       <label class="check" style="border-top:0;padding-top:0"><input type="checkbox" data-pshare ${h.share && dataSource === 'csv' ? 'checked' : ''} ${dataSource === 'csv' ? '' : 'disabled'}>参加者にカードデータを渡す</label>
       <p class="note" style="margin:0">${dataSource === 'csv' ? 'オンにすると、ロビーにいる参加者が「カードデータを受け取る」を押したときに、この端末のカードデータを端末間の通信で直接送ります。受け取ったデータは参加者のブラウザに保存されます。' : 'いまはサンプルデータなので渡せません。データタブでカードデータを取り込むと選べます。'}</p>
@@ -2243,7 +2524,7 @@ function hostHTML(){
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(GAMES[game].label)}</span><span>発見 <b>${esc(h.nsen.found.length)}</b> / ${esc(nsenTotal())}</span></div>
     <div class="clue big">${nsenClueHTML(text)}</div>
     <h3>見つかったカード</h3>${nsenFoundHTML(h.nsen.found.map(f => ({card:f.label, name:f.name})))}
-    <div class="plist">${online.map(p => `<span class="pchip">${esc(p.name)}${kickBtn(p)}</span>`).join('')}</div>
+    <div class="plist">${online.map(p => `<span class="pchip">${esc(p.name)}${p.beginner ? BEG_MARK : ''}${kickBtn(p)}</span>`).join('')}</div>
     ${tb}<button class="btn big" data-act="host-close-q">打ち切る（残りの答えを見せて終える）</button>`;
   }
   if(h.phase === 'question'){
@@ -2252,15 +2533,15 @@ function hostHTML(){
     if(t) return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(GAMES[game].label)}</span><span>${esc(t.i + 1)} / ${esc(t.order.length)}人目</span></div>
     ${clue}
-    <p class="nextcount">${esc((h.players.get(t.order[t.i]) || {}).name || '')}さんの番（有効 ${esc(t.used.size)}件）</p>${timerHTML('h-timer')}
-    <h3>これまでの回答</h3>${resultsHTML(t.log.slice(-MAX_PLAYERS), false)}
-    <div class="plist">${online.map(p => `<span class="pchip ${p.pid === t.order[t.i] ? 'done' : ''}">${esc(p.name)}${kickBtn(p)}</span>`).join('')}</div>
+    <p class="nextcount">${esc((h.players.get(t.order[t.i]) || {}).name || '')}さんの番（有効 ${esc(t.used.size)}件）</p>${timerHTML('h-timer')}${t.tt ? `<h3>各チームの持ち時間</h3>${fiveTeamsHTML(fiveTeamList(t))}` : ''}
+    <h3>これまでの回答</h3>${resultsHTML(t.log.slice(-MAX_PLAYERS).reverse(), false)}
+    <div class="plist">${online.map(p => `<span class="pchip ${p.pid === t.order[t.i] ? 'done' : ''}">${esc(p.name)}${p.beginner ? BEG_MARK : ''}${kickBtn(p)}</span>`).join('')}</div>
     ${tb}<button class="btn big" data-act="host-close-q">このお題を締め切る</button>`;
     return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(theme || game === 'dobon' ? GAMES[game].label : FMT_LABEL[h.q.fmt])}</span><span>回答 <b>${h.answers.size}</b> / ${wait.length}</span></div>
-    ${timerHTML('h-timer')}
+    ${timerHTML('h-timer')}${h.kabuGrace ? `<p class="nextcount">全員が答えました。猶予（${KABU_GRACE_SEC}秒）のあと締め切ります${h.kabuGrace.rem < KABU_REWRITE_MIN_MS ? `（元の制限時間の残りが${KABU_REWRITE_MIN_MS / 1000}秒未満のため、書き直しはできません）` : '（書き直した人がいると、元の制限時間の残りから再開します）'}</p>` : ''}
     ${clue}
-    <div class="plist">${online.map(p => `<span class="pchip ${h.answers.has(p.pid) ? 'done' : ''} ${game === 'dobon' && p.out ? 'off' : ''}">${esc(p.name)}${h.answers.has(p.pid) ? ' ✓' : ''}${game === 'dobon' && p.out ? '（失格）' : ''}${kickBtn(p)}</span>`).join('')}</div>
+    <div class="plist">${online.map(p => `<span class="pchip ${h.answers.has(p.pid) ? 'done' : ''} ${game === 'dobon' && p.out ? 'off' : ''}">${esc(p.name)}${p.beginner ? BEG_MARK : ''}${h.answers.has(p.pid) ? ' ✓' : ''}${game === 'dobon' && p.out ? '（失格）' : ''}${kickBtn(p)}</span>`).join('')}</div>
     ${tb}<button class="btn big" data-act="host-close-q">締め切る</button>`;
   }
   if(h.phase === 'reveal'){
@@ -2280,7 +2561,7 @@ function hostHTML(){
     <div class="row" style="margin-bottom:16px"><button class="btn primary big" data-act="host-next">${last ? '最終結果を見る' : '次の問題'}</button>${theme ? '' : `<button class="btn" data-act="detail" data-id="${esc(c.id)}">カードを見る</button>`}</div>
     <p class="note" style="margin-top:-8px">押すと、残りが5秒より多いときは5秒にします。</p>
     ${game === 'nsen' ? '' : `<h3>この問題の結果</h3>
-    ${resultsHTML(h.results, game !== 'five')}`}
+    ${resultsHTML(game === 'five' ? h.results.slice().reverse() : h.results, game !== 'five')}`}
     ${tb}<h3>${game === 'five' ? '有効な回答の数' : game === 'nsen' ? '発見の数' : '現在の順位'}</h3>${boardHTML(hostRanking(), 30, boardKind(game))}
     <details class="panel" id="kickpick" style="margin-bottom:16px" ${kickPickOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">参加者を除外する</summary><div class="plist" style="margin:12px 0 0">${players.map(p => `<span class="pchip ${p.online ? '' : 'off'}">${esc(p.name)}${kickBtn(p)}</span>`).join('') || '<span class="note">参加者がいません</span>'}</div></details>`;
   }
@@ -2297,7 +2578,7 @@ function hostHTML(){
 }
 
 /* --- 参加者 --- */
-function joinRoom(code, name){
+function joinRoom(code, name, beginner = false){
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   name = String(name || '').trim().slice(0, 16);
   if(code.length !== 5 || !name){ partyError = '部屋コード（5文字）と表示名を入力してください。'; render(); return; }
@@ -2305,22 +2586,38 @@ function joinRoom(code, name){
   try{ localStorage.setItem(nsKey('dmpq-name'), name); }catch(e){}
   if(player && player.peer){ try{ player.peer.destroy(); }catch(e){} }
   if(player && player.dl) dlStop(player.dl);
-  player = {code, name, pid:getPid(), status:'connecting', state:null, err:'', lastKey:'', deadline:0, dl:null};
-  const me = player;
+  player = {code, name, pid:getPid(), status:'connecting', state:null, err:'', lastKey:'', deadline:0, dl:null, beginner:beginner === true, sugSeq:0, tries:0, retrying:false, stage:''};
+  playerConnect(player);
+}
+/* 参加者の接続。JOIN_TIMEOUT_MS でつながらないときや、つながる前のエラーでは、Peer を作り直して自動で1回だけつなぎ直す
+   段階（stage）：server＝接続用サーバーにつながる前（peer の open 前）、host＝主催者の端末との接続（conn の open）を待っている間 */
+const JOIN_TIMEOUT_MS = 30000;
+const JOIN_ERR_SERVER = '接続用サーバーにつながりませんでした。ネットワークを確認して、もう一度試してください。';
+const JOIN_ERR_HOST = '主催者の端末まで届きませんでした。携帯回線や一部の Wi‑Fi では端末どうしの通信が通らないことがあります。主催者と同じ Wi‑Fi につなぐか、別の回線で試してください。';
+function playerConnect(me){
   render();
-  if(typeof Peer === 'undefined'){ player.status = 'error'; player.err = '通信用の部品を読み込めませんでした。ネットワークを確認して、ページを開き直してください。'; render(); return; }
-  const peer = new Peer({debug:0}); player.peer = peer;
-  const fail = msg => { if(player !== me || STOPPED.includes(me.status)) return; me.status = 'error'; me.err = msg; render(); };
-  setTimeout(() => { if(player === me && me.status === 'connecting') fail('時間内につながりませんでした。コードを確認して、もう一度試してください。'); }, 15000);
+  if(typeof Peer === 'undefined'){ me.status = 'error'; me.err = '通信用の部品を読み込めませんでした。ネットワークを確認して、ページを開き直してください。'; render(); return; }
+  const peer = new Peer({debug:0}), attempt = ++me.tries; me.peer = peer; me.stage = 'server';
+  const live = () => player === me && me.peer === peer;
+  // つながる前の失敗：1回目ならつなぎ直す（部屋が見つからない・ブラウザが対応していないときはつなぎ直さない）。つながったあとのエラーは今までどおり表示する
+  const fail = (msg, retry = true) => {
+    if(!live() || STOPPED.includes(me.status) || me.status === 'error') return;
+    if(me.status === 'connecting' && retry && attempt === 1){ try{ peer.destroy(); }catch(e){} me.retrying = true; playerConnect(me); return; }
+    me.status = 'error'; me.err = msg; render();
+  };
+  setTimeout(() => { if(live() && me.status === 'connecting') fail(me.stage === 'server' ? JOIN_ERR_SERVER : JOIN_ERR_HOST); }, JOIN_TIMEOUT_MS);
   peer.on('open', () => {
-    if(player !== me) return;
-    const conn = peer.connect(PEER_PREFIX + code, {reliable:true});
+    if(!live()) return;
+    me.stage = 'host';
+    const conn = peer.connect(PEER_PREFIX + me.code, {reliable:true});
     me.conn = conn;
-    conn.on('open', () => { if(player !== me) return; conn.send({t:'join', pid:me.pid, name:me.name}); me.status = 'joined'; render(); });
-    conn.on('data', m => { if(player === me) playerOnData(m); });
-    conn.on('close', () => { if(player === me && me.conn === conn && !STOPPED.includes(me.status)){ me.status = 'closed'; render(); } });
+    conn.on('open', () => { if(!live() || me.conn !== conn) return; conn.send({t:'join', pid:me.pid, name:me.name, ...(me.beginner ? {beginner:true} : {})}); me.status = 'joined'; me.retrying = false; render(); });
+    conn.on('data', m => { if(live() && me.conn === conn) playerOnData(m); });
+    conn.on('close', () => { if(live() && me.conn === conn && !STOPPED.includes(me.status)){ if(me.status === 'connecting') fail(JOIN_ERR_HOST); else { me.status = 'closed'; render(); } } });
+    // 主催者との接続のエラー：つながる前なら主催者の端末まで届かなかったとして扱い、つながったあとなら切断として扱う
+    conn.on('error', () => { if(!live() || me.conn !== conn || STOPPED.includes(me.status)) return; if(me.status === 'connecting') fail(JOIN_ERR_HOST); else if(me.status === 'joined'){ me.status = 'closed'; render(); } });
   });
-  peer.on('error', err => fail(peerErrText(err)));
+  peer.on('error', err => { const t = err && err.type; fail(peerErrText(err), t !== 'peer-unavailable' && t !== 'browser-incompatible'); });
 }
 // 主催者が部屋を閉じた（ended）・除外した（kicked）・メンバーをリセットした（reset）あとは、切断やエラーで状態を上書きしない
 const STOPPED = ['ended', 'kicked', 'reset'];
@@ -2346,10 +2643,11 @@ const cleanNsen = r => ({total:fin(r.total), found:Array.isArray(r.found) ? r.fo
 // チーム分けの項目。n はチームの数（2〜6 だけ）、番号は 0〜n-1 か -1（未所属）
 const teamIdx = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : -1;
 const cleanTeams = t => { const n = t.n; if(!(Number.isInteger(n) && n > 0 && TEAM_COUNTS.includes(n))) return null;
-  return {n, mine:teamIdx(t.mine, n), list:Array.isArray(t.list) ? t.list.slice(0, n).filter(isObj).map(x => ({team:teamIdx(x.team, n), score:fin(x.score), rank:rankOf(x.rank), members:fin(x.members)})) : []}; };
+  return {n, mine:teamIdx(t.mine, n), list:Array.isArray(t.list) ? t.list.slice(0, n).filter(isObj).map(x => ({team:teamIdx(x.team, n), score:fin(x.score), rank:rankOf(x.rank), members:fin(x.members), ...(Number.isFinite(x.bonus) ? {valid:fin(x.valid), bonus:Math.max(0, x.bonus)} : {})})) : []}; };
 // ファイブボンバーの順番と回答の一覧（人数・長さを制限する）
 const cleanRelay = r => isObj(r) ? {i:fin(r.i), turn:str(r.turn, 16), mine:r.mine === true, order:strList(r.order, MAX_PLAYERS, 16),
-  log:Array.isArray(r.log) ? r.log.slice(0, MAX_PLAYERS).filter(isObj).map(cleanResult) : []} : null;
+  log:Array.isArray(r.log) ? r.log.slice(0, MAX_PLAYERS).filter(isObj).map(cleanResult) : [],
+  ...(Array.isArray(r.teams) ? {teams:r.teams.slice(0, TEAM_MAX).filter(isObj).map(x => ({team:teamIdx(x.team, TEAM_MAX), remain:Math.min(Math.max(0, fin(x.remain)), FIVE_MAX_MS), total:Math.min(Math.max(0, fin(x.total)), FIVE_MAX_MS), active:x.active === true})).filter(x => x.team >= 0)} : {})} : null;
 function cleanState(m){
   if(!PHASES.includes(m.phase)) return null;
   const me = isObj(m.me) ? m.me : {}, r = isObj(m.reveal) ? m.reveal : null, mine = r && isObj(r.mine) ? r.mine : null;
@@ -2357,8 +2655,10 @@ function cleanState(m){
   return {
     t:'state', phase:m.phase, game:own(GAMES, m.game) ? m.game : 'normal', idx:fin(m.idx), total:fin(m.total), mode:m.mode === 'choice' ? 'choice' : 'free', time,
     remain:Math.min(Math.max(0, fin(m.remain)), time * 1000), remainNext:Math.min(Math.max(0, fin(m.remainNext)), NEXT_MS), q:cleanQ(m.q), theme:isObj(m.theme) ? {text:str(m.theme.text, 200)} : null, relay:cleanRelay(m.relay), answered:fin(m.answered), online:fin(m.online), share:m.share === true,
-    board:Array.isArray(m.board) ? m.board.slice(0, 30).filter(isObj).map(x => ({name:str(x.name, 16), score:fin(x.score), rank:rankOf(x.rank), online:x.online === true, me:x.me === true, out:x.out === true, ...(Number.isInteger(x.team) && x.team >= -1 && x.team < TEAM_MAX ? {team:x.team} : {})})) : [],
-    me:{name:str(me.name, 16), score:fin(me.score), rank:rankOf(me.rank), answered:me.answered === true, answerText:str(me.answerText, MAX_ANSWER), out:me.out === true, ...(typeof me.notice === 'string' && me.notice ? {notice:str(me.notice, 50)} : {})},
+    board:Array.isArray(m.board) ? m.board.slice(0, 30).filter(isObj).map(x => ({name:str(x.name, 16), score:fin(x.score), rank:rankOf(x.rank), online:x.online === true, me:x.me === true, out:x.out === true, ...(Number.isInteger(x.team) && x.team >= -1 && x.team < TEAM_MAX ? {team:x.team} : {}), ...(x.beginner === true ? {beginner:true} : {})})) : [],
+    me:{name:str(me.name, 16), score:fin(me.score), rank:rankOf(me.rank), answered:me.answered === true, answerText:str(me.answerText, MAX_ANSWER), out:me.out === true, ...(typeof me.notice === 'string' && me.notice ? {notice:str(me.notice, 50)} : {}), ...(me.beginner === true ? {beginner:true} : {}), ...(Number.isInteger(me.rewrite) && me.rewrite >= 0 && me.rewrite <= KABU_REWRITE_MAX ? {rewrite:me.rewrite} : {})},
+    ...(m.grace === true ? {grace:true} : {}),  // かぶっちゃやーよの猶予の間
+    ...(isObj(m.narrow) ? {narrow:{cost:intIn(m.narrow.cost, NARROW_RANGE.ncost), power:intIn(m.narrow.power, NARROW_RANGE.npower), excl:m.narrow.excl === true}} : {}),  // 出題範囲の絞り込み（オンのときだけ）
     reveal:r ? {answer:str(r.answer, 200), sub:str(r.sub, 200), examples:strList(r.examples, THEME_EXAMPLES, 200), last:r.last === true, mine:mine ? {g:str(mine.g, 4), pts:fin(mine.pts), input:str(mine.input, MAX_ANSWER), msg:str(mine.msg, 200)} : null,
       results:Array.isArray(r.results) ? r.results.slice(0, MAX_PLAYERS).filter(isObj).map(cleanResult) : [], card:cleanCard(r.card)} : null,
     ...(isObj(m.nsen) ? {nsen:cleanNsen(m.nsen)} : {}),  // n選のときだけ
@@ -2378,9 +2678,11 @@ function playerOnData(m){
   }
   if(m.t === 'error'){ player.status = 'error'; player.err = str(m.msg, 200) || 'エラーが起きました'; render(); return; }
   if(m.t === 'data-chunk' || m.t === 'data-busy' || m.t === 'data-abort'){ playerOnDataMsg(m); return; }
+  if(m.t === 'suggest'){ playerOnSuggest(m); return; }
   if(m.t !== 'state') return;
   m = cleanState(m); if(!m) return;
-  player.state = m;
+  player.state = m; player.stateAt = Date.now();
+  player.beginner = m.me.beginner === true;  // 主催者が付け外しした初心者モード（つなぎ直すときの join に使う）
   if(m.phase === 'question') player.deadline = Date.now() + Number(m.remain || 0);
   player.nextDeadline = m.phase === 'reveal' ? Date.now() + m.remainNext : null;
   if(player.cardOpen != null && (m.phase !== 'reveal' || m.idx !== player.cardOpen)){ player.cardOpen = null; closeDetail(); }  // 次の問題に移ったら正解カードの表示を閉じる
@@ -2477,12 +2779,13 @@ function dlHTML(){
     <p style="margin-top:8px"><a class="btn" href="${esc(location.pathname)}" target="_blank" rel="noopener">一人用クイズを開く（別のタブ）</a></p>`;
 }
 // これが変わらない更新は、#p-live だけを書き換える（ファイブボンバーは順番・回答の一覧が変わるので毎回描き直す）
-const playerKey = s => `${player.status}|${s.phase}|${s.idx}|${s.me && s.me.answered}|${s.share}|${s.me && s.me.out}|${s.relay ? s.relay.i + '/' + (Array.isArray(s.relay.log) ? s.relay.log.length : 0) : ''}`;
+const playerKey = s => `${player.status}|${s.phase}|${s.idx}|${s.me && s.me.answered}|${s.share}|${s.me && s.me.out}|${s.relay ? s.relay.i + '/' + (Array.isArray(s.relay.log) ? s.relay.log.length : 0) : ''}|${s.narrow ? narrowText(s.narrow) : ''}|${s.grace ? 'g' : ''}`;
 function playerLiveHTML(){
   const s = player.state;
   // チーム分けのときは、ロビーで自分のチームを選べる（主催者が変えることもある）
   const pick = s.teams ? `<h3>チームを選ぶ</h3><div class="chips" style="margin-bottom:12px">${[-1, ...Array.from({length:s.teams.n}, (_, i) => i)].map(i => `<button class="chip ${s.teams.mine === i ? 'on' : ''}" data-act="p-team" data-v="${i}" aria-pressed="${s.teams.mine === i}">${i < 0 ? '未所属' : esc(teamName(i))}</button>`).join('')}</div>` : '';
-  if(s.phase === 'lobby') return `${pick}<h3>参加者 ${esc(s.online)}人</h3><div class="plist">${s.board.map(r => `<span class="pchip ${r.online ? '' : 'off'}">${esc(r.name)}${teamTag(r.team)}</span>`).join('')}</div>`;
+  if(s.phase === 'lobby') return `${pick}<label class="check" style="border-top:0"><input type="checkbox" data-pbeginner ${s.me.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>
+    <h3>参加者 ${esc(s.online)}人</h3><div class="plist">${s.board.map(r => `<span class="pchip ${r.online ? '' : 'off'}">${esc(r.name)}${r.beginner ? BEG_MARK : ''}${teamTag(r.team)}</span>`).join('')}</div>`;
   // n選：見つかったカード・自分の直近の結果・知らせ（入力欄を描き直さないように、ここだけを書き換える）
   if(s.phase === 'question' && s.nsen){
     const n = s.nsen, L = n.last, G = L ? own(GRADE, L.g) || GRADE[X] : null;
@@ -2495,7 +2798,7 @@ function playerLiveHTML(){
 function playerHTML(){
   const P = player;
   const leave = `<button class="btn ghost" data-act="leave">退出する</button>`;
-  if(P.status === 'connecting') return waitingHTML(`部屋「${esc(P.code)}」につないでいます…`);
+  if(P.status === 'connecting') return waitingHTML(P.retrying ? `部屋「${esc(P.code)}」につなぎ直しています…` : `部屋「${esc(P.code)}」につないでいます…`);
   if(P.status === 'error') return `<p class="ng">${esc(P.err)}</p><div class="row"><button class="btn primary" data-act="rejoin">もう一度つなぐ</button>${leave}</div>`;
   if(P.status === 'closed') return `${waitingHTML('主催者との接続が切れました。点数は主催者側に残っているので、つなぎ直せば続きから参加できます。')}<div class="row"><button class="btn primary" data-act="rejoin">つなぎ直す</button>${leave}</div>`;
   if(P.status === 'kicked') return `${waitingHTML('主催者によって退出させられました。')}<div class="row"><button class="btn" data-act="leave">戻る</button></div>`;
@@ -2506,7 +2809,7 @@ function playerHTML(){
   const five = NOPTS_GAMES.includes(s.game), bk = boardKind(s.game);  // ファイブボンバー・n選は点数・順位を出さない
   const myTeam = s.teams ? teamTag(s.teams.mine) : '', tb = s.teams ? teamBoardHTML(s.teams.list, bk, s.teams.mine) : '';  // チーム分けのときは自分のチームとチームの順位
   const top = `<div class="qbar"><span><b>${esc(s.me.name)}</b>${myTeam}${five ? '' : `　${esc(s.me.score)}点・${esc(s.me.rank)}位`}</span>${leave}</div>`;
-  if(s.phase === 'lobby') return `${top}${ruleHTML(s.game)}${waitingHTML('参加しました。主催者が始めるのを待っています。')}<div id="p-dl" style="margin-bottom:16px">${dlHTML()}</div><div id="p-live">${playerLiveHTML()}</div>`;
+  if(s.phase === 'lobby') return `${top}${ruleHTML(s.game)}${s.narrow ? `<p class="note">出題範囲：${esc(narrowText(s.narrow))}</p>` : ''}${waitingHTML('参加しました。主催者が始めるのを待っています。')}<div id="p-dl" style="margin-bottom:16px">${dlHTML()}</div><div id="p-live">${playerLiveHTML()}</div>`;
   if(s.phase === 'question'){
     const q = s.q || {}, relay = s.relay;
     const isNum = q.fmt === 'num';
@@ -2520,13 +2823,14 @@ function playerHTML(){
     if(relay){
       const mine = relay.mine && !s.me.answered;
       return `${top}${head}${clue}
-        <p class="nextcount">${mine ? '<b>あなた</b>の番です' : `${esc(relay.turn)}さんの番`}</p>${timerHTML('p-timer')}
+        <p class="nextcount">${mine ? '<b>あなた</b>の番です' : `${esc(relay.turn)}さんの番`}</p>${timerHTML('p-timer')}${relay.teams ? `<h3>各チームの持ち時間</h3>${fiveTeamsHTML(relay.teams)}` : ''}
         ${s.me.notice ? `<p class="ng">${esc(s.me.notice)}</p>` : ''}${mine ? box : ''}
-        <h3>これまでの回答</h3>${resultsHTML(relay.log, false)}
+        <h3>これまでの回答</h3>${resultsHTML(relay.log.slice().reverse(), false)}
         <p class="note">順番：${esc(relay.order.join(' → '))}</p>`;
     }
     const answer = s.me.answered
-      ? waitingHTML(`回答しました：「${esc(s.me.answerText) || '（空欄）'}」<br>締め切りを待っています`)
+      ? waitingHTML(`回答しました：「${esc(s.me.answerText) || '（空欄）'}」<br>${s.grace ? '全員が答えました。猶予のあと締め切ります' : '締め切りを待っています'}`)
+        + (s.grace && s.game === 'kabu' && s.me.rewrite > 0 ? `<button class="btn big" data-act="p-rewrite">書き直す（あと${esc(s.me.rewrite)}回）</button>` : '')
       : s.mode === 'choice' && Array.isArray(q.choices)
         ? `<div class="choices">${q.choices.map((v, i) => `<button class="btn" data-act="p-choose" data-i="${i}">${esc(v)}</button>`).join('')}</div>`
         : box;
@@ -2542,7 +2846,7 @@ function playerHTML(){
       ${s.game === 'dobon' && s.me.out ? '<p class="ng" style="text-align:center">失格（観戦中）</p>' : ''}
       ${r.card ? '<p style="text-align:center"><button class="btn" data-act="p-card">カードを見る</button></p>' : ''}
       ${nextCountHTML('p-next', playerNextRemain(s), r.last)}
-      ${s.nsen ? `<h3>見つかったカード</h3>${nsenFoundHTML(s.nsen.found)}<h3>未発見</h3>${nsenListHTML(s.nsen.missing)}` : `<h3>この問題の結果</h3>${resultsHTML(Array.isArray(r.results) ? r.results : [], !five)}`}
+      ${s.nsen ? `<h3>見つかったカード</h3>${nsenFoundHTML(s.nsen.found)}<h3>未発見</h3>${nsenListHTML(s.nsen.missing)}` : `<h3>この問題の結果</h3>${resultsHTML(Array.isArray(r.results) ? (s.game === 'five' ? r.results.slice().reverse() : r.results) : [], !five)}`}
       ${tb}<h3>${s.game === 'nsen' ? '発見の数' : five ? '有効な回答の数' : '現在の順位'}</h3>${boardHTML(s.board, 30, bk)}`;
   }
   const meRow = s.board.find(r => r.me);
@@ -2571,9 +2875,34 @@ function playerSubmit(text){
   const nsen = !!P.state.nsen;
   if(P.state.relay || nsen){ const now = Date.now(); if(now - (P.answerSent || 0) < ANSWER_GAP_MS){ P.state.me.notice = '少し待ってから答えてください'; nsen ? playerLive() : render(); return; } P.answerSent = now; P.state.me.notice = ''; }
   try{ P.conn.send({t:'answer', idx:P.state.idx, text:String(text).slice(0, MAX_ANSWER)}); }catch(e){}
+  P.sugSeq++; sugClose();  // 送ったあとに届いた候補は出さない
   // n選は何度でも答えるので、回答済みにせず入力欄を空にするだけ（描き直さない）
   if(nsen){ const i = $('#p-answer'); if(i){ i.value = ''; i.focus({preventScroll:true}); } playerLive(); return; }
   P.state.me.answered = true; P.state.me.answerText = String(text).slice(0, MAX_ANSWER); render();
+}
+
+// かぶっちゃやーよの書き直し（猶予の間・回答済み・残り回数があるときだけ。主催者側でも確かめる）
+function playerRewrite(){
+  const P = player, s = P && P.state;
+  if(!P || !P.conn || !P.conn.open || !s || s.phase !== 'question' || s.game !== 'kabu' || !s.grace || !s.me.answered || !(s.me.rewrite > 0)) return;
+  try{ P.conn.send({t:'rewrite'}); }catch(e){}
+}
+// 初心者モード（参加者）：回答欄の候補を主催者に頼む。届いた候補は、最後に頼んだもの（sugSeq）で、まだ入力中のときだけ出す
+function playerSuggest(text){
+  const P = player; if(!P || !P.conn || !P.conn.open) return;
+  P.sugSeq++;
+  try{ P.conn.send({t:'suggest', n:P.sugSeq, q:String(text).slice(0, MAX_ANSWER)}); }catch(e){}
+}
+function playerOnSuggest(m){
+  const P = player, el = $('#p-answer');
+  if(!P || !Number.isInteger(m.n) || m.n !== P.sugSeq || !el || !sugOn('p-answer') || !norm(el.value)) return;
+  sugShow('p-answer', strList(m.list, SUG_MAX, 200).filter(Boolean));
+}
+// ロビーで自分の初心者モードを付け外しする（主催者側でも、ロビー中・真偽値・接続を確かめる）
+function playerBeginner(on){
+  const P = player, s = P && P.state;
+  if(!P || !P.conn || !P.conn.open || !s || s.phase !== 'lobby' || typeof on !== 'boolean') return;
+  try{ P.conn.send({t:'beginner', on}); }catch(e){}
 }
 
 /* --- 大会タブの入口 --- */
@@ -2581,7 +2910,7 @@ function partyCfgHTML(cfg){
   const seg = (k, items) => `<div class="seg">${items.map(([v, l]) => `<button class="${cfg[k] === v ? 'on' : ''}" data-act="pcfg" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const g = gameOf(cfg);
   return `<div style="margin-bottom:12px"><h3>大会の形式</h3><div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${Object.entries(GAMES).map(([k, x]) => `<button class="${g === k ? 'on' : ''}" data-act="pcfg" data-k="game" data-v="${k}">${esc(x.label)}</button>`).join('')}</div>
-      <p class="note">${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。' : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}</p></div>
+      <p class="note">${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。' : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}</p></div>
     <div class="grid2" style="margin-bottom:12px">
       <div><h3>問題数</h3>${seg('count', PARTY_COUNTS.map(v => [v, `${v}問`]))}</div>
       <div><h3>制限時間${g === 'five' ? `<small>（ファイブボンバーは1人あたり${FIVE_SEC}秒の共有）</small>` : g === 'nsen' ? '<small>（n選は時間制限なし）</small>' : ''}</h3>${seg('time', PARTY_TIMES.map(v => [v, `${v}秒`]))}</div>
@@ -2589,17 +2918,20 @@ function partyCfgHTML(cfg){
       <div><h3>チーム分け</h3>${seg('teams', TEAM_COUNTS.map(v => [v, v ? `${v}` : 'なし']))}</div>
     </div>
     <label class="check"><input type="checkbox" data-pbonus ${cfg.bonus ? 'checked' : ''}>早押しボーナス（速く正解するほど最大50点加算）</label>
-    <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p>`;
+    <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p>
+    <h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
+    ${narrowHTML(cfg, 'p')}`;
 }
 function partySetupHTML(){
-  const range = rangeCards();
+  const range = rangeCards(partyNarrow());
   const total = new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
   const fmtNames = quizCfg.formats.map(f => FMT_LABEL[f]).join('、') || '未選択';
   const chosen = quizCfg.sets.filter(x => x !== SETS_NONE);
   const setText = !quizCfg.sets.length ? '全収録弾' : !chosen.length ? '収録弾の選択なし' : chosen.length <= 3 ? chosen.join('・') : `収録弾${chosen.length}つ`;
-  const rangeText = searchRange ? `検索結果の${searchRange.size}枚` : [quizCfg.civs.length ? quizCfg.civs.join('・') : '全文明', setText].join('、');
+  const rangeText = (searchRange ? `検索結果の${searchRange.size}枚` : [quizCfg.civs.length ? quizCfg.civs.join('・') : '全文明', setText].join('、')) + (partyNarrow() ? `、${narrowText(partyNarrow())}` : '');
   const join = `<section class="block panel"><h3>部屋に参加する</h3>
       <div class="grid2"><label class="field">部屋コード<input type="text" id="j-code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(roomParam)}" placeholder="例：K7PQ2"></label><label class="field">表示名<input type="text" id="j-name" maxlength="16" autocomplete="nickname" value="${esc(savedName())}" placeholder="例：たろう"></label></div>
+      <label class="check"><input type="checkbox" id="j-beg">初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>
       <button class="btn primary" data-act="join" style="margin-top:12px;width:100%">参加する</button></section>`;
   if(playerMode) return `<h2>クイズ大会に参加</h2><p class="lead">表示名を入れて参加してください。ほかの参加者にも表示されます。</p>${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}${join}`;
   return `
@@ -2626,12 +2958,18 @@ function afterPartyRender(){
   } else if(player) player.lastKey = '';
 }
 setInterval(() => {
-  if(host && host.phase === 'question'){
+  if(host && host.phase === 'question' && host.turn && host.turn.tt){
+    // チーム戦のファイブボンバー：番のチームの持ち時間だけを減らし、使い切ったら次のチームの人へ
+    if(!fiveTeamTimeUp() && host.phase === 'question' && host.turn){ const tm = fiveTimerOf(host.turn); updTimer('#h-timer', tm.rem, tm.dur || 1); updFiveTeams(fiveTeamList(host.turn), 0); }
+  } else if(host && host.phase === 'question'){
     const rem = host.endsAt - Date.now();
-    updTimer('#h-timer', rem, host.turn && host.turn.dur ? host.turn.dur : host.cfg.time * 1000);
+    updTimer('#h-timer', rem, host.turn && host.turn.dur ? host.turn.dur : host.kabuGrace ? KABU_GRACE_SEC * 1000 : host.cfg.time * 1000);
     if(rem <= 0) hostTimeUp();
   }
-  if(player && player.state && player.state.phase === 'question') updTimer('#p-timer', player.deadline - Date.now(), player.state.time * 1000);
+  if(player && player.state && player.state.phase === 'question'){
+    updTimer('#p-timer', player.deadline - Date.now(), player.state.time * 1000);
+    if(player.state.relay && player.state.relay.teams) updFiveTeams(player.state.relay.teams, Date.now() - player.stateAt);
+  }
   // お題練習：残り時間の表示だけ書き換え（入力欄は描き直さない）、締切を過ぎたらお題を終える
   if(tab === 'quiz' && quizView === 'tquestion' && session && session.kind === 'theme' && session.cur && !session.cur.closed){
     const rem = session.cur.endsAt - Date.now();
@@ -2689,7 +3027,7 @@ const AK_MAX_Q = 20, AK_MISS = 2, AK_BUDGET_MS = 30;  // 20問で推測する。
 const akPop = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
 const akBit = (bits, g) => (bits[g >>> 5] >>> (g & 31)) & 1;
 // 出題範囲と質問の一覧を作る。range が変わったかを見るためのキー（文明・収録弾の選択と、検索結果の範囲・カードデータの同一性）も持つ
-const akRangeKey = () => JSON.stringify([quizCfg.civs, quizCfg.sets]);
+const akRangeKey = () => JSON.stringify([quizCfg.civs, quizCfg.sets, narrowOf(quizCfg)]);
 // 作ったときと出題範囲・カードデータが同じか
 const akValid = ak => ak.key === akRangeKey() && ak.sr === searchRange && ak.cards === cards;
 // 出題範囲かカードデータが変わっていたら、古い候補を使わずに最初からやり直す（描画の前に呼ぶ）
@@ -2760,7 +3098,7 @@ function akFindList(q){
 }
 function akAppHTML(ak){
   const n = ak.next, back = ak.log.length ? '<button class="btn" data-act="ak-back">戻る</button>' : '';
-  const hist = ak.log.length ? `<h3>これまでの答え</h3><ul class="reslist">${ak.log.map((e, i) => `<li><span class="rg">${esc(i + 1)}</span><span>${e.type === 'q' ? esc(ak.qs[e.qi].label) : `「${esc(ak.groups[e.g].label)}」ですか？`}</span><span class="rp">${esc(akAnsLabel[e.ans])}</span></li>`).join('')}</ul>` : '';
+  const hist = ak.log.length ? `<h3>これまでの答え</h3><ul class="reslist">${ak.log.map((e, i) => [e, i]).reverse().map(([e, i]) => `<li><span class="rg">${esc(i + 1)}</span><span>${e.type === 'q' ? esc(ak.qs[e.qi].label) : `「${esc(ak.groups[e.g].label)}」ですか？`}</span><span class="rp">${esc(akAnsLabel[e.ans])}</span></li>`).join('')}</ul>` : '';
   if(n.type === 'done') return `<div class="correct-big"><div class="k">あなたのカードは</div><div class="v">${esc(ak.groups[n.g].label)}</div><small>${esc(ak.nq)}問で当てました</small></div>
     <div class="row"><button class="btn primary" data-act="ak-start">最初から</button>${back}</div>${hist}`;
   if(n.type === 'none'){
@@ -2802,8 +3140,8 @@ function akLeft(ak){
 function akHumanHTML(ak){
   const qn = ak.hist.length, gn = ak.guesses.length, over = ak.done || ak.gaveUp;
   const kindQs = ak.qs.map((q, i) => [q, i]).filter(([q]) => q.kind === ak.kind).sort((a, b) => a[0].label.localeCompare(b[0].label, 'ja'));
-  const hist = qn ? `<h3>質問と答え（${esc(qn)}回）</h3><ul class="reslist">${ak.hist.map((h, i) => `<li><span class="rg">${esc(i + 1)}</span><span>${esc(ak.qs[h.qi].label)}</span><span class="rp">${h.ans ? 'はい' : 'いいえ'}</span></li>`).join('')}</ul>` : '';
-  const gl = gn ? `<h3>推測（${esc(gn)}回）</h3><ul class="reslist">${ak.guesses.map(g => `<li><span class="rg ${g.ok ? 'g-great' : 'g-bad'}">${g.ok ? '◎' : X}</span><span>${esc(g.input)}<small>${g.ok ? '正解' : '違います'}</small></span><span></span></li>`).join('')}</ul>` : '';
+  const hist = qn ? `<h3>質問と答え（${esc(qn)}回）</h3><ul class="reslist">${ak.hist.map((h, i) => [h, i]).reverse().map(([h, i]) => `<li><span class="rg">${esc(i + 1)}</span><span>${esc(ak.qs[h.qi].label)}</span><span class="rp">${h.ans ? 'はい' : 'いいえ'}</span></li>`).join('')}</ul>` : '';
+  const gl = gn ? `<h3>推測（${esc(gn)}回）</h3><ul class="reslist">${ak.guesses.slice().reverse().map(g => `<li><span class="rg ${g.ok ? 'g-great' : 'g-bad'}">${g.ok ? '◎' : X}</span><span>${esc(g.input)}<small>${g.ok ? '正解' : '違います'}</small></span><span></span></li>`).join('')}</ul>` : '';
   if(over) return `<div class="correct-big"><div class="k">${ak.done ? '正解！' : '答え'}</div><div class="v">${esc(ak.groups[ak.secret].label)}</div><small>${ak.done ? `質問${esc(qn)}回・推測${esc(gn)}回で当てました` : 'ギブアップ'}</small></div>
     <div class="row"><button class="btn primary" data-act="ak-start">次のカード</button></div>${hist}${gl}`;
   return `<div class="clue"><p class="ask">アプリが選んだ秘密のカードを当ててください</p><p class="note" style="margin:0">質問 ${esc(qn)}回・推測 ${esc(gn)}回${ak.showLeft ? `・今までの答えに合う候補 ${esc(akLeft(ak))}枚` : ''}</p></div>
@@ -2903,7 +3241,7 @@ document.addEventListener('click', e => {
     case 'reset-data':
       if(host && host.phase !== 'lobby'){ importReport = {fatal:'大会の進行中はカードデータを入れ替えられません。大会が終わってから元に戻してください。'}; render(); break; }
       // メモリは await の前にそろえる（消している途中に始まった取り込み・公開データの取得と食い違わないように）。保存の削除はそのあと
-      importGen++; dataOrigin = null; pubHash = null; pubState = 'idle'; pubPending = false; cards = SAMPLE.map(prepCard); dataSource = 'sample'; searchRange = null; session = null; quizView = 'setup'; importReport = null; rebuild(); if(host){ host.share = false; hostSync(); } render();
+      importGen++; dataOrigin = null; pubHash = null; pubState = PUB_AUTO ? 'idle' : 'off'; pubPending = false; cards = SAMPLE.map(prepCard); dataSource = 'sample'; searchRange = null; session = null; quizView = 'setup'; importReport = null; rebuild(); if(host){ host.share = false; hostSync(); } render();
       (async () => { await store.del('cards'); await store.del('origin'); await store.del('pubHash'); })(); break;
     case 'enc-open': encOpen = !encOpen; render(); if(encOpen && $('#enc-pass')) $('#enc-pass').focus(); break;
     case 'enc-get': receiveEnc(); break;
@@ -2915,6 +3253,11 @@ document.addEventListener('click', e => {
     case 'copy-tpl': (async () => { try{ await navigator.clipboard.writeText(TEMPLATE); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした。上の枠から選択してください'; } })(); break;
     case 'goto-quiz': tab = 'quiz'; quizView = 'setup'; render(); window.scrollTo(0, 0); break;
     case 'pcfg': { if(v === '' || v === undefined) break; const k = t.dataset.k, val = k === 'mode' || k === 'game' ? v : Number(v); if(k === 'game' && !own(GAMES, val)) break; if(k === 'teams' && !TEAM_COUNTS.includes(val)) break; if(k === 'count' && !PARTY_COUNTS.includes(val)) break; if(k === 'time' && !PARTY_TIMES.includes(val)) break; if(k === 'mode' && val !== 'free' && val !== 'choice') break; if(!['game', 'teams', 'count', 'time', 'mode'].includes(k)) break; partyCfg[k] = val; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby'){ host.cfg[k] = val; if(k === 'teams'){ teamClamp(); hostSync(); } } render(); if(host && $('details.panel')) $('details.panel').open = true; } break;
+    // 出題範囲を絞る：< > のボタン（キーと向きは許可リストで確かめる）。一人用は quizCfg、大会は partyCfg（ロビー中なら部屋の設定にも入れて参加者に送る）
+    case 'qnarrow': { const k = t.dataset.k; if(NARROW_KEYS.includes(k) && (v === '1' || v === '-1')){ quizCfg[k] = narrowStep(k, quizCfg[k], Number(v)); saveCfg(); keepScroll('.setlist', render); } } break;
+    case 'pnarrow': { const k = t.dataset.k; if(!NARROW_KEYS.includes(k) || (v !== '1' && v !== '-1')) break; partyCfg[k] = narrowStep(k, partyCfg[k], Number(v)); saveJSON('dmpq-party', partyCfg);
+      if(host && host.phase === 'lobby'){ host.cfg[k] = partyCfg[k]; hostSync(); } keepScroll('.setlist', render); if(host && $('details.panel')) $('details.panel').open = true; } break;
+    case 'sug-pick': sugPick(Number(t.dataset.i)); break;
     case 'host-create': createRoom(); break;
     case 'host-start': partyError = ''; setNotice(''); hostStart(); window.scrollTo(0, 0); break;
     case 'host-close-q': closeQuestion(); break;
@@ -2940,19 +3283,21 @@ document.addEventListener('click', e => {
     case 'team-all': if(host && host.phase === 'lobby'){ teamAssignAll(); hostSync(); } break;
     case 'host-close': if(confirm('部屋を閉じますか？参加者との接続が切れます。')) closeRoom(); break;
     case 'copy-url': (async () => { try{ await navigator.clipboard.writeText(joinURL(host.code)); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした'; } })(); break;
-    case 'join': joinRoom($('#j-code').value, $('#j-name').value); break;
-    case 'rejoin': joinRoom(player.code, player.name); break;
+    case 'join': joinRoom($('#j-code').value, $('#j-name').value, !!($('#j-beg') && $('#j-beg').checked)); break;
+    case 'rejoin': joinRoom(player.code, player.name, player.beginner); break;
     case 'leave': if(player && player.status === 'joined' && !confirm('大会から退出しますか？')) break; leaveRoom(); break;
     case 'p-submit': playerSubmit($('#p-answer').value); break;
     case 'p-choose': playerSubmit(player.state.q.choices[Number(t.dataset.i)]); break;
     case 'p-data': playerReqData(); break;
+    case 'p-rewrite': playerRewrite(); break;
     case 'host-data-reset': if(host){ host.dataCount = 0; host.dataStarts.clear(); hostDataShow(); } break;
     case 'reset-stats': if(confirm('これまでの成績と苦手記録を消しますか？')){ stats = {total:0, correct:0, cards:statCards(null)}; saveJSON('dmpq-stats', stats); render(); } break;
   }
 });
 document.addEventListener('input', e => {
   const k = e.target.dataset && e.target.dataset.s;
-  if(k){ search[k] = e.target.value; search.limit = 100; updateResults(); }
+  if(k){ search[k] = e.target.value; search.limit = 100; updateResults(); return; }
+  if(e.target.id === 'answer' || e.target.id === 'pr-answer' || e.target.id === 'p-answer') sugInput(e.target);  // 初心者モードの候補
 });
 document.addEventListener('change', e => {
   const el = e.target;
@@ -2972,6 +3317,14 @@ document.addEventListener('change', e => {
   }
   if(el.id === 'csvfile' && el.files[0]){ handleFile(el.files[0]); return; }
   if(el.hasAttribute && el.hasAttribute('data-pshare')){ if(host && host.phase === 'lobby'){ host.share = el.checked && dataSource === 'csv'; hostSync(); } return; }
+  // 出題範囲を絞る（チェックボックス。キーは許可リストで確かめる）
+  if(el.dataset.qnarrow !== undefined){ const k = el.dataset.qnarrow; if(k === 'narrow' || k === 'nexcl'){ quizCfg[k] = el.checked; saveCfg(); keepScroll('.setlist', render); } return; }
+  if(el.dataset.pnarrow !== undefined){ const k = el.dataset.pnarrow; if(k !== 'narrow' && k !== 'nexcl') return; partyCfg[k] = el.checked; saveJSON('dmpq-party', partyCfg);
+    if(host && host.phase === 'lobby'){ host.cfg[k] = el.checked; hostSync(); } keepScroll('.setlist', render); if(host && $('details.panel')) $('details.panel').open = true; return; }
+  // 初心者モード：一人用の設定・参加者がロビーで自分の分・主催者がロビーで各人の分
+  if(el.hasAttribute && el.hasAttribute('data-qbeginner')){ quizCfg.beginner = el.checked; saveCfg(); return; }
+  if(el.hasAttribute && el.hasAttribute('data-pbeginner')){ playerBeginner(el.checked); return; }
+  if(el.dataset.pbeg !== undefined){ const p = host && host.phase === 'lobby' ? host.players.get(el.dataset.pbeg) : null; if(p){ p.beginner = el.checked; hostSync(); } return; }
   if(el.hasAttribute && el.hasAttribute('data-pbonus')){ partyCfg.bonus = el.checked; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby') host.cfg.bonus = el.checked; return; }
   if(el.dataset.set){
     const k = el.dataset.set;
@@ -2984,6 +3337,7 @@ document.addEventListener('change', e => {
 document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'encmake') encMakeOpen = e.target.open; }, true);
 document.addEventListener('keydown', e => {
   if(e.isComposing || e.keyCode === 229) return;
+  if(sugKey(e)) return;  // 初心者モードの候補（矢印キー・Enter・Escape）
   if(e.key === 'Escape' && !$('#sheet').hidden){ closeDetail(); return; }
   if(e.key !== 'Enter') return;
   if(e.target.id === 'answer'){ e.preventDefault(); submitAnswer(e.target.value); window.scrollTo(0, 0); return; }
@@ -2993,7 +3347,7 @@ document.addEventListener('keydown', e => {
   if(e.target.id === 'pr-answer'){ e.preventDefault(); practiceAnswer(e.target.value); return; }
   if(e.target.id === 'ak-guess'){ e.preventDefault(); akGuess(e.target.value); render(); return; }
   if(e.target.id === 'ak-find'){ e.preventDefault(); if(play.ak && play.ak.mode === 'app'){ play.ak.find = String(e.target.value).slice(0, MAX_ANSWER); play.ak.picked = null; render(); } return; }
-  if(e.target.id === 'j-code' || e.target.id === 'j-name'){ e.preventDefault(); joinRoom($('#j-code').value, $('#j-name').value); return; }
+  if(e.target.id === 'j-code' || e.target.id === 'j-name'){ e.preventDefault(); joinRoom($('#j-code').value, $('#j-name').value, !!($('#j-beg') && $('#j-beg').checked)); return; }
 });
 
 (async function init(){
@@ -3013,8 +3367,8 @@ document.addEventListener('keydown', e => {
   rebuild();
   if(playerMode) $('#meta').textContent = `部屋 ${roomParam}`;
   render();
-  // 公開データ（cards.csv.gz）の自動読み込み。参加者の画面・読み込めない環境（file:// など）では取得しない。失敗は状態として持つだけ
-  if(!playerMode){ if(pubCanLoad()) pubRun(); else { pubState = 'unsupported'; pubShow(); } }
+  // 公開データ（cards.csv.gz）の自動読み込み。参加者の画面・本番などのページ（PUB_AUTO でない）・読み込めない環境（file:// など）では取得しない。失敗は状態として持つだけ
+  if(!playerMode){ if(!PUB_AUTO) pubState = 'off'; else if(pubCanLoad()) pubRun(); else { pubState = 'unsupported'; pubShow(); } }
 })();
 </script>
 </body>
