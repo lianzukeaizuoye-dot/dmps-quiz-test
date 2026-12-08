@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>デュエプレ クイズ</title>
@@ -338,6 +338,14 @@ function pubAutoOf(pathname, hostname, protocol){
   return storeNs(pathname, hostname, protocol) === 'dmps-quiz-test';
 }
 const PUB_AUTO = pubAutoOf(location.pathname, location.hostname, location.protocol);
+/* チーム内部版か。ページを手元で開いたとき（file:// と localhost / 127.0.0.1）だけ有効で、それ以外のホスト（公開中の github.io の /dmps-quiz/・/dmps-quiz-test/ など）では無効
+   （パスは見ない）。内部版だけ、同じカード扱いのコラボカード（本文に「（このカードは《X》として扱う）」）をどちらの名前でも答えられるようにする。テストから呼べるように純粋関数にしている */
+function internalOf(pathname, hostname, protocol){
+  if(String(protocol || '') === 'file:') return true;
+  const h = String(hostname || '').toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1';
+}
+const INTERNAL = internalOf(location.pathname, location.hostname, location.protocol);
 const nsKey = k => STORE_NS ? `${k}@${STORE_NS}` : k;  // IndexedDB の名前と localStorage のキーの後ろに付ける
 function loadJSON(k, d){ try{ const v = localStorage.getItem(nsKey(k)); return v ? Object.assign(clone(d), JSON.parse(v)) : clone(d); }catch(e){ return clone(d); } }
 function saveJSON(k, v){ try{ localStorage.setItem(nsKey(k), JSON.stringify(v)); }catch(e){} }
@@ -347,6 +355,10 @@ const chars = s => Array.from(s);
 const own = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
 const fin = v => Number.isFinite(v) ? v : 0;
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+// 表示名の長さ：UTF-16 の単位で NAME_MAX まで。サロゲートペアの途中で切れたら、末尾に残った片方だけのサロゲートを除く（主催者・参加者で共通）
+const NAME_MAX = 16;
+const cutName = (s, n = NAME_MAX) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+const nameStr = v => cutName(str(v, NAME_MAX));
 
 /* IndexedDB（カードデータ保存用） */
 const store = {
@@ -382,7 +394,8 @@ let tab = 'quiz', quizView = 'setup', session = null, searchRange = null, import
 let search = {name:'', text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:'cost', limit:100};
 
 const CIVS = ['光','水','闇','火','自然'];
-const SOURCE_LABEL = {sample:'架空カードのサンプル', csv:'取り込んだカードデータ'};
+// 本番など（PUB_AUTO でない）は、カードデータの受け渡しを 7e1356f のときのままにするので、表示も以前の文言にする
+const SOURCE_LABEL = {sample:'架空カードのサンプル', csv:PUB_AUTO ? '取り込んだカードデータ' : '読み込んだCSV'};
 const CIV_KEY = {光:'light',水:'water',闇:'dark',火:'fire',自然:'nature',ゼロ:'zero'};
 const CIV_ABBR = {自然:'自'};
 const pips = (civs, size = '') => `<span class="pips ${size}">${civs.map(v => `<span class="pip civ-${own(CIV_KEY, v) || 'other'}" title="${esc(v)}" aria-label="${esc(v)}">${esc(own(CIV_ABBR, v) || chars(v)[0] || '')}</span>`).join('')}</span>`;
@@ -451,16 +464,23 @@ function judgeName(input, ans, hintUsed){
   let sc = cardScore(q, ans, 0, qc);
   if(ans._twin && !sc.exact){ const st = cardScore(q, ans._twin, 0, qc); if(st.exact || st.score > sc.score) sc = st; }
   if(ans._twin && !sc.exact && twinKeys(ans).includes(q)) sc = {exact:true, score:1, near:false};  // ツインパクトは「A/B」の形で答えてもよい
+  // 同じカード扱いの組（内部版だけ。_sameAll）も、どの名前（と読み）で答えても同じカード。一致度は良いほうを使う
+  // 組のカードがツインパクトの面でも、比べるのはその面の名前・読みだけ（もう片面の名前や「A/B」の形は組の答えにしない）
+  if(ans._sameAll) for(const s of ans._sameAll){
+    if(sc.exact) break;
+    if(s === ans) continue;
+    const st = cardScore(q, s, 0, qc); if(st.exact || st.score > sc.score) sc = st;
+  }
   let res;
   if(sc.exact) res = {g:'◎'};
-  else if(partCards(q).some(c => c._ngrp === ans._ngrp)) res = {g:'○', msg:'部分一致で○'};  // 名前の一部（空白で区切った部分・カタカナ部分）で1枚に決まる
+  else if(partCards(q).some(c => c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)))) res = {g:'○', msg:'部分一致で○'};  // 名前の一部（空白で区切った部分・カタカナ部分）で1枚に決まる
   else {
     // 正解と1文字違い、または一致度が th3 未満なら、判定に効くのはほかのカードとの完全一致と1文字違いだけ
     // それ以外は、正解との一致度より margin 以上低いカードは best にしても結果が変わらないので枝刈りする
     const full = !sc.near && sc.score >= settings.th3, low = sc.score - settings.margin - 1e-9;
     let best = null, bestS = -1, bestExact = false, near = null;
     for(const c of cards){
-      if(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp) continue;  // 同じ名前のまとまり（ツインパクトの両面と、片面と同じ名前の単独のカード）は比べない
+      if(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c))) continue;  // 同じ名前のまとまり（ツインパクトの両面と、片面と同じ名前の単独のカード）と、同じカード扱いの組（_sameAll）は比べない
       if(!full){
         if(c._keys.includes(q)){ best = c; bestExact = true; break; }
         if(sc.near && !near && nearCard(qc, c)) near = c;
@@ -527,11 +547,40 @@ const partCards = q => { const e = PART_INDEX.get(q); return e && e.grps.size ==
 // ツインパクトを「A/B」の形（どちらの順でも）で答えたときのキー（norm は「/」「／」を残すので、norm(A/B) は norm(A)/norm(B) になる）
 const twinKeys = c => c._twin ? [c._norm + '/' + c._twin._norm, c._twin._norm + '/' + c._norm] : [];
 // 同じ名前の単独のカードとツインパクトの面のどちらにも当たるときに、どちらとして扱うか（list は同じ名前・同じカードの面）
-// 単独のカードを先に見て、まだ出ていない（used（_grp の集合）に無い）有効なものを選ぶ。どれも出ていれば最初の有効なもの（呼び出し側で既出にする）。有効なものが無ければ先頭
+// 単独のカードを先に見て、まだ出ていない（used（_sk の集合。内部版でなければ _grp と同じ）に無い）有効なものを選ぶ。どれも出ていれば最初の有効なもの（呼び出し側で既出にする）。有効なものが無ければ先頭
 function pickFace(list, ok, used){
   const order = [...list.filter(c => !c._twin), ...list.filter(c => c._twin)];
-  return order.find(c => ok(c) && !(used && used.has(c._grp))) || order.find(ok) || order[0];
+  return order.find(c => ok(c) && !(used && used.has(c._sk))) || order.find(ok) || order[0];
 }
+/* 同じカード扱いのコラボカード（チーム内部版だけ）。本文に「（このカードは《X》として扱う）」があり、名前が X のカードがあれば、rebuild で組にする
+   _sameAll は組の全カード（自分も含む。X の再録も含む。ツインパクトの面はその面だけで、もう片面は含まない。配列は組ごとに1つをカード間で共有）、_same は自分を除いた組のほかのカード（読むたびに作る）、
+   _sameOf は X 側のカード（コラボカードだけ）、_sk はお題系の数え方のキー（組のツインパクトでないカードで共通。ツインパクトの面と、組でないカードは _grp と同じ）。組でなければ _sameAll・_same・_sameOf は null */
+const SAME_RE = /（このカードは《([^《》]+)》として扱う）/;
+const SAME_RE_G = /\n?（このカードは《[^《》]+》として扱う）/g;
+const SAME_MAX = 32;  // 組の大きさの上限（これを超える組は作らない。手で作った CSV で組が大きくなりすぎないように）
+const SAME_NAMES_MAX = 3;  // 正解の表示・既出の注記に出す組のほかの名前の数（それより多ければ「ほか n 件」）
+// 問題文に出す本文・出題の値の比較に使う本文。組のカードだけ、答えになる一文を除く
+const sameText = (c, t) => c._sameAll ? t.replace(SAME_RE_G, '').trim() : t;
+// 組のほかの名前（ツインパクトの面はその面の名前だけ。自分と同じ名前・自分のもう片面は除く）。SAME_NAMES_MAX を超える分は「ほか n 件」にまとめる
+// only を渡すと、その条件に合う組のカードだけ（お題の一覧で、数え方のキー _sk が同じカードだけにするとき）
+const sameNames = (c, only = () => true) => {
+  if(!c._sameAll) return [];
+  const o = [...new Set(c._sameAll.filter(x => x !== c && x !== c._twin && x._norm !== c._norm && only(x)).map(x => x.name))];
+  return o.length > SAME_NAMES_MAX ? [...o.slice(0, SAME_NAMES_MAX), `ほか${o.length - SAME_NAMES_MAX}件`] : o;
+};
+// 正解の表示「出題したカードの名前（または もう一方の名前）」。組でなければ name のまま
+const sameLabel = (c, name = c.name) => { const o = sameNames(c); return o.length ? `${name}（または ${o.join('、')}）` : name; };
+// お題の答えの表示。お題では _sk ごとに1つの答えなので、同じ _sk の組のカードの名前だけを「（または …）」に出す（X 側のカードを先に出す）
+// ツインパクトの面は _sk がツインパクトの両面で共通（組のコラボカードとは別の答え）なので、今までどおり「A／B」。組でなければ grpLabel と同じ
+const sameRep = c => c._sameOf ? c._sameAll.find(x => !x._sameOf && x._sk === c._sk) || c : c;
+const skLabel = c => {
+  const r = sameRep(c);
+  if(!r._sameAll || r._twin) return grpLabel(r);
+  const o = sameNames(r, x => x._sk === r._sk);
+  return o.length ? `${r.name}（または ${o.join('、')}）` : r.name;
+};
+// 既出のとき、組のほかの名前で答えていたら分かるように「（○○と同じカード）」を付ける
+const sameNote = c => { const o = sameNames(c); return o.length ? `（${o.join('、')}と同じカード）` : ''; };
 const civKey = c => [...c.civ].sort().join('/');
 const FIELD = {
   civ:{label:'文明', get:c => c.civ.length ? civKey(c) : null, show:c => pips(c.civ) + ' ' + esc(c.civ.join('/'))},
@@ -543,13 +592,23 @@ const FIELD = {
 };
 const FMT_KEY = {
   ft:c => c.flavor ? norm(maskName(c.flavor, c)) : null,
-  text:c => { const t = norm(maskName(c.text, c)); return chars(t).length >= 12 ? t : null; },
+  text:c => { const t = norm(maskName(sameText(c, c.text), c)); return chars(t).length >= 12 ? t : null; },  // 同じカード扱いの組は、答えになる一文を除いた本文で比べる（組の本文が一致する）
   spec:c => (c.power == null || !c.civ.length) ? null : civKey(c) + '|' + c.cost + '|' + c.power
 };
+// 値が1枚だけのカードの id の集合。値が重なる相手が (a) すべて同じ名前（_norm。ツインパクトの片面と、片面と同じ名前の単独のカードなど）か、
+// (b) 同じツインパクトの両面（_twin で互いにつながる2枚）だけなら、1枚とみなして全員を入れ、s.same（id → 値が重なるカードの一覧）に記録する
+// (c) 同じカード扱いの組（_sameAll が同じ。内部版だけ）のカードだけでも、同じく1枚とみなす
+// （どれを出題するかは eligible で1枚に絞る。どれを出しても、その名前で答えれば正解になる組だけ）。単独のカードと別の名前の面が混ざる組や、違う名前のカードと重なる組は外す
 function uniqueIds(fn){
   const m = new Map();
-  for(const c of cards){ const k = fn(c); if(k == null || k === '') continue; const a = m.get(k); a ? a.push(c.id) : m.set(k, [c.id]); }
-  const s = new Set(); for(const a of m.values()) if(a.length === 1) s.add(a[0]); return s;
+  for(const c of cards){ const k = fn(c); if(k == null || k === '') continue; const a = m.get(k); a ? a.push(c) : m.set(k, [c]); }
+  const s = new Set(); s.same = new Map();
+  const asOne = a => a.every(c => c._norm === a[0]._norm) || (a.length === 2 && a[0]._twin === a[1] && a[1]._twin === a[0]) || (!!a[0]._sameAll && a.every(c => a[0]._sameAll.includes(c)));
+  for(const a of m.values()){
+    if(a.length === 1) s.add(a[0].id);
+    else if(asOne(a)) for(const c of a){ s.add(c.id); s.same.set(c.id, a); }
+  }
+  return s;
 }
 function customKeyFn(fields){ return c => { const p = []; for(const f of fields){ const v = FIELD[f].get(c); if(v == null || v === '') return null; p.push(v); } return p.join('|'); }; }
 function customUniq(){
@@ -567,6 +626,42 @@ function rebuild(){
   const twinGrp = new Map();
   for(const c of cards) if(c._twin){ c._grp = c._ngrp = [c._norm, c._twin._norm].sort().join('\u0000'); if(!twinGrp.has(c._norm)) twinGrp.set(c._norm, c._grp); }
   for(const c of cards) if(!c._twin){ c._grp = c._norm; c._ngrp = twinGrp.get(c._norm) || c._norm; }
+  // 同じカード扱いのコラボカード（内部版だけ）：本文の「（このカードは《X》として扱う）」の X と同じ名前のカードがあれば組にする（X が無い・X が自分の名前なら何もしない）
+  // 1つの X に複数のコラボカードがあれば全部を1つの組にする。X の再録（同じ名前のカード）も組に入れる。ただし X の名前に単独のカードがあれば、同じ名前のツインパクトの面は入れない
+  // X の名前がツインパクトの面にしか無いときは、その面を組に入れる。X やコラボカードがツインパクトの面でも、組に入れるのはその面だけで、もう片面は入れない
+  // （ツインパクトの両面がそれぞれ別のコラボカードの X なら、面ごとに別の組になる）。連鎖（A の X が B、B の X が C）は、つながるカードを全部1つの組にまとめる（union-find。あとから上書きしない）
+  // 組が SAME_MAX 枚を超えたら、その組のカードは組にしない。_sk は ' same' と番号（_grp は norm した名前で空白を含まないので、_grp とは重ならない）
+  // _sameAll は組ごとに1つの配列をカード間で共有し、_same（自分を除いた一覧）は読むたびに作る（カードごとに組の写しを持たない）
+  for(const c of cards){ delete c._same; c._same = null; c._sameAll = null; c._sameOf = null; c._sk = c._grp; }
+  if(INTERNAL){
+    const byNorm = new Map(), up = new Map(), joinedX = new Set();
+    const find = c => { let r = c; while(up.get(r) !== r) r = up.get(r); while(c !== r){ const n = up.get(c); up.set(c, r); c = n; } return r; };
+    const join = (a, b) => { if(!up.has(a)) up.set(a, a); if(!up.has(b)) up.set(b, b); const ra = find(a), rb = find(b); if(ra !== rb) up.set(ra, rb); };
+    for(const c of cards){ const a = byNorm.get(c._norm); a ? a.push(c) : byNorm.set(c._norm, [c]); }
+    // X 側のカード：X の名前のカードに単独のカード（ツインパクトでないもの）が1枚でもあれば単独のカード（とその再録）だけ、ツインパクトの面にしか無ければその面
+    // （コラボカードはツインパクトではないので、同じ扱いになるのは単独のカードのほう）。X の名前ごとに1回だけ求める
+    const xsOf = new Map();
+    const xsFor = xn => { if(!xsOf.has(xn)){ const all = byNorm.get(xn), one = all ? all.filter(x => !x._twin) : []; xsOf.set(xn, one.length ? one : all); } return xsOf.get(xn); };
+    for(const c of cards){
+      const m = SAME_RE.exec(c.text), xn = m ? norm(m[1]) : '', xs = xn && xsFor(xn);
+      if(!xs || xn === c._norm) continue;
+      // X の再録をつなぐのは、X の名前ごとに1回だけ（同じ X を指すコラボカードが多くても、つなぐ回数が増えないように）
+      if(!joinedX.has(xn)){ joinedX.add(xn); for(const x of xs) join(xs[0], x); }
+      join(c, xs[0]);
+      c._sameOf = xs[0];
+    }
+    const groups = new Map();  // 組の代表 → 組のカード
+    for(const c of up.keys()){ const r = find(c), g = groups.get(r); g ? g.push(c) : groups.set(r, [c]); }
+    let n = 0;
+    for(const g of groups.values()){
+      if(g.length > SAME_MAX){ for(const c of g) c._sameOf = null; continue; }
+      const sk = ' same' + n++;
+      // _same（自分を除いた組）はアプリでは使わない。テストとの互換のために getter で残す
+      // 数え方のキー（_sk）を組で共通にするのは、ツインパクトでないカード（コラボカード・単独の X・その再録）だけ。ツインパクトの面は _grp（両面で共通）のままにして、
+      // ツインパクトが両面で1つの答えになるようにする（X がツインパクトの面にしか無いとき、コラボカードはツインパクトとは別の答え）。判定・表示のつながり（_sameAll）は組の全員
+      for(const c of g){ c._sameAll = g; if(!c._twin) c._sk = sk; Object.defineProperty(c, '_same', {get:() => g.filter(x => x !== c), configurable:true, enumerable:false}); }
+    }
+  }
   // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
   if(play.ak){ play.ak = null; play.notice = 'カードデータが変わったため、アキネイターを最初からやり直します。'; }
   play.tier = null;
@@ -604,7 +699,25 @@ function rangeCards(nr = narrowOf(quizCfg)){
   const sets = new Set(quizCfg.sets);
   return cards.filter(c => (!searchRange || searchRange.has(c.id)) && (!quizCfg.civs.length || c.civ.some(x => quizCfg.civs.includes(x))) && (!sets.size || c.set.some(x => sets.has(x))) && narrowOk(c, nr));
 }
-function eligible(fmt, range){ if(fmt === 'num') return range; const s = fmt === 'custom' ? customUniq() : UNIQ[fmt]; return range.filter(c => s.has(c.id)); }
+// 同じカード扱いの組（内部版だけ）は、list にあるコラボカード（_sameOf）を組ごとに1枚までにする。組の X 側のカードが list にあればコラボカードは外す（X 側を優先）
+// （フレーバーなど組で値が違う形式でも、組を1枚とみなす）。X 側のカード同士（再録・ツインパクトの両面）は今までどおり。コラボカードが無ければ list のまま
+function sameOne(list){
+  if(!list.some(c => c._sameOf)) return list;
+  // 組は _sameAll（組ごとに1つの配列）で見分ける（_sk はツインパクトの面では組と別になるため）
+  const xs = new Set(list.filter(c => c._sameAll && !c._sameOf).map(c => c._sameAll)), seen = new Set();
+  return list.filter(c => { if(!c._sameOf) return true; if(xs.has(c._sameAll) || seen.has(c._sameAll)) return false; seen.add(c._sameAll); return true; });
+}
+function eligible(fmt, range){
+  if(fmt === 'num') return sameOne(range);
+  const s = fmt === 'custom' ? customUniq() : UNIQ[fmt];
+  if(!s.same || !s.same.size) return sameOne(range.filter(c => s.has(c.id)));
+  // 1枚とみなした組（s.same）は、範囲にあるもののうち1枚だけ出題する（単独のカードを優先。pickFace と同じ方針）。代表は組ごとに1回だけ決める
+  const inRange = new Map();  // 組（s.same の一覧）→ 範囲にあるその組のカード
+  for(const c of range){ const a = s.same.get(c.id); if(a){ const l = inRange.get(a); l ? l.push(c) : inRange.set(a, [c]); } }
+  // 同じカード扱いの組（内部版だけ）は X 側のカード（_sameOf の無いもの）を代表に優先する
+  const rep = new Map([...inRange].map(([a, l]) => { const xs = l.filter(c => !c._sameOf); return [a, pickFace(xs.length ? xs : l, () => true)]; }));
+  return sameOne(range.filter(c => s.has(c.id) && (!s.same.has(c.id) || rep.get(s.same.get(c.id)) === c)));
+}
 const uniqVals = f => [...new Set(cards.flatMap(f))].filter(Boolean);
 // 収録弾を新しい順（の推定）に並べる。各弾を最初の収録弾とするカードの id の数字の最大値が大きいほど新しいとみなす（再録だけの弾は含むカード全体で見る）
 const idNum = id => { const m = String(id).match(/\d+/g); return m ? Number(m[m.length - 1]) : -1; };
@@ -772,9 +885,7 @@ const PASS_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 // 弱い合言葉：異なる文字が10種類未満、または同じ文字が4つ以上続く
 const weakPass = p => new Set(chars(p)).size < 10 || /(.)\1{3}/u.test(p);
 function makePass(n = 24){
-  const lim = 256 - 256 % PASS_CHARS.length, out = [];
-  while(out.length < n){ for(const b of crypto.getRandomValues(new Uint8Array(n * 2))) if(b < lim && out.length < n) out.push(PASS_CHARS[b % PASS_CHARS.length]); }
-  const p = out.join('').match(/.{1,4}/g).join('-');
+  const p = randChars(PASS_CHARS, n).match(/.{1,4}/g).join('-');
   return weakPass(p) ? makePass(n) : p;  // 生成した合言葉は必ず検査を通るようにする
 }
 // 作成欄は描き直すと入力と生成した合言葉が消えるので、render せずにその場で書き換える
@@ -788,7 +899,7 @@ function genPass(){
 async function makeEnc(){
   if(encMaking) return;
   const a = $('#enc-new1'), b = $('#enc-new2');
-  if(dataSource !== 'csv') return encMakeShow('いまはサンプルデータなので作れません。', true);
+  if(dataSource !== 'csv') return encMakeShow(PUB_AUTO ? 'いまはサンプルデータなので作れません。' : 'いまのデータは読み込んだCSVではないので作れません。', true);
   const pass = encPass(a ? a.value : '');
   if(chars(pass).length < ENC_MIN_PASS) return encMakeShow(`合言葉は${ENC_MIN_PASS}文字以上にしてください。`, true);
   if(weakPass(pass)) return encMakeShow('合言葉が単純すぎます。10種類以上の文字を使い、同じ文字を4つ以上続けないでください（「合言葉を作る」を使うと確実です）。', true);
@@ -918,6 +1029,7 @@ function pubHTML(){
 function pubShow(){ const el = $('#pub-status'); if(el) el.innerHTML = pubHTML(); }
 function pubMakeShow(text, ng){ const m = $('#pub-make-msg'); if(m) m.innerHTML = `<span class="${ng ? 'ng' : 'ok'}">${esc(text)}</span>`; }
 async function makePub(){
+  if(!PUB_AUTO) return;  // 本番などでは公開用ファイルを作らない（ボタンも出さない）
   if(pubMaking) return;
   if(dataSource !== 'csv') return pubMakeShow('いまはサンプルデータなので作れません。', true);
   if(!window.CompressionStream) return pubMakeShow('このブラウザは圧縮（CompressionStream）に対応していないので作れません。新しいブラウザを使ってください。', true);
@@ -1019,15 +1131,27 @@ function makeChoices(q){
     for(const d of shuffle(steps)){ if(opts.size >= 4) break; const x = v + d; if(x > 0) opts.add(x); }
     return shuffle([...opts]).map(String);
   }
-  const ans = q.card, others = cards.filter(c => c._norm !== ans._norm && c._ngrp !== ans._ngrp);  // 同じ名前のまとまり（_ngrp）は誤答に出さない
+  const ans = q.card, others = cards.filter(c => c._norm !== ans._norm && c._ngrp !== ans._ngrp && !(ans._sameAll && ans._sameAll.includes(c)));  // 同じ名前のまとまり（_ngrp）と同じカード扱いの組は誤答に出さない
   const near = shuffle(others.filter(c => c.civ.some(x => ans.civ.includes(x)) || c.cost === ans.cost));
   const names = new Set([ans.name]), picked = [];
   for(const c of [...near, ...shuffle(others)]){ if(picked.length >= 3) break; if(names.has(c.name)) continue; names.add(c.name); picked.push(c.name); }
   return shuffle([ans.name, ...picked]);
 }
 function makeQ(pools, used, mode, weighted = true){
-  const fmts = Object.keys(pools), fmt = fmts[Math.floor(Math.random() * fmts.length)];
-  let pool = pools[fmt].filter(c => !used.has(c.id));
+  const fmts = Object.keys(pools);
+  let fmt = fmts[Math.floor(Math.random() * fmts.length)];
+  // used は出題したカードの id。同じ名前のまとまり（_ngrp。ツインパクトの両面と、片面と同じ名前の単独のカード）も、1つ出したら既出とみなす
+  // 同じカード扱いの組（内部版だけ。_sameAll で見分ける）も、1つ出したら組の全部を既出とみなす
+  const usedCards = [...used].map(id => byId.get(id)).filter(Boolean);
+  const usedNgrp = new Set(usedCards.map(c => c._ngrp)), usedSame = new Set(usedCards.filter(c => c._sameAll).map(c => c._sameAll));
+  const fresh = f => pools[f].filter(c => !used.has(c.id) && !usedNgrp.has(c._ngrp) && !usedSame.has(c._sameAll));
+  let pool = fresh(fmt);
+  if(!pool.length){  // 選んだ形式に、まだ出していない名前が残っていなければ、残っているほかの形式に切り替える
+    const rest = fmts.filter(f => f !== fmt && fresh(f).length);
+    if(rest.length){ fmt = rest[Math.floor(Math.random() * rest.length)]; pool = fresh(fmt); }
+  }
+  // どの形式にも残っていないときだけ、選んだ形式の、まだ出していないカード → 全体の順で選ぶ
+  if(!pool.length) pool = pools[fmt].filter(c => !used.has(c.id) && !usedSame.has(c._sameAll));
   if(!pool.length) pool = pools[fmt];
   const card = weighted ? weightedPick(pool) : pool[Math.floor(Math.random() * pool.length)];
   used.add(card.id);
@@ -1051,7 +1175,7 @@ function maskName(t, c){
 function publicQ(q, customFields){
   const c = q.card, p = {fmt:q.fmt, field:q.field || null, choices:q.choices || null};
   if(q.fmt === 'ft') p.flavor = maskName(c.flavor, c);
-  else if(q.fmt === 'text') p.text = maskName(c.text, c);
+  else if(q.fmt === 'text') p.text = maskName(sameText(c, c.text), c);  // 同じカード扱いの組は「（このカードは《X》として扱う）」を伏せる（答えになるため）
   else if(q.fmt === 'spec'){ p.civ = c.civ; p.cost = c.cost; p.power = c.power; }
   else if(q.fmt === 'custom') p.facts = customFields.map(f => ({label:FIELD[f].label, civ:f === 'civ' ? c.civ : null, value:f === 'civ' ? c.civ.join('/') : f === 'set' ? c.set.join('・') : String(FIELD[f].get(c))}));
   else if(q.fmt === 'num'){ p.name = c.name; p.civ = c.civ; p.type = c.type; }
@@ -1100,7 +1224,7 @@ function submitAnswer(val){
 function resultHTML(){
   const {q, input, res} = session.last, c = q.card, G = GRADE[res.g];
   const isLast = session.idx >= session.total;
-  const correct = q.fmt === 'num' ? `<strong>${esc(c[q.field])}</strong><small>${esc(c.name)}の${q.field === 'cost' ? 'コスト' : 'パワー'}</small>` : `<strong>${esc(c.name)}</strong><small>${esc(c.reading)}</small>`;
+  const correct = q.fmt === 'num' ? `<strong>${esc(c[q.field])}</strong><small>${esc(c.name)}の${q.field === 'cost' ? 'コスト' : 'パワー'}</small>` : `<strong>${esc(sameLabel(c))}</strong><small>${esc(c.reading)}</small>`;  // 同じカード扱いの組は「名前（または もう一方の名前）」
   return `
   <div class="result">
     <div class="stamp ${G.cls}" aria-hidden="true">${res.g}</div>
@@ -1320,16 +1444,17 @@ const TEMPLATE = 'id,name,reading,type,civ,cost,power,text,rarity,set,flavor,twi
 function dataHTML(){
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : 0;
   const rep = importReport, csvOk = dataSource === 'csv', off = csvOk ? '' : 'disabled';
+  // 本番など（PUB_AUTO でない）は、カードデータの受け渡しの表示を 7e1356f のときと同じにする（公開データの状態・公開用ファイルを作る UI は出さない）
   return `
   <h2>データと設定</h2><p class="lead">カードデータはこの端末のブラウザにだけ保存されます。</p>
   <section class="block panel">
     <h3>カードデータ</h3>
     <p>いまは<b>${cards.length}枚</b>（${own(SOURCE_LABEL, dataSource) || SOURCE_LABEL.sample}）です。</p>
-    <div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label><button class="btn" data-act="enc-open">合言葉でデータを受け取る</button>${dataSource === 'csv' ? '<button class="btn" data-act="reset-data">カードデータを消す</button>' : ''}</div>
+    <div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label><button class="btn" data-act="enc-open">合言葉でデータを受け取る</button>${dataSource === 'csv' ? `<button class="btn" data-act="reset-data">${PUB_AUTO ? 'カードデータを消す' : '読み込んだCSVを消す'}</button>` : ''}</div>
     ${PUB_AUTO && dataSource === 'csv' && dataOrigin === 'pub' ? '<p class="note">いまのデータは公開データです。消しても、次にこのページを開くと公開データを読み込み直します。</p>' : ''}
     ${encOpen || encBusy ? `<div class="row" style="margin-top:12px;flex-wrap:nowrap"><input type="password" id="enc-pass" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉" aria-label="合言葉" ${encBusy ? 'disabled' : ''}><button class="btn primary" data-act="enc-get" style="flex:none" ${encBusy ? 'disabled' : ''}>${encBusy ? '受け取り中…' : '受け取る'}</button></div>
     <p class="note">このページと同じ場所に置かれた暗号化ファイル（${esc(ENC_FILE)}）を、合言葉で開いて読み込みます。合言葉は保存しません。</p>` : ''}
-    <div id="pub-status" style="margin-top:12px">${pubHTML()}</div>
+    ${PUB_AUTO ? `<div id="pub-status" style="margin-top:12px">${pubHTML()}</div>` : ''}
     ${rep ? (rep.fatal ? `<p class="ng" style="margin-top:12px">${esc(rep.fatal)}</p>` : `
       <p style="margin-top:12px">「${esc(rep.file)}」から<span class="ok">${rep.ok}枚</span>を取り込みました。${rep.errs.length ? `<span class="ng">${rep.errs.length}行</span>は取り込めませんでした。` : ''}${rep.ok ? '' : 'いまのデータはそのままです。'}</p>
       ${rep.note ? `<p class="note">${esc(rep.note)}</p>` : ''}
@@ -1353,8 +1478,8 @@ function dataHTML(){
     <button class="btn" data-act="reset-stats">成績をリセット</button>
   </section>
   <section class="block panel">
-    <details id="encmake" ${encMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">管理者向け：公開用ファイル・暗号化ファイルを作る</summary><div style="margin-top:12px">
-      <p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開いた人の手元がサンプルデータか、前回この公開データから取り込んだデータのときに、自動で読み込みます（ほかのデータがあるときは「公開データを読み込む」で選べます）。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会で参加者に渡すかを主催者が決めます。「合言葉でデータを受け取る」（${esc(ENC_FILE)}）は、どのページでもいつでも使えます。</p>
+    <details id="encmake" ${encMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">${PUB_AUTO ? '管理者向け：公開用ファイル・暗号化ファイルを作る' : '管理者向け：暗号化ファイルを作る'}</summary><div style="margin-top:12px">
+      ${PUB_AUTO ? `<p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開いた人の手元がサンプルデータか、前回この公開データから取り込んだデータのときに、自動で読み込みます（ほかのデータがあるときは「公開データを読み込む」で選べます）。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会で参加者に渡すかを主催者が決めます。「合言葉でデータを受け取る」（${esc(ENC_FILE)}）は、どのページでもいつでも使えます。</p>
       <p class="ng" style="font-size:14px">${esc(PUB_FILE)} は暗号化していないので、公開リポジトリに置くと、ページが読み込まなくても URL を知っている人は誰でもダウンロードできます。本番のリポジトリには置かないでください（ここで作れても、置くのはテスト用ページのリポジトリだけにします）。</p>
       <ul style="font-size:14px;margin:8px 0 0;padding-left:1.4em"><li>テスト用ページ：${esc(PUB_FILE)} を置くと、誰でも取得・自動読み込みできます。</li><li>本番ページ：${esc(PUB_FILE)} は置かず、必要なら合言葉で暗号化した ${esc(ENC_FILE)} を置きます。</li></ul>
       <p class="note">公開リポジトリに置いたファイルは、消しても git の履歴に残ります。</p>
@@ -1364,8 +1489,9 @@ function dataHTML(){
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="pub-make" ${off || (pubMaking ? 'disabled' : '')}>${pubMaking ? '作成中…' : esc(PUB_MAKE_LABEL)}</button></div>
       <p class="note" id="pub-make-msg"></p>
       <h4 style="margin:16px 0 0">暗号化する（${esc(ENC_FILE)}）</h4>
-      <p style="font-size:14px">いま読み込んでいるカードデータを合言葉で暗号化して、${esc(ENC_FILE)} を作ります。${esc(ENC_FILE)} を index.html と同じ場所（公開リポジトリ）に置きます。合言葉は公開しないでください。合言葉を変えたいときは作り直して置き換えます（古いファイルは履歴に残ります）。ブラウザに合言葉を保存しないでください。</p>
-      <div class="grid2" style="margin-top:12px"><label class="field">合言葉（${ENC_MIN_PASS}文字以上）<input type="password" id="enc-new1" autocomplete="new-password" autocapitalize="off" spellcheck="false" ${off}></label><label class="field">合言葉（確認）<input type="password" id="enc-new2" autocomplete="new-password" autocapitalize="off" spellcheck="false" ${off}></label></div>
+      <p style="font-size:14px">いま読み込んでいるカードデータを合言葉で暗号化して、${esc(ENC_FILE)} を作ります。${esc(ENC_FILE)} を index.html と同じ場所（公開リポジトリ）に置きます。合言葉は公開しないでください。合言葉を変えたいときは作り直して置き換えます（古いファイルは履歴に残ります）。ブラウザに合言葉を保存しないでください。</p>` : `<p style="font-size:14px">いま読み込んでいるカードデータを合言葉で暗号化して、${esc(ENC_FILE)} を作ります。${esc(ENC_FILE)} を index.html と同じ場所（公開リポジトリ）に置きます。合言葉は公開しないでください。合言葉を変えたいときは作り直して置き換えます（古いファイルは履歴に残ります）。ブラウザに合言葉を保存しないでください。</p>
+      ${csvOk ? '' : '<p class="note">いまはサンプルデータなので作れません。CSVを読み込むか、合言葉でデータを受け取ると作れます。</p>'}`}
+      <div class="grid2" style="margin-top:12px"><label class="field">合言葉（${ENC_MIN_PASS}文字以上）<input type="password" id="enc-new1" autocomplete="off" autocapitalize="off" spellcheck="false" ${off}></label><label class="field">合言葉（確認）<input type="password" id="enc-new2" autocomplete="off" autocapitalize="off" spellcheck="false" ${off}></label></div>
       <p class="note" id="enc-gen"></p>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="enc-gen" ${off}>合言葉を作る</button><button class="btn primary" data-act="enc-make" ${off || (encMaking ? 'disabled' : '')}>${encMaking ? '作成中…' : 'cards.enc を作る'}</button></div>
       <p class="note" id="enc-make-msg"></p>
@@ -1379,7 +1505,7 @@ function dataHTML(){
 // 使えないため、名前空間の記号の連続は「-」1つにまとめ、端の記号は外す（記号だけなら「x」）
 const PEER_PREFIX = 'dmpq-party-v1-' + (STORE_NS ? (STORE_NS.replace(/[_-]+/g, '-').replace(/^-+|-+$/g, '') || 'x') + '-' : '');
 const BASE_PTS = {'◎':100, '○':70, '△':30, [X]:0};
-let partyCfg = cleanNarrow(loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal', narrow:false, ncost:10, npower:15000, nexcl:true}));
+let partyCfg = cleanNarrow(loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal', narrow:false, ncost:10, npower:15000, nexcl:true, beg:true}));
 // 大会の出題範囲の絞り込み：部屋があればその設定（ロビーで変えられる）、無ければ保存した設定
 const partyNarrow = () => narrowOf(host ? host.cfg : partyCfg);
 /* 大会の形式。kabu・five・nsen はお題（makeTheme）に合うカード名を答える形式で、回答方式は自由入力だけ */
@@ -1387,6 +1513,16 @@ const partyNarrow = () => narrowOf(host ? host.cfg : partyCfg);
 const FIVE_SEC = 45, FIVE_LOG_MAX = 100, ANSWER_GAP_MS = 1500;
 const KABU_GRACE_SEC = 10, KABU_REWRITE_MAX = 3, KABU_REWRITE_MIN_MS = 3000;  // かぶっちゃやーよ：全員が答えてから締め切るまでの猶予（秒）、1人が1問で書き直せる回数、書き直しを受け付ける元の残り時間の下限（ミリ秒。猶予を始めたときの残りがこれ未満なら書き直せない）
 const JUDGE_MAX_PER_SEC = 10, SUG_MAX_PER_SEC = 20;  // お題中の回答を受け付けたときに主催者が判定（matchTheme）する回数の上限（部屋全体で1秒あたり。ファイブボンバー・n選）、初心者モードの候補の要求に答える回数の上限（部屋全体で1秒あたり）
+// 初心者モードの候補に答える回数の上限。1問・1人あたりと、1問・部屋全体あたり。SUG_THEME_GAMES（ファイブボンバー・n選）は1つのお題で何枚も答えるので多め
+const SUG_MAX_PER_Q = 30, SUG_MAX_PER_THEME = 60, SUG_ROOM_PER_Q = 200, SUG_ROOM_PER_THEME = 400;
+const SUG_THEME_GAMES = ['five', 'nsen'];
+// join していない接続：つながってから join を待つ時間（ミリ秒）、つながる（open）までを待つ時間、同時に置いておける数（定員＋10）、相手の Peer ID ごとの数
+const PRE_JOIN_MS = 10000, PRE_OPEN_MS = 30000, PRE_JOIN_EXTRA = 10, PRE_JOIN_PER_PEER = 2;
+// 参加者から届く1件のメッセージの大きさの上限（文字列はその長さ、オブジェクトは JSON にしたときの長さ。バイナリはバイト数）と、超えたものが接続ごとの累計で何件になったら切断するか
+const MSG_MAX = 4096, MSG_BIG_MAX = 3;
+// データチャネルの生の受信の上限（接続ごと）。1秒あたりのバイト数と件数、接続してからの累計のバイト数。超えたら切断する
+// 正しい参加者の送信は約10KB/秒（約1KB×1秒10件）が最大なので、1秒あたりは16KB。1時間遊んでも数百KBなので、累計は2MB（切られても参加者は自動でつなぎ直す）
+const RAW_MAX_BYTES = 16384, RAW_MAX_MSGS = 100, RAW_MAX_TOTAL = 2 * 1024 * 1024;
 const PARTY_TIMES = [15, 30, 60];  // 大会設定の制限時間（秒）の選択肢
 const PARTY_COUNTS = [5, 10, 20];  // 大会設定の問題数の選択肢
 const NSEN_LO = 3, NSEN_HI = 10;  // ○○のカードn選のお題の答えの数（同一カードキーで数える。参加人数によらない）
@@ -1405,6 +1541,9 @@ partyCfg.game = gameOf(partyCfg);
 /* チーム分け。teams はチームの数（0 は個人戦）。チームの番号は 0〜teams-1、未所属は -1 */
 const TEAM_COUNTS = [0, 2, 3, 4, 5, 6], TEAM_MAX = 6;
 partyCfg.teams = TEAM_COUNTS.includes(partyCfg.teams) ? partyCfg.teams : 0;
+// 初心者モードを許可するか（真偽値でなければ許可）。オフのときは参加者の初心者モードを受け付けず、候補も返さない
+partyCfg.beg = typeof partyCfg.beg === 'boolean' ? partyCfg.beg : true;
+const begAllowed = () => !!(host && host.cfg.beg !== false);
 const teamName = i => `チーム${'ABCDEF'[i] || ''}`;
 // チーム名の印（番号が範囲外なら出さない。名前は決まった文字だが esc を通す）
 const teamTag = i => Number.isInteger(i) && i >= 0 && i < TEAM_MAX ? `<span class="team team-${i}">${esc(teamName(i))}</span>` : '';
@@ -1424,9 +1563,20 @@ let host = null, player = null, partyError = '';
 const params = new URLSearchParams(location.search);
 const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const playerMode = !!roomParam;
-function getPid(){ let p = ''; try{ p = localStorage.getItem(nsKey('dmpq-pid')) || ''; }catch(e){} if(!p){ p = Math.random().toString(36).slice(2) + Date.now().toString(36); try{ localStorage.setItem(nsKey('dmpq-pid'), p); }catch(e){} } return p; }
+// a の文字から n 文字を crypto.getRandomValues で選ぶ（偏りが出ないよう棄却法。a は256文字以下）
+function randChars(a, n){
+  const lim = 256 - 256 % a.length; let c = '';
+  while(c.length < n){ for(const b of crypto.getRandomValues(new Uint8Array(n * 2))) if(b < lim && c.length < n) c += a[b % a.length]; }
+  return c;
+}
+// 識別子（pid）は16進数32文字（128ビット）。主催者は40文字までを使う。保存済みの識別子はそのまま使う
+function getPid(){ let p = ''; try{ p = localStorage.getItem(nsKey('dmpq-pid')) || ''; }catch(e){} if(!p){ p = randChars('0123456789abcdef', 32); try{ localStorage.setItem(nsKey('dmpq-pid'), p); }catch(e){} } return p; }
 function savedName(){ try{ return localStorage.getItem(nsKey('dmpq-name')) || ''; }catch(e){ return ''; } }
-function genCode(){ const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for(let i = 0; i < 5; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
+function genCode(){ return randChars('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 5); }
+// 表示名：制御文字・書式文字（Unicode の Cc・Cf。双方向の制御文字やゼロ幅の文字を含む）を除き、前後の空白を除いて16文字まで
+// 見た目が空白の文字（ハングルの埋め字・点字の空白など。U+115F・U+1160・U+2800・U+3164・U+FFA0）も除き、結合文字（Mn）が3つ以上続くときは2つまでに減らす
+// 16文字は UTF-16 の単位で数える（サロゲートペアの途中では切らない。cutName）
+const cleanName = s => cutName(String(s).replace(/[\p{Cc}\p{Cf}\u{115F}\u{1160}\u{2800}\u{3164}\u{FFA0}]/gu, '').replace(/(\p{Mn}{2})\p{Mn}+/gu, '$1').trim()).trim();
 function joinURL(code){ return location.origin + location.pathname + '?room=' + code; }
 function peerErrText(err){
   const t = err && err.type;
@@ -1485,7 +1635,8 @@ function nextCountHTML(id, rem, last){ return `<p class="nextcount" id="${id}">$
 function updNext(sel, rem){
   const el = sel && $(sel), sec = rem == null ? 0 : nextSec(rem);
   if(el){ const b = el.querySelector('b'); if(b && b.textContent !== String(sec)) b.textContent = sec; }
-  const box = $('#countdown'), span = box.querySelector('span');
+  const box = $('#countdown'), span = box && box.querySelector('span');
+  if(!span) return;  // #countdown が無いとき（iframe の中で開いて中身を消したときなど）
   const show = tab === 'party' && rem != null && sec > 0 && sec <= NEXT_SHORT_MS / 1000;
   if(!show){ if(!box.hidden){ box.hidden = true; span.textContent = ''; } return; }
   box.hidden = false;
@@ -1493,7 +1644,7 @@ function updNext(sel, rem){
 }
 /* 正解発表で送る全員分の結果と正解カードの公開情報。主催者は送る前に、参加者は受け取ったあとに同じ関数で型と長さをそろえる */
 const strList = (a, n, len) => Array.isArray(a) ? a.slice(0, n).map(v => str(v, len)) : [];
-const cleanResult = r => ({name:str(r.name, 16), g:str(r.g, 4), pts:fin(r.pts), input:str(r.input, MAX_ANSWER), msg:str(r.msg, 200), me:r.me === true});
+const cleanResult = r => ({name:nameStr(r.name), g:str(r.g, 4), pts:fin(r.pts), input:str(r.input, MAX_ANSWER), msg:str(r.msg, 200), me:r.me === true});
 const cleanCard = c => isObj(c) ? {
   name:str(c.name, 200), reading:str(c.reading, 200), type:str(c.type, 50), civ:strList(c.civ, 8, 20), cost:str(c.cost, 10), power:str(c.power, 10),
   race:strList(c.race, 8, 50), text:str(c.text, 2000), flavor:str(c.flavor, 1000), set:strList(c.set, 30, 100)
@@ -1555,8 +1706,8 @@ function themeAtoms(list){
   const costMax = list.reduce((m, c) => Number.isFinite(c.cost) && c.cost > m ? c.cost : m, -Infinity);  // 20を超えるコストも含めた最大（展開すると行数が多いときに引数の上限に当たる）
   const names = new Map(), nameId = new Int32Array(n);
   list.forEach((c, i) => {
-    if(!names.has(c._grp)) names.set(c._grp, names.size);  // 名前の数はツインパクトの両面を1つと数える
-    nameId[i] = names.get(c._grp);
+    if(!names.has(c._sk)) names.set(c._sk, names.size);  // 名前の数はツインパクトの両面（と同じカード扱いの組）を1つと数える
+    nameId[i] = names.get(c._sk);
     const cs = new Set(c.civ), mono = cs.size === 1;
     for(const v of cs){
       if(!okCiv.has(v)) continue;
@@ -1690,13 +1841,25 @@ function makeTheme(list, lo, used = new Set(), hi = Math.max(30, lo + 10), kindC
 // ✖︎で候補の名前も出せないときは、全カードとの1文字違いで無効なカードに決まれば「出題範囲外／お題に合わない」と伝える
 // 有効なのは、出題範囲（ctx.rangeIds）にあってお題に合うカード。同じ名前のカードが複数あるときは有効なものを選ぶ
 // ctx は出題範囲と名前の索引（range・rangeIds・nameIndex）。既定は主催者の host、お題練習では session.ctx を渡す
-// used はそのお題ですでに出た答え（_grp の集合。ファイブボンバー・n選・お題練習）。ツインパクトの片面と同じ名前の単独のカードがあるとき、
+// used はそのお題ですでに出た答え（_sk の集合。内部版でなければ _grp と同じ。ファイブボンバー・n選・お題練習）。ツインパクトの片面と同じ名前の単独のカードがあるとき、
 // 片面の名前の答えは、単独のカードがまだ出ていなくて有効なら単独のカード、出ていればツインパクトとして扱う（pickFace）。「A/B」の形ならツインパクト
 function matchTheme(text, theme, ctx = host, used = null){
   // ツインパクトは面ごとに条件を見て、どちらかの面が出題範囲にあってお題の条件をすべて満たせば有効（両面の値は混ぜない）
   const face = c => ctx.rangeIds.has(c.id) && theme.test(c);
   const ok = c => face(c) || !!(c._twin && face(c._twin));
-  const same = (a, b) => a._norm === b._norm || a._grp === b._grp;
+  const same = (a, b) => a._norm === b._norm || a._grp === b._grp || a._sk === b._sk || (!!a._sameAll && a._sameAll.includes(b));
+  // 同じカード扱いの組（内部版だけ）は、答えた名前のカードが無効でも、組のほかのカードが有効ならそれとして扱う（組でなければ list のまま）
+  const withSame = list => list.some(c => c._sameAll) ? [...new Set([...list, ...list.flatMap(c => c._sameAll || [])])] : list;
+  // 答えた名前のカード（list）から選び、有効ならそれを使う。無効なときだけ組のほかのカードに広げる（ツインパクトの面の名前で答えたのに、組のコラボカードとして表示しないように）
+  // どちらも無効なら bad に、答えた名前のカードを渡す。組でなければ pickFace(list, ok, used) と同じ
+  // 広げた組のカードは、その面だけで有効かを見る（組のカードがツインパクトの面でも、もう片面がお題に合うだけでは有効にしない）
+  // 返す card はいつも有効なカード（その _sk が themeValid のどれかの _sk と一致し、呼び出し側は card._sk で既出・被り・答えの数を数える）
+  // 組に広げたときは、答えた名前のカードを named に入れる（既出の表示に答えた名前を出すため）
+  const okIn = list => c => list.includes(c) ? ok(c) : face(c);
+  const pickAns = list => {
+    const p = pickFace(list, ok, used); if(ok(p)) return {card:p};
+    const okW = okIn(list), w = pickFace(withSame(list), okW, used); return okW(w) ? {card:w, named:p} : {bad:p};
+  };
   // 無効なカードに決まったとき。範囲内なら、満たさなかった条件についてそのカード（名前で答えた面）の実際の値を書く（お題に atoms があるときだけ）
   const bad = card => {
     if(!(ctx.rangeIds.has(card.id) || (card._twin && ctx.rangeIds.has(card._twin.id)))) return {g:X, card, msg:`「${card.name}」は出題範囲外`};
@@ -1708,19 +1871,21 @@ function matchTheme(text, theme, ctx = host, used = null){
   const found = ctx.nameIndex.get(q);
   if(found){
     if(!found.every(c => same(c, found[0]))) return {g:X, msg:'カードを1枚に決められない'};  // 読み・別名が名前の違う複数のカードに当たる
-    const card = pickFace(found, ok, used);
-    if(!ok(card)) return bad(card);
-    return {g:'◎', card, valid:true, msg:`「${card.name}」`};
+    const sel = pickAns(found);
+    if(sel.bad) return bad(sel.bad);
+    const card = sel.card;
+    return {g:'◎', card, named:sel.named, valid:true, msg:`「${sameLabel(card)}」`};  // 同じカード扱いの組は「名前（または もう一方の名前）」
   }
   // 名前の一部（部分キー）が1枚のカードに決まるときは○
   const part = partCards(q);
   if(part.length){
-    const card = pickFace(part, ok, used);
-    if(!ok(card)) return bad(card);
-    return {g:'○', card, valid:true, msg:`「${card.name}」・部分一致で○`};
+    const sel = pickAns(part);
+    if(sel.bad) return bad(sel.bad);
+    const card = sel.card;
+    return {g:'○', card, named:sel.named, valid:true, msg:`「${sameLabel(card)}」・部分一致で○`};
   }
   // 有効なカードと、そのもう片面（どちらの面の名前で答えてもよい）
-  const vl = themeValid(theme, ctx), cand = [...new Set([...vl, ...vl.map(c => c._twin).filter(Boolean)])];
+  const vl = themeValid(theme, ctx), cand = [...new Set([...vl, ...vl.map(c => c._twin).filter(Boolean), ...vl.flatMap(c => c._sameAll || [])])];  // 同じカード扱いの組のほかのカードの名前でもよい
   let ans = null, best = 0;
   for(const c of cand){ const s = cardScore(q, c, best, qc); if(s.score > best){ best = s.score; ans = c; } }
   const r = ans ? judgeName(text, ans, false) : {g:X};
@@ -1737,12 +1902,15 @@ function matchTheme(text, theme, ctx = host, used = null){
   // 有効な答えが2つに絞れない（judgeName の other 1枚ではなく有効なカード全体で見る。CSV の並び順で結果が変わらないように）
   const sc = cardScore(q, ans, 0, qc), low = sc.score - settings.margin;
   if(cand.some(c => !same(c, ans) && (sc.near ? nearCard(qc, c) : cardScore(q, c, low, qc).score > low))) return {g:X, msg:'カードを1枚に決められない'};
-  const card = pickFace([ans, ...cand.filter(c => c !== ans && same(c, ans))], ok, used);  // 同じ名前の単独のカードとツインパクトのどちらとして扱うか
-  return {g:r.g, card, valid:true, msg:`「${card.name}」` + (r.msg ? '・' + r.msg : '')};
+  // 同じ名前の単独のカードとツインパクトのどちらとして扱うか。答えた名前のカード（同じ名前・同じツインパクト）が有効ならそれを使い、無効なときだけ同じカード扱いの組に広げる
+  const ansList = [ans, ...cand.filter(c => c !== ans && (c._norm === ans._norm || c._grp === ans._grp))], p0 = pickFace(ansList, ok, used);
+  const card = ok(p0) ? p0 : pickFace([ans, ...cand.filter(c => c !== ans && same(c, ans))], okIn(ansList), used), named = card === p0 ? undefined : ans;
+  return {g:r.g, card, named, valid:true, msg:`「${sameLabel(card)}」` + (r.msg ? '・' + r.msg : '')};
 }
-// 有効なカードを同一カードキーでまとめた [表示名, _grp] の一覧（日本語順）。ツインパクトは両面の名前を「A／B」で出す
+// 有効なカードを同一カードキーでまとめた [表示名, _sk] の一覧（日本語順）。ツインパクトは両面の名前を「A／B」で出す
 const grpLabel = c => c._twin ? [c, c._twin].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(x => x.name).join('／') : c.name;  // 両面は id 順
-const themeExamples = list => [...new Map(list.map(c => [c._grp, grpLabel(c)])).entries()].map(([g, n]) => [n, g]).sort((a, b) => a[0].localeCompare(b[0], 'ja'));
+// 同じカード扱いの組（内部版だけ）は _sk でまとめ、「X の名前（または コラボカードの名前）」で出す（skLabel。組でなければ grpLabel と同じ）
+const themeExamples = list => [...new Map(list.map(c => [c._sk, skLabel(c)])).entries()].map(([g, n]) => [n, g]).sort((a, b) => a[0].localeCompare(b[0], 'ja'));
 // お題に合う出題範囲のカード（お題ごとに1回だけ作る。ctx の出題範囲（既定は主催者の host）が変わったら作り直す）
 function themeValid(theme, ctx = host){
   const e = themeValidCache.get(theme);
@@ -1786,7 +1954,7 @@ function nextPracticeTheme(){
   theme.kinds.forEach(k => s.themeKinds[k] = (s.themeKinds[k] || 0) + 1);
   s.idx++;
   s.cur = {theme, log:[], used:new Set(), score:0, endsAt:s.nsen ? Infinity : Date.now() + s.time * 1000, closed:false};
-  if(s.nsen){ s.cur.n = new Set(themeValid(theme, s.ctx).map(c => c._grp)).size; s.cur.found = []; }  // n選：有効な答えの数（同一カードキー）と、見つけたカードの表示名
+  if(s.nsen){ s.cur.n = new Set(themeValid(theme, s.ctx).map(c => c._sk)).size; s.cur.found = []; }  // n選：有効な答えの数（同一カードキー）と、見つけたカードの表示名
   quizView = 'tquestion'; render();
 }
 // 1回の回答。判定は大会と同じ matchTheme で、このお題で答えたカードは「既出」で0点（ファイブボンバーと同じ）。点数は BASE_PTS（スピードボーナスなし）。n選練習は点数なし（すべて0点）
@@ -1797,9 +1965,9 @@ function practiceAnswer(text){
   text = String(text ?? '').slice(0, MAX_ANSWER);
   if(!text.trim()) return;  // 空欄の回答は数えない
   const res = matchTheme(text, t.theme, s.ctx, t.used);
-  if(res.valid && t.used.has(res.card._grp)){ res.valid = false; res.g = X; res.msg = `「${res.card.name}」は既出`; }
+  if(res.valid && t.used.has(res.card._sk)){ res.valid = false; res.g = X; res.msg = `「${(res.named || res.card).name}」は既出${sameNote(res.named || res.card)}`; }  // 同じカード扱いの組は組のどれかで既出
   const pts = res.valid && !s.nsen ? BASE_PTS[res.g] : 0;  // n選は点数なし
-  if(res.valid){ t.used.add(res.card._grp); if(s.nsen) t.found.push(grpLabel(res.card)); }
+  if(res.valid){ t.used.add(res.card._sk); if(s.nsen) t.found.push(skLabel(res.card)); }
   t.score += pts;
   t.log.push({input:text, g:res.g, pts, msg:res.msg, valid:!!res.valid});
   const i = $('#pr-answer'); if(i) i.value = '';  // render は入力中の内容を残すので、先に空にする
@@ -1836,7 +2004,7 @@ function practiceQuestionHTML(){
 }
 function practiceResultHTML(){
   const s = session, t = s.cur, last = s.idx >= s.total;
-  // 有効な答え（同一カードキーで重複を除き日本語順。ツインパクトは「A／B」）。自分が答えたカードは太字と✓で示す（答えたカードは _grp で覚えている）
+  // 有効な答え（同一カードキーで重複を除き日本語順。ツインパクトは「A／B」）。自分が答えたカードは太字と✓で示す（答えたカードは _sk で覚えている）
   const valid = themeExamples(themeValid(t.theme, s.ctx));
   if(s.nsen) return `
   ${practiceBarHTML(s)}
@@ -1887,7 +2055,7 @@ function createRoom(){
   if(typeof Peer === 'undefined'){ partyError = '通信用の部品を読み込めませんでした。ネットワークを確認して、ページを開き直してください。'; render(); return; }
   const code = genCode();
   const peer = new Peer(PEER_PREFIX + code, {debug:0});
-  host = {peer, code, players:new Map(), phase:'opening', cfg:{...partyCfg}, idx:0, total:partyCfg.count, used:new Set(), q:null, pub:null, answers:new Map(), results:null, startedAt:0, endsAt:0, evictCount:0, evictAt:0, nextAt:0, nextTimer:0, banned:new Set(), teamMemo:new Map(), share:false, sending:0, dataCount:0, dataStarts:new Map(), dataActive:new Set(), dataDone:new Set(), dataBytes:0};
+  host = {peer, code, players:new Map(), phase:'opening', cfg:{...partyCfg}, idx:0, total:partyCfg.count, used:new Set(), q:null, pub:null, answers:new Map(), results:null, startedAt:0, endsAt:0, evictCount:0, evictAt:0, nextAt:0, nextTimer:0, banned:new Set(), teamMemo:new Map(), share:false, sending:0, dataCount:0, dataStarts:new Map(), dataActive:new Set(), dataDone:new Set(), dataBytes:0, locked:false, pending:new Set()};
   const me = host;
   peer.on('open', () => { if(host !== me) return; host.phase = 'lobby'; render(); });
   peer.on('error', err => {
@@ -1900,11 +2068,95 @@ function createRoom(){
   });
   peer.on('disconnected', () => { if(host === me && !peer.destroyed){ try{ peer.reconnect(); }catch(e){} } });
   peer.on('connection', conn => {
+    if(host !== me){ try{ conn.close(); }catch(e){} return; }
+    // 同じ相手（Peer ID）からの join していない接続は PRE_JOIN_PER_PEER 本まで（超えた新しい接続はすぐ閉じる）
+    const from = typeof conn.peer === 'string' ? conn.peer : '';
+    if(from && [...me.pending].filter(c => c.peer === from).length >= PRE_JOIN_PER_PEER){ try{ conn.close(); }catch(e){} return; }
+    // join していない接続は PRE_JOIN_EXTRA を足した定員まで。満杯のときは新しい接続を断らず、古い接続を閉じて空ける
+    // （新しい接続を断ると、枠を埋め続けるだけで正しい参加者を締め出せてしまう。正しい参加者は open の直後に join するので、古い接続ほど join しない見込みが高い）
+    if(me.pending.size >= MAX_PLAYERS + PRE_JOIN_EXTRA) hostPendingEvict(me);
+    hostPendingAdd(me, conn);
     conn.on('data', m => { if(host === me) hostOnData(conn, m); });
-    conn.on('close', () => { if(host === me) hostOnClose(conn); });
-    conn.on('error', () => { if(host === me) hostOnClose(conn); });
+    conn.on('close', () => { hostPendingDel(me, conn); if(host === me) hostOnClose(conn); });
+    conn.on('error', () => { hostPendingDel(me, conn); if(host === me) hostOnClose(conn); });
   });
   render();
+}
+/* join していない接続：つながって（open）から PRE_JOIN_MS のうちに join が通らなければ閉じる（open しない接続は、来てから PRE_OPEN_MS＋PRE_JOIN_MS で閉じる）
+   join が通った（conn._pid が付いた）ら一覧から外す。満員・ロック中・名前が使えないなどで断った接続も、時間が来たら閉じる
+   open したら（はじめから open なら今すぐ）、データチャネルの生の受信を数え始める（hostRawGuard） */
+function hostPendingAdd(me, conn){
+  me.pending.add(conn); conn._pendAt = Date.now();
+  const arm = ms => { clearTimeout(conn._joinTimer); conn._joinTimer = setTimeout(() => { if(me.pending.has(conn) && !conn._pid){ hostPendingDel(me, conn); try{ conn.close(); }catch(e){} } }, ms); };
+  const opened = () => { conn._openAt = Date.now(); hostRawGuard(conn); if(me.pending.has(conn)) arm(PRE_JOIN_MS); };
+  if(conn.open) opened();
+  else { arm(PRE_OPEN_MS + PRE_JOIN_MS); conn.on('open', opened); }
+}
+function hostPendingDel(me, conn){ clearTimeout(conn._joinTimer); me.pending.delete(conn); }
+// 枠を空ける：open していない接続のうち最も前に来たもの、無ければ open してから最も時間がたったものを閉じる
+function hostPendingEvict(me){
+  const list = [...me.pending], wait = list.filter(c => !c.open);
+  const old = wait.length ? wait.reduce((a, c) => c._pendAt < a._pendAt ? c : a) : list.length ? list.reduce((a, c) => (c._openAt || 0) < (a._openAt || 0) ? c : a) : null;
+  if(old){ hostPendingDel(me, old); try{ old.close(); }catch(e){} }
+}
+/* データチャネルの生の受信（PeerJS が分割片を組み立てる前の1件ずつ）を、接続ごとに数える。1秒あたり RAW_MAX_BYTES バイトか RAW_MAX_MSGS 件、
+   または接続してからの累計 RAW_MAX_TOTAL バイトを超えたら切断する。PeerJS と同じ message イベントを PeerJS より後に受けるので、超えた1件は PeerJS が受け取ってから切断になる
+   dataChannel が無い（テストのスタブなど）ときは何もしない */
+function hostRawGuard(conn){
+  const dc = conn.dataChannel;
+  if(!dc || typeof dc.addEventListener !== 'function' || conn._rawGuard) return;
+  conn._rawGuard = true;
+  let at = 0, bytes = 0, n = 0, total = 0;
+  dc.addEventListener('message', e => {
+    const now = Date.now(), d = e && e.data;
+    if(now - at >= 1000){ at = now; bytes = 0; n = 0; }
+    const len = typeof d === 'string' ? d.length : d && typeof d.byteLength === 'number' ? d.byteLength : d && typeof d.size === 'number' ? d.size : 0;
+    bytes += len; total += len; n++;
+    if(bytes > RAW_MAX_BYTES || n > RAW_MAX_MSGS || total > RAW_MAX_TOTAL){ try{ conn.close(); }catch(err){} }
+  });
+}
+// 参加者から届いたメッセージの大きさ（JSON にしたときの長さ。文字列だけのメッセージはその長さ、バイナリはバイト数）
+// JSON.stringify は使わず、たどりながら足していき、MSG_MAX を超えた時点で止める。循環参照・BigInt・たどれないほど深いものは Infinity
+function msgSize(m){
+  const binLen = v => v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? v.byteLength : typeof Blob !== 'undefined' && v instanceof Blob ? v.size : -1;
+  if(typeof m === 'string') return m.length;
+  const stack = new Set(), skip = v => v === undefined || typeof v === 'function' || typeof v === 'symbol';
+  if(skip(m)) return 0;  // JSON にならない値
+  const top = binLen(m); if(top >= 0) return top;
+  let total = 0;
+  const walk = v => {
+    if(total > MSG_MAX) return;
+    if(typeof v === 'string'){ total += v.length > MSG_MAX ? v.length : JSON.stringify(v).length; return; }
+    if(typeof v === 'bigint') throw new Error('bigint');
+    if(typeof v === 'number'){ total += Number.isFinite(v) ? String(v).length : 4; return; }
+    if(typeof v === 'boolean'){ total += v ? 4 : 5; return; }
+    if(v === null || typeof v !== 'object'){ total += 4; return; }
+    const b = binLen(v); if(b >= 0){ total += 1 + b; return; }  // 中のバイナリは、置き換えた1文字分（これまでの数え方と同じ）とバイト数
+    if(stack.has(v)) throw new Error('cycle');
+    stack.add(v); total += 2;
+    let first = true;
+    if(Array.isArray(v)){
+      for(let i = 0; i < v.length && total <= MSG_MAX; i++){ if(!first) total++; first = false; if(skip(v[i])) total += 4; else walk(v[i]); }
+    } else {
+      for(const k in v){
+        if(total > MSG_MAX) break;
+        if(!Object.prototype.hasOwnProperty.call(v, k) || skip(v[k])) continue;
+        if(!first) total++; first = false;
+        total += (k.length > MSG_MAX ? k.length : JSON.stringify(k).length) + 1; walk(v[k]);
+      }
+    }
+    stack.delete(v);
+  };
+  try{ walk(m); }catch(e){ return Infinity; }
+  return total;
+}
+// 同じ部屋のほかの人（pid が違う人）と同じ名前なら「名前(2)」のように番号を付ける（NFKC で比べる。番号を付けても16文字に収める）
+function uniqueName(name, pid){
+  const key = s => s.normalize('NFKC');
+  const taken = new Set([...host.players.values()].filter(x => x.pid !== pid).map(x => key(x.name)));
+  if(!taken.has(key(name))) return name;
+  for(let i = 2; i <= MAX_PLAYERS + 1; i++){ const suf = `(${i})`, n = cutName(name, NAME_MAX - suf.length) + suf; if(!taken.has(key(n))) return n; }
+  return name;
 }
 function hostOnData(conn, m){
   /* 接続ごとの受信数制限：1秒に10件を超えたら捨て、50件を超えたら切断する */
@@ -1913,14 +2165,22 @@ function hostOnData(conn, m){
   if(++conn._rn > 50){ try{ conn.close(); }catch(e){} return; }
   if(conn._rn > 10) return;
   if(conn._kicked) return;  // 除外・リセットで閉じようとしている接続からは受け取らない
+  // 正しいメッセージはすべて素のオブジェクト。プロトタイプが Object.prototype でないオブジェクト（配列・__proto__ キーで差し替えられたものなど）は捨てる
+  if(m && typeof m === 'object' && !(m instanceof ArrayBuffer || ArrayBuffer.isView(m) || (typeof Blob !== 'undefined' && m instanceof Blob)) && Object.getPrototypeOf(m) !== Object.prototype) return;
+  // 大きすぎるメッセージ（MSG_MAX を超えるもの）は捨て、接続ごとの累計で MSG_BIG_MAX 件になったら切断する
+  if(msgSize(m) > MSG_MAX){ conn._big = (conn._big || 0) + 1; if(conn._big >= MSG_BIG_MAX){ try{ conn.close(); }catch(e){} } return; }
   if(!m || typeof m !== 'object') return;
   if(m.t === 'join'){
     const pid = String(m.pid || '').slice(0, 40); if(!pid) return;
     if(conn._pid && conn._pid !== pid) return;
     if(host.banned && host.banned.has(pid)){ dropConn(conn, {t:'kicked'}); return; }  // 除外した pid は、同じ部屋の間は参加させない
-    const name = (typeof m.name === 'string' ? m.name : '').trim().slice(0, 16) || '名無し';
+    // 名前は制御文字・書式文字を除く。入力が空なら「名無し」、除いた結果が空になったら断る
+    const raw = (typeof m.name === 'string' ? m.name : '').trim(), cleaned = cleanName(raw);
+    if(raw && !cleaned){ try{ conn.send({t:'error', msg:'表示名に使えない文字しか入っていません。別の表示名にしてください。'}); }catch(e){} return; }
     let p = host.players.get(pid);
     const fresh = !p;  // 新しく入った人（参加者の一覧にいなかった）
+    // 部屋のロック中は、新しい人（参加者の一覧にいない pid）を入れない（今の参加者のつなぎ直しは受け入れる）
+    if(!p && host.locked){ try{ conn.send({t:'error', msg:'主催者が部屋をロックしているため、新しく参加できません。'}); }catch(e){} return; }
     if(!p){
       // 満員のとき、ロビーなら、切断してから60秒以上たった人のうち最も前から参加している人を外して枠を空ける
       // 悪用（つなぎ直しをくり返して人を追い出す）を防ぐため、外すのは部屋全体で10秒に1人まで。進行中・最終結果では外さない（得点と順位表を保つ）
@@ -1930,16 +2190,22 @@ function hostOnData(conn, m){
         if(old){ host.players.delete(old.pid); host.answers.delete(old.pid); host.evictAt = now; host.evictCount = (host.evictCount || 0) + 1; setNotice(`満員のため、切断中の${old.name}さんを外しました。`); }
       }
       if(host.players.size >= MAX_PLAYERS){ try{ conn.send({t:'error', msg:'満員のため参加できません（最大30人）。'}); }catch(e){} return; }
+    }
+    // 名前の番号は、満員の入れ替えと満員の判定のあと、参加者の一覧に入れる直前に決める（外した人の名前とは比べない）
+    const name = uniqueName(cleaned || '名無し', pid);
+    if(!p){
       p = {pid, name, score:0, team:-1, beginner:false}; host.players.set(pid, p);
       const mt = host.teamMemo.get(pid); if(Number.isInteger(mt) && mt >= 0 && mt < hostTeamN()) p.team = mt;  // 前に入っていたチーム（外されたあと入り直したときなど）
       if(gameOf(host.cfg) === 'dobon' && (host.phase === 'question' || host.phase === 'reveal')){ p.out = true; p.outAt = 0; }  // ドボンの途中から入った人は観戦
     }
     const re = !p.online || p.conn !== conn;  // 新しく入った・つなぎ直した（同じ接続からの join の再送ではない）
     if(p.conn && p.conn !== conn){ try{ p.conn.close(); }catch(e){} }
-    p.name = name; p.conn = conn; p.online = true; p.offAt = 0; conn._pid = pid;
+    p.name = name; p.conn = conn; p.online = true; p.offAt = 0; conn._pid = pid; hostPendingDel(host, conn);
     // 初心者モード：参加するとき（名前の入力画面）の選択は、ロビーのときと、大会の途中で新しく入った人だけ受け付ける（真偽値か、無ければオフ）
-    // 大会の途中でつなぎ直した人は今の値のまま（主催者・本人が切り替えられるのはロビー中だけ）
-    if((host.phase === 'lobby' || fresh) &&(m.beginner === undefined || typeof m.beginner === 'boolean')) p.beginner = m.beginner === true;
+    // 大会の途中でつなぎ直した人は今の値のまま（主催者・本人が切り替えられるのはロビー中だけ）。主催者が初心者モードを許可していなければオフ
+    if((host.phase === 'lobby' || fresh) &&(m.beginner === undefined || typeof m.beginner === 'boolean')) p.beginner = m.beginner === true && begAllowed();
+    // 問題の途中で新しく入った人には、その問題の間は候補を返さない（識別子を変えて入り直し、候補の回数の上限を逃れるのを防ぐ）
+    if(fresh && host.phase === 'question') p.sugBlockQ = host.q;
     // 大会の途中（問題中・正解発表）で入った・つなぎ直した人がチームに入っていなければ、人数の少ないチームへ（つなぎ直した人は前のチームのまま。最終結果では振り分けない）
     if(hostTeamN() && (host.phase === 'question' || host.phase === 'reveal') && !(p.team >= 0 && p.team < hostTeamN())) setTeam(p, smallestTeam());
     // ファイブボンバーのお題の途中で参加・つなぎ直した人は、順番の末尾に加える（今の順番の人はそのまま。同じ接続からの再送では動かさない。共有の時間は変えない）
@@ -1977,9 +2243,9 @@ function hostOnData(conn, m){
     if(!Number.isInteger(v) || v < -1 || v >= hostTeamN()) return;
     setTeam(p, v); hostSyncSoon();
   } else if(m.t === 'beginner'){
-    // 初心者モードの付け外し：ロビー中だけ、本人の今の接続から、真偽値のときだけ受け付ける
+    // 初心者モードの付け外し：ロビー中だけ、本人の今の接続から、真偽値のときだけ受け付ける（主催者が許可していないときは受け付けない）
     const p = host.players.get(conn._pid), v = m.on;
-    if(!p || p.conn !== conn || host.phase !== 'lobby' || typeof v !== 'boolean') return;
+    if(!p || p.conn !== conn || host.phase !== 'lobby' || typeof v !== 'boolean' || !begAllowed()) return;
     p.beginner = v; hostSyncSoon();
   } else if(m.t === 'suggest') hostSuggest(conn, m);
   else if(m.t === 'data-req') hostSendData(conn);
@@ -2030,14 +2296,20 @@ function answerGate(p){
 // 送るのは、初心者モードの本人の今の接続から、問題中（数値当て・4択を除く）に届いた要求にだけ。同じ人の要求は SUG_GAP_MS あける（短すぎる要求は捨てる）
 function hostSuggest(conn, m){
   const p = host.players.get(conn._pid);
-  if(!p || p.conn !== conn || !p.beginner || host.phase !== 'question' || !Number.isInteger(m.n) || typeof m.q !== 'string') return;
+  if(!p || p.conn !== conn || !p.beginner || !begAllowed() || host.phase !== 'question' || !Number.isInteger(m.n) || typeof m.q !== 'string') return;
   if(!host.q || host.q.fmt === 'num' || (!THEME_GAMES.includes(gameOf(host.cfg)) && host.cfg.mode === 'choice')) return;
   const now = Date.now(); if(now - (p.sugAt || 0) < SUG_GAP_MS) return;
+  if(p.sugBlockQ && p.sugBlockQ === host.q) return;  // 問題の途中で新しく入った人は、次の問題から
+  // 1問・1人あたりと、1問・部屋全体あたりの回数の上限（問題が変わったら数え直す。ファイブボンバー・n選はお題ごとに多め）。超えた要求には返さない
+  const themeG = SUG_THEME_GAMES.includes(gameOf(host.cfg));
+  if(p.sugQ !== host.q){ p.sugQ = host.q; p.sugN = 0; }
+  if(host.sugRoomQ !== host.q){ host.sugRoomQ = host.q; host.sugRoomN = 0; }
+  if(p.sugN >= (themeG ? SUG_MAX_PER_THEME : SUG_MAX_PER_Q) || host.sugRoomN >= (themeG ? SUG_ROOM_PER_THEME : SUG_ROOM_PER_Q)) return;
   // 部屋全体で直近1秒に SUG_MAX_PER_SEC 回を超えた要求は捨てる（捨てた要求では sugAt を更新しない）
   const ts = host.sugTimes || (host.sugTimes = []);
   while(ts.length && now - ts[0] >= 1000) ts.shift();
   if(ts.length >= SUG_MAX_PER_SEC) return;
-  ts.push(now); p.sugAt = now;
+  ts.push(now); p.sugAt = now; p.sugN++; host.sugRoomN++;
   try{ conn.send({t:'suggest', n:m.n, list:sugSearch(m.q.slice(0, MAX_ANSWER))}); }catch(e){}
 }
 // 1人にだけ今の状態を送る（本人にだけ返す知らせ・n選の✖︎や既出）
@@ -2131,7 +2403,7 @@ function hostSendData(conn){
   const json = dataJSON();
   if(json.length > DATA_MAX_TOTAL){ dataAbort(conn, 'too-big'); return; }  // 参加者側で必ず拒否される大きさは送らない（800万文字以下なら DATA_MAX_N 以内に収まる）
   const n = Math.ceil(json.length / DATA_CHUNK);
-  const me = host, id = Math.random().toString(36).slice(2, 10), started = Date.now();
+  const me = host, id = randChars('0123456789abcdefghijklmnopqrstuvwxyz', 8), started = Date.now();
   let i = 0, done = false, moved = started, lastBuf = 0;
   me.sending++; me.dataCount++; me.dataStarts.set(pid, (me.dataStarts.get(pid) || 0) + 1); me.dataActive.add(pid); conn._dataBusy = true;
   hostDataShow();
@@ -2211,8 +2483,8 @@ function stateFor(p, rk){
     q:inQ && !theme ? host.pub : null,
     theme:inQ && theme && host.q ? {text:game === 'nsen' ? nsenText(host.q.theme.text, nsenTotal()) : host.q.theme.text} : null,
     // ファイブボンバーの順番と、それまでの回答（全員に公開）
-    relay:turn ? {i:turn.i, turn:str((host.players.get(turn.order[turn.i]) || {}).name || '', 16), mine:turn.order[turn.i] === p.pid,
-      order:turn.order.slice(0, MAX_PLAYERS).map(id => str((host.players.get(id) || {}).name || '（退出）', 16)),
+    relay:turn ? {i:turn.i, turn:nameStr((host.players.get(turn.order[turn.i]) || {}).name || ''), mine:turn.order[turn.i] === p.pid,
+      order:turn.order.slice(0, MAX_PLAYERS).map(id => nameStr((host.players.get(id) || {}).name || '（退出）')),
       log:turn.log.slice(-MAX_PLAYERS).map(r => cleanResult({...r, me:r.pid === p.pid})),  // 答え直しで多くなるので新しいほうから
       ...(turn.tt ? {teams:fiveTeamList(turn)} : {})} : null,  // チーム戦：各チームの残りの持ち時間
     answered:host.answers.size, online:[...host.players.values()].filter(x => x.online).length,
@@ -2222,6 +2494,8 @@ function stateFor(p, rk){
   };
   // 出題範囲の絞り込み（主催者の大会の設定。オンのときだけ送る）
   const nr = narrowOf(host.cfg); if(nr) s.narrow = nr;
+  // 初心者モードを許可していないときだけ知らせる（参加者はロビーの初心者モードのチェックボックスを隠す）
+  if(!begAllowed()) s.begOff = true;
   // かぶっちゃやーよ：猶予の間か（remain は猶予の残り）と、本人が書き直せる残りの回数（問題中だけ）
   // 猶予を始めたときの元の残り時間が KABU_REWRITE_MIN_MS 未満なら0（書き直しのボタンを出さない）
   if(game === 'kabu' && host.phase === 'question'){ if(host.kabuGrace) s.grace = true; s.me.rewrite = host.kabuGrace && host.kabuGrace.rem < KABU_REWRITE_MIN_MS ? 0 : Math.max(0, KABU_REWRITE_MAX - (p.rewrites || 0)); }
@@ -2238,7 +2512,7 @@ function stateFor(p, rk){
   if(host.phase === 'reveal'){
     const c = host.q.card, num = host.q.fmt === 'num';
     s.reveal = {
-      answer:theme ? (game === 'nsen' ? nsenText(host.q.theme.text, nsenTotal()) : host.q.theme.text) : num ? String(c[host.q.field]) : c.name,
+      answer:theme ? (game === 'nsen' ? nsenText(host.q.theme.text, nsenTotal()) : host.q.theme.text) : num ? String(c[host.q.field]) : sameLabel(c),
       sub:theme ? '' : num ? `${c.name}の${host.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading,
       examples:theme ? (host.examples || []).slice(0, THEME_EXAMPLES) : [], last:hostIsLast(),
       mine:NOPTS_GAMES.includes(game) ? null : host.results.find(r => r.pid === p.pid) || null,  // ファイブボンバーは1人に何行もあり、点数も無いので送らない（n選も点数なし）
@@ -2325,14 +2599,14 @@ function hostNextQ(){
   host.phase = 'question'; hostSync();
 }
 // ○○のカードn選：有効な答えの数（同一カードキーで数える。お題を差し替えても合うように、そのつど themeValid から数える。themeValid はお題ごとにキャッシュ）
-const nsenTotal = () => host && host.q && host.q.theme ? new Set(themeValid(host.q.theme).map(c => c._grp)).size : 0;
+const nsenTotal = () => host && host.q && host.q.theme ? new Set(themeValid(host.q.theme).map(c => c._sk)).size : 0;
 const NSEN_HIST_MAX = 50;  // 参加者に送る発見率の履歴の件数（お題の数は最大20）
 // n選の回答。有効でまだ出ていないカードなら発見として全員に公開し、全部出たらお題を終える。既出・✖︎は本人にだけ返す（有効なカード名は出さない。matchTheme の方針どおり）
 function nsenAnswer(p, a){
   const n = host.nsen, res = matchTheme(a.text, host.q.theme, host, new Set(n.found.map(f => f.grp))), input = a.text;
-  if(res.valid && n.found.some(f => f.grp === res.card._grp)){ p.nlast = {g:X, input, msg:`「${res.card.name}」は既出`}; hostSendTo(p); return; }
+  if(res.valid && n.found.some(f => f.grp === res.card._sk)){ p.nlast = {g:X, input, msg:`「${(res.named || res.card).name}」は既出${sameNote(res.named || res.card)}`}; hostSendTo(p); return; }
   if(!res.valid){ p.nlast = {g:res.g, input, msg:res.msg || ''}; hostSendTo(p); return; }
-  n.found.push({grp:res.card._grp, label:grpLabel(res.card), name:p.name, pid:p.pid});
+  n.found.push({grp:res.card._sk, label:skLabel(res.card), name:p.name, pid:p.pid});  // grp は _sk（同じカード扱いの組は1つ。内部版でなければ _grp と同じ）
   p.valid = (p.valid || 0) + 1; p.nlast = {g:res.g, input, msg:`発見！${res.msg}`};
   if(n.found.length >= nsenTotal()){ closeQuestion(); return; }
   hostSyncSoon();
@@ -2383,11 +2657,11 @@ function fiveAdvance(reason){
 function fiveAnswer(p, a){
   if(fiveTeamTimeUp()) return;  // チーム戦：持ち時間を使い切ったあとに届いた回答は数えない
   const t = host.turn, res = matchTheme(a.text, host.q.theme, host, t.used);
-  if(res.valid && t.used.has(res.card._grp)){ res.valid = false; res.g = X; res.msg = `「${res.card.name}」は既出`; }
+  if(res.valid && t.used.has(res.card._sk)){ res.valid = false; res.g = X; res.msg = `「${(res.named || res.card).name}」は既出${sameNote(res.named || res.card)}`; }  // 同じカード扱いの組は組のどれかで既出
   fiveLog(t, {pid:p.pid, name:p.name, input:a.text, g:res.g, pts:0, msg:res.msg});
   if(!res.valid){ hostSyncSoon(); return; }
-  t.used.add(res.card._grp); p.valid = (p.valid || 0) + 1;
-  if(t.used.size >= new Set(themeValid(host.q.theme).map(c => c._grp)).size){ closeQuestion(); return; }
+  t.used.add(res.card._sk); p.valid = (p.valid || 0) + 1;
+  if(t.used.size >= new Set(themeValid(host.q.theme).map(c => c._sk)).size){ closeQuestion(); return; }
   fiveAdvance();
 }
 // 制限時間が来たとき：ファイブボンバーは順番の人の行に「時間切れ」を残して締め切る。ほかもそのまま締め切る
@@ -2439,10 +2713,10 @@ function kabuResults(dur){
     return {p, res, r:{pid:p.pid, name:p.name, input:a.text, g:res.g, pts:0, ms:a.ms, msg:res.msg}};
   });
   const count = new Map();
-  rows.forEach(x => { if(x.res && x.res.valid) count.set(x.res.card._grp, (count.get(x.res.card._grp) || 0) + 1); });
+  rows.forEach(x => { if(x.res && x.res.valid) count.set(x.res.card._sk, (count.get(x.res.card._sk) || 0) + 1); });  // 同じカード扱いの組（_sk）は組のどれを答えても同じカード
   rows.forEach(x => {
     if(!x.res || !x.res.valid) return;
-    const n = count.get(x.res.card._grp);
+    const n = count.get(x.res.card._sk);
     if(n > 1){ x.r.g = X; x.r.msg += `・被り（${n}人）`; return; }
     x.r.pts = partyPoints(host.cfg, x.res, x.r.ms, dur); x.p.score += x.r.pts;
   });
@@ -2485,12 +2759,14 @@ function resultsHTML(list, pts = true){
 const teamSelectHTML = p => `<select data-pteam="${esc(p.pid)}" aria-label="${esc(p.name)}のチーム">${[-1, ...Array.from({length:hostTeamN()}, (_, i) => i)].map(i => `<option value="${i}" ${p.team === i || (i < 0 && !(p.team >= 0)) ? 'selected' : ''}>${i < 0 ? '未所属' : esc(teamName(i))}</option>`).join('')}</select>`;
 const kickBtn = p => `<button class="kick" data-act="host-kick" data-pid="${esc(p.pid)}" aria-label="${esc(p.name)}を除外">除外</button>`;
 // ロビーで主催者が各人の初心者モードを付け外しする欄
-const begToggleHTML = p => `<label style="margin-left:6px;font-size:13px;font-weight:400"><input type="checkbox" data-pbeg="${esc(p.pid)}" ${p.beginner ? 'checked' : ''} aria-label="${esc(p.name)}の初心者モード">初心者</label>`;
+// 部屋のロック（新しい参加を止める）の切り替え。ロビーと、大会の途中（問題中・正解発表・最終結果）の上の欄に出す
+const lockBtnHTML = h => `<button class="btn ghost" data-act="host-lock" aria-pressed="${h.locked ? 'true' : 'false'}">${h.locked ? 'ロック中（解除する）' : '部屋をロック'}</button>`;
+const begToggleHTML = p => !begAllowed() ? '' : `<label style="margin-left:6px;font-size:13px;font-weight:400"><input type="checkbox" data-pbeg="${esc(p.pid)}" ${p.beginner ? 'checked' : ''} aria-label="${esc(p.name)}の初心者モード">初心者</label>`;
 function hostHTML(){
   const h = host;
   if(h.phase === 'opening') return waitingHTML('部屋を準備しています…');
   const players = [...h.players.values()], online = players.filter(p => p.online);
-  const head = `<div class="qbar"><span>部屋コード <b>${h.code}</b>　参加 ${online.length}人</span><button class="btn ghost" data-act="host-close">部屋を閉じる</button></div>`;
+  const head = `<div class="qbar"><span>部屋コード <b>${h.code}</b>　参加 ${online.length}人</span><span>${lockBtnHTML(h)}<button class="btn ghost" data-act="host-close">部屋を閉じる</button></span></div>`;
   if(h.phase === 'lobby') return `
     ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
     ${partyNotice ? `<p class="note">${esc(partyNotice)}</p>` : ''}
@@ -2508,11 +2784,13 @@ function hostHTML(){
     <div class="plist">${players.length ? players.map(p => `<span class="pchip ${p.online ? '' : 'off'}">${esc(p.name)}${p.beginner ? BEG_MARK : ''}${hostTeamN() ? teamSelectHTML(p) : ''}${begToggleHTML(p)}${kickBtn(p)}</span>`).join('') : '<span class="note">まだ誰も参加していません</span>'}</div>
     ${hostTeamN() && players.length ? '<div class="row" style="margin-bottom:16px"><button class="btn" data-act="team-free">未所属をランダムに振り分け</button><button class="btn" data-act="team-all">全員をランダムに振り分け（人数をそろえる）</button></div>' : ''}
     ${players.length ? '<p><button class="btn" data-act="host-reset">メンバーをリセット</button></p>' : ''}
+    <p>${lockBtnHTML(h)}</p>
+    ${h.locked ? '<p class="note">部屋をロックしています。新しい人は参加できません（参加済みの人のつなぎ直しはできます）。</p>' : ''}
     ${ruleHTML(gameOf(h.cfg))}
     <details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? (hostTeamN() ? `チームごとに1人あたり${FIVE_SEC}秒` : `1人あたり${FIVE_SEC}秒の共有`) : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}${narrowOf(h.cfg) ? '・範囲を絞る' : ''}）</summary><div style="margin-top:12px">${partyCfgHTML(h.cfg)}</div></details>
     <div class="panel" style="margin-bottom:16px">
       <label class="check" style="border-top:0;padding-top:0"><input type="checkbox" data-pshare ${h.share && dataSource === 'csv' ? 'checked' : ''} ${dataSource === 'csv' ? '' : 'disabled'}>参加者にカードデータを渡す</label>
-      <p class="note" style="margin:0">${dataSource === 'csv' ? 'オンにすると、ロビーにいる参加者が「カードデータを受け取る」を押したときに、この端末のカードデータを端末間の通信で直接送ります。受け取ったデータは参加者のブラウザに保存されます。' : 'いまはサンプルデータなので渡せません。データタブでカードデータを取り込むと選べます。'}</p>
+      <p class="note" style="margin:0">${dataSource === 'csv' ? 'オンにすると、ロビーにいる参加者が「カードデータを受け取る」を押したときに、この端末のカードデータを端末間の通信で直接送ります。受け取ったデータは参加者のブラウザに保存されます。' : (PUB_AUTO ? 'いまはサンプルデータなので渡せません。データタブでカードデータを取り込むと選べます。' : 'いまはサンプルデータなので渡せません。データタブでCSVを読み込むと選べます。')}</p>
       <p class="note" id="h-data" style="margin:8px 0 0">${esc(dataStatusText())}</p>
       <p class="note" style="margin:0">送り始める回数は、1人${DATA_PID_STARTS}回・部屋全体で${DATA_ROOM_SENDS}回までです（中止した分も数えます）。<button class="btn ghost" data-act="host-data-reset" style="min-height:32px">回数をリセット</button></p>
     </div>
@@ -2553,7 +2831,7 @@ function hostHTML(){
         <h3>未発見</h3>${nsenListHTML(themeExamples(themeValid(h.q.theme)).filter(([, g]) => !nf.has(g)).map(e => e[0]))}`
       : theme
       ? `<div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(h.q.theme.text)}</div></div><p class="note" style="text-align:center">有効な答え（${esc((h.examples || []).length)}件）：${esc((h.examples || []).join('、'))}</p>`
-      : `<div class="correct-big"><div class="k">正解</div><div class="v">${esc(num ? c[h.q.field] : c.name)}</div><small>${esc(num ? `${c.name}の${h.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading)}</small></div>`;
+      : `<div class="correct-big"><div class="k">正解</div><div class="v">${esc(num ? c[h.q.field] : sameLabel(c))}</div><small>${esc(num ? `${c.name}の${h.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading)}</small></div>`;
     return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(theme || game === 'dobon' ? GAMES[game].label : FMT_LABEL[h.q.fmt])}</span></div>
     ${big}
@@ -2580,7 +2858,7 @@ function hostHTML(){
 /* --- 参加者 --- */
 function joinRoom(code, name, beginner = false){
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-  name = String(name || '').trim().slice(0, 16);
+  name = cleanName(name || '');  // 主催者と同じく制御文字・書式文字を除く
   if(code.length !== 5 || !name){ partyError = '部屋コード（5文字）と表示名を入力してください。'; render(); return; }
   partyError = '';
   try{ localStorage.setItem(nsKey('dmpq-name'), name); }catch(e){}
@@ -2613,7 +2891,8 @@ function playerConnect(me){
     me.conn = conn;
     conn.on('open', () => { if(!live() || me.conn !== conn) return; conn.send({t:'join', pid:me.pid, name:me.name, ...(me.beginner ? {beginner:true} : {})}); me.status = 'joined'; me.retrying = false; render(); });
     conn.on('data', m => { if(live() && me.conn === conn) playerOnData(m); });
-    conn.on('close', () => { if(live() && me.conn === conn && !STOPPED.includes(me.status)){ if(me.status === 'connecting') fail(JOIN_ERR_HOST); else { me.status = 'closed'; render(); } } });
+    // 主催者に断られた（error）あとの切断では、断られた理由の表示を残す（主催者は join の通らない接続を時間が来たら閉じる）
+    conn.on('close', () => { if(live() && me.conn === conn && !STOPPED.includes(me.status) && me.status !== 'error'){ if(me.status === 'connecting') fail(JOIN_ERR_HOST); else { me.status = 'closed'; render(); } } });
     // 主催者との接続のエラー：つながる前なら主催者の端末まで届かなかったとして扱い、つながったあとなら切断として扱う
     conn.on('error', () => { if(!live() || me.conn !== conn || STOPPED.includes(me.status)) return; if(me.status === 'connecting') fail(JOIN_ERR_HOST); else if(me.status === 'joined'){ me.status = 'closed'; render(); } });
   });
@@ -2637,7 +2916,7 @@ function cleanQ(q){
   };
 }
 // ○○のカードn選の項目（件数・長さを制限する）。found は見つかったカードと当てた人、last は自分の直近の結果、missing は未発見（正解発表だけ）、hist は発見率の履歴
-const cleanNsen = r => ({total:fin(r.total), found:Array.isArray(r.found) ? r.found.slice(0, THEME_EXAMPLES).filter(isObj).map(f => ({card:str(f.card, 200), name:str(f.name, 16), me:f.me === true})) : [],
+const cleanNsen = r => ({total:fin(r.total), found:Array.isArray(r.found) ? r.found.slice(0, THEME_EXAMPLES).filter(isObj).map(f => ({card:str(f.card, 200), name:nameStr(f.name), me:f.me === true})) : [],
   last:isObj(r.last) ? {g:str(r.last.g, 4), input:str(r.last.input, MAX_ANSWER), msg:str(r.last.msg, 200)} : null, missing:strList(r.missing, THEME_EXAMPLES, 200),
   hist:Array.isArray(r.hist) ? r.hist.slice(0, NSEN_HIST_MAX).filter(isObj).map(h => ({text:str(h.text, 200), found:fin(h.found), total:fin(h.total)})) : []});
 // チーム分けの項目。n はチームの数（2〜6 だけ）、番号は 0〜n-1 か -1（未所属）
@@ -2645,7 +2924,7 @@ const teamIdx = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : -1;
 const cleanTeams = t => { const n = t.n; if(!(Number.isInteger(n) && n > 0 && TEAM_COUNTS.includes(n))) return null;
   return {n, mine:teamIdx(t.mine, n), list:Array.isArray(t.list) ? t.list.slice(0, n).filter(isObj).map(x => ({team:teamIdx(x.team, n), score:fin(x.score), rank:rankOf(x.rank), members:fin(x.members), ...(Number.isFinite(x.bonus) ? {valid:fin(x.valid), bonus:Math.max(0, x.bonus)} : {})})) : []}; };
 // ファイブボンバーの順番と回答の一覧（人数・長さを制限する）
-const cleanRelay = r => isObj(r) ? {i:fin(r.i), turn:str(r.turn, 16), mine:r.mine === true, order:strList(r.order, MAX_PLAYERS, 16),
+const cleanRelay = r => isObj(r) ? {i:fin(r.i), turn:nameStr(r.turn), mine:r.mine === true, order:strList(r.order, MAX_PLAYERS, NAME_MAX).map(nameStr),
   log:Array.isArray(r.log) ? r.log.slice(0, MAX_PLAYERS).filter(isObj).map(cleanResult) : [],
   ...(Array.isArray(r.teams) ? {teams:r.teams.slice(0, TEAM_MAX).filter(isObj).map(x => ({team:teamIdx(x.team, TEAM_MAX), remain:Math.min(Math.max(0, fin(x.remain)), FIVE_MAX_MS), total:Math.min(Math.max(0, fin(x.total)), FIVE_MAX_MS), active:x.active === true})).filter(x => x.team >= 0)} : {})} : null;
 function cleanState(m){
@@ -2655,9 +2934,10 @@ function cleanState(m){
   return {
     t:'state', phase:m.phase, game:own(GAMES, m.game) ? m.game : 'normal', idx:fin(m.idx), total:fin(m.total), mode:m.mode === 'choice' ? 'choice' : 'free', time,
     remain:Math.min(Math.max(0, fin(m.remain)), time * 1000), remainNext:Math.min(Math.max(0, fin(m.remainNext)), NEXT_MS), q:cleanQ(m.q), theme:isObj(m.theme) ? {text:str(m.theme.text, 200)} : null, relay:cleanRelay(m.relay), answered:fin(m.answered), online:fin(m.online), share:m.share === true,
-    board:Array.isArray(m.board) ? m.board.slice(0, 30).filter(isObj).map(x => ({name:str(x.name, 16), score:fin(x.score), rank:rankOf(x.rank), online:x.online === true, me:x.me === true, out:x.out === true, ...(Number.isInteger(x.team) && x.team >= -1 && x.team < TEAM_MAX ? {team:x.team} : {}), ...(x.beginner === true ? {beginner:true} : {})})) : [],
-    me:{name:str(me.name, 16), score:fin(me.score), rank:rankOf(me.rank), answered:me.answered === true, answerText:str(me.answerText, MAX_ANSWER), out:me.out === true, ...(typeof me.notice === 'string' && me.notice ? {notice:str(me.notice, 50)} : {}), ...(me.beginner === true ? {beginner:true} : {}), ...(Number.isInteger(me.rewrite) && me.rewrite >= 0 && me.rewrite <= KABU_REWRITE_MAX ? {rewrite:me.rewrite} : {})},
+    board:Array.isArray(m.board) ? m.board.slice(0, 30).filter(isObj).map(x => ({name:nameStr(x.name), score:fin(x.score), rank:rankOf(x.rank), online:x.online === true, me:x.me === true, out:x.out === true, ...(Number.isInteger(x.team) && x.team >= -1 && x.team < TEAM_MAX ? {team:x.team} : {}), ...(x.beginner === true ? {beginner:true} : {})})) : [],
+    me:{name:nameStr(me.name), score:fin(me.score), rank:rankOf(me.rank), answered:me.answered === true, answerText:str(me.answerText, MAX_ANSWER), out:me.out === true, ...(typeof me.notice === 'string' && me.notice ? {notice:str(me.notice, 50)} : {}), ...(me.beginner === true ? {beginner:true} : {}), ...(Number.isInteger(me.rewrite) && me.rewrite >= 0 && me.rewrite <= KABU_REWRITE_MAX ? {rewrite:me.rewrite} : {})},
     ...(m.grace === true ? {grace:true} : {}),  // かぶっちゃやーよの猶予の間
+    ...(m.begOff === true ? {begOff:true} : {}),  // 主催者が初心者モードを許可していない
     ...(isObj(m.narrow) ? {narrow:{cost:intIn(m.narrow.cost, NARROW_RANGE.ncost), power:intIn(m.narrow.power, NARROW_RANGE.npower), excl:m.narrow.excl === true}} : {}),  // 出題範囲の絞り込み（オンのときだけ）
     reveal:r ? {answer:str(r.answer, 200), sub:str(r.sub, 200), examples:strList(r.examples, THEME_EXAMPLES, 200), last:r.last === true, mine:mine ? {g:str(mine.g, 4), pts:fin(mine.pts), input:str(mine.input, MAX_ANSWER), msg:str(mine.msg, 200)} : null,
       results:Array.isArray(r.results) ? r.results.slice(0, MAX_PLAYERS).filter(isObj).map(cleanResult) : [], card:cleanCard(r.card)} : null,
@@ -2784,7 +3064,8 @@ function playerLiveHTML(){
   const s = player.state;
   // チーム分けのときは、ロビーで自分のチームを選べる（主催者が変えることもある）
   const pick = s.teams ? `<h3>チームを選ぶ</h3><div class="chips" style="margin-bottom:12px">${[-1, ...Array.from({length:s.teams.n}, (_, i) => i)].map(i => `<button class="chip ${s.teams.mine === i ? 'on' : ''}" data-act="p-team" data-v="${i}" aria-pressed="${s.teams.mine === i}">${i < 0 ? '未所属' : esc(teamName(i))}</button>`).join('')}</div>` : '';
-  if(s.phase === 'lobby') return `${pick}<label class="check" style="border-top:0"><input type="checkbox" data-pbeginner ${s.me.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>
+  // 主催者が初心者モードを許可していないとき（begOff）は、初心者モードのチェックボックスを出さない
+  if(s.phase === 'lobby') return `${pick}${s.begOff ? '' : `<label class="check" style="border-top:0"><input type="checkbox" data-pbeginner ${s.me.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>`}
     <h3>参加者 ${esc(s.online)}人</h3><div class="plist">${s.board.map(r => `<span class="pchip ${r.online ? '' : 'off'}">${esc(r.name)}${r.beginner ? BEG_MARK : ''}${teamTag(r.team)}</span>`).join('')}</div>`;
   // n選：見つかったカード・自分の直近の結果・知らせ（入力欄を描き直さないように、ここだけを書き換える）
   if(s.phase === 'question' && s.nsen){
@@ -2918,6 +3199,7 @@ function partyCfgHTML(cfg){
       <div><h3>チーム分け</h3>${seg('teams', TEAM_COUNTS.map(v => [v, v ? `${v}` : 'なし']))}</div>
     </div>
     <label class="check"><input type="checkbox" data-pbonus ${cfg.bonus ? 'checked' : ''}>早押しボーナス（速く正解するほど最大50点加算）</label>
+    <label class="check"><input type="checkbox" data-pbegok ${cfg.beg !== false ? 'checked' : ''}>初心者モードを許可する（参加者の回答欄にカード名の候補を出します）</label>
     <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p>
     <h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
     ${narrowHTML(cfg, 'p')}`;
@@ -2957,7 +3239,9 @@ function afterPartyRender(){
     const i = $('#p-answer'); if(i) i.focus({preventScroll:true});
   } else if(player) player.lastKey = '';
 }
-setInterval(() => {
+// ほかのページの中（iframe など）で開かれたか。そのときは init で中身を消し、タイマーとキー・クリックなどの処理を動かさない（クリックジャッキング対策）
+const FRAMED = (() => { try{ return window.top !== window.self; }catch(e){ return true; } })();
+if(!FRAMED) setInterval(() => {
   if(host && host.phase === 'question' && host.turn && host.turn.tt){
     // チーム戦のファイブボンバー：番のチームの持ち時間だけを減らし、使い切ったら次のチームの人へ
     if(!fiveTeamTimeUp() && host.phase === 'question' && host.turn){ const tm = fiveTimerOf(host.turn); updTimer('#h-timer', tm.rem, tm.dur || 1); updFiveTeams(fiveTeamList(host.turn), 0); }
@@ -3198,6 +3482,7 @@ function keepScroll(sel, fn){
 }
 
 document.addEventListener('click', e => {
+  if(FRAMED) return;
   const tb = e.target.closest('nav.tabs button');
   if(tb){
     if(tab === 'quiz' && tb.dataset.tab !== 'quiz' && quizView === 'tquestion') closePracticeTheme();  // お題練習の途中でほかのタブに移ったら、そのお題を終える（戻るとお題の結果）
@@ -3247,7 +3532,7 @@ document.addEventListener('click', e => {
     case 'enc-get': receiveEnc(); break;
     case 'enc-gen': genPass(); break;
     case 'enc-make': makeEnc(); break;
-    case 'pub-make': makePub(); break;
+    case 'pub-make': if(PUB_AUTO) makePub(); break;  // 本番などではボタンを出さず、押されても何もしない
     case 'pub-refetch': pubRun(); break;
     case 'pub-load': pubRun(true); break;
     case 'copy-tpl': (async () => { try{ await navigator.clipboard.writeText(TEMPLATE); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした。上の枠から選択してください'; } })(); break;
@@ -3263,8 +3548,8 @@ document.addEventListener('click', e => {
     case 'host-close-q': closeQuestion(); break;
     case 'host-next': hostHurry(); break;
     case 'host-back': hostStopNext(); host.phase = 'lobby'; host.share = false; partyError = ''; setNotice(''); hostSync(); break;
-    case 'host-kick': { const p = host && host.players.get(t.dataset.pid); if(p && confirm(`「${p.name}」を除外しますか？この識別子ではこの部屋に参加できなくなります（別のブラウザなどからは入り直せます）。`)) hostKick(p.pid); } break;
-    case 'host-reset': if(host && (host.phase === 'lobby' || host.phase === 'final') && host.players.size && confirm(`参加者${host.players.size}人との接続を切って、メンバーを空にしますか？参加者はもう一度参加し直せます。`)) hostResetPlayers(); break;
+    case 'host-kick': { const p = host && host.players.get(t.dataset.pid); if(p && confirm(`「${p.name}」を除外しますか？この識別子ではこの部屋に参加できなくなります（${host.locked ? 'ロック中のため、ロックを解除するまで別のブラウザなどからも入り直せません' : '別のブラウザなどからは入り直せます'}）。`)) hostKick(p.pid); } break;
+    case 'host-reset': if(host && (host.phase === 'lobby' || host.phase === 'final') && host.players.size && confirm(`参加者${host.players.size}人との接続を切って、メンバーを空にしますか？${host.locked ? 'ロック中のため、ロックを解除するまで入り直せません。' : '参加者はもう一度参加し直せます。'}`)) hostResetPlayers(); break;
     case 'p-card': playerCardDetail(); break;
     case 'pv': if(PLAY_VIEWS.includes(v)){ play.view = v; render(); } break;
     case 'tier-draw': tierDraw(); render(); break;
@@ -3282,6 +3567,7 @@ document.addEventListener('click', e => {
     case 'team-free': if(host && host.phase === 'lobby'){ teamAssignFree(); hostSync(); } break;
     case 'team-all': if(host && host.phase === 'lobby'){ teamAssignAll(); hostSync(); } break;
     case 'host-close': if(confirm('部屋を閉じますか？参加者との接続が切れます。')) closeRoom(); break;
+    case 'host-lock': if(host && host.phase !== 'opening'){ host.locked = !host.locked; render(); } break;
     case 'copy-url': (async () => { try{ await navigator.clipboard.writeText(joinURL(host.code)); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした'; } })(); break;
     case 'join': joinRoom($('#j-code').value, $('#j-name').value, !!($('#j-beg') && $('#j-beg').checked)); break;
     case 'rejoin': joinRoom(player.code, player.name, player.beginner); break;
@@ -3295,11 +3581,13 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => {
+  if(FRAMED) return;
   const k = e.target.dataset && e.target.dataset.s;
   if(k){ search[k] = e.target.value; search.limit = 100; updateResults(); return; }
   if(e.target.id === 'answer' || e.target.id === 'pr-answer' || e.target.id === 'p-answer') sugInput(e.target);  // 初心者モードの候補
 });
 document.addEventListener('change', e => {
+  if(FRAMED) return;
   const el = e.target;
   if(el.dataset.s){ search[el.dataset.s] = el.value; updateResults(); return; }
   // アキネイター（人が当てる）：質問の種類は許可リストで確かめる
@@ -3324,8 +3612,11 @@ document.addEventListener('change', e => {
   // 初心者モード：一人用の設定・参加者がロビーで自分の分・主催者がロビーで各人の分
   if(el.hasAttribute && el.hasAttribute('data-qbeginner')){ quizCfg.beginner = el.checked; saveCfg(); return; }
   if(el.hasAttribute && el.hasAttribute('data-pbeginner')){ playerBeginner(el.checked); return; }
-  if(el.dataset.pbeg !== undefined){ const p = host && host.phase === 'lobby' ? host.players.get(el.dataset.pbeg) : null; if(p){ p.beginner = el.checked; hostSync(); } return; }
+  if(el.dataset.pbeg !== undefined){ const p = host && host.phase === 'lobby' && begAllowed() ? host.players.get(el.dataset.pbeg) : null; if(p){ p.beginner = el.checked; hostSync(); } return; }
   if(el.hasAttribute && el.hasAttribute('data-pbonus')){ partyCfg.bonus = el.checked; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby') host.cfg.bonus = el.checked; return; }
+  // 初心者モードを許可するか。ロビー中にオフにしたら、参加者の初心者モードも外す
+  if(el.hasAttribute && el.hasAttribute('data-pbegok')){ partyCfg.beg = el.checked; saveJSON('dmpq-party', partyCfg);
+    if(host && host.phase === 'lobby'){ host.cfg.beg = el.checked; if(!el.checked) for(const p of host.players.values()) p.beginner = false; hostSync(); if($('details.panel')) $('details.panel').open = true; } return; }
   if(el.dataset.set){
     const k = el.dataset.set;
     if(k === 'article') settings.article = el.checked;
@@ -3336,6 +3627,7 @@ document.addEventListener('change', e => {
 // 収録弾の一覧・除外・暗号化ファイル作成の開閉を覚えておく（toggle は伝わらないので capture で受ける）
 document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'encmake') encMakeOpen = e.target.open; }, true);
 document.addEventListener('keydown', e => {
+  if(FRAMED) return;
   if(e.isComposing || e.keyCode === 229) return;
   if(sugKey(e)) return;  // 初心者モードの候補（矢印キー・Enter・Escape）
   if(e.key === 'Escape' && !$('#sheet').hidden){ closeDetail(); return; }
@@ -3351,6 +3643,8 @@ document.addEventListener('keydown', e => {
 });
 
 (async function init(){
+  // ほかのページの中（iframe など）で開かれたときは、操作できないよう中身を消して案内だけを出す（クリックジャッキング対策）
+  if(FRAMED){ document.body.innerHTML = '<main><p class="ng">このページはほかのページの中では使えません。ブラウザでこのページを直接開いてください。</p></main>'; return; }
   if(playerMode){
     document.body.classList.add('player-mode'); tab = 'party';
     document.querySelector('header.top h1').textContent = 'デュエプレ クイズ大会';
