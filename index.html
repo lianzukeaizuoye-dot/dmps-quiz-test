@@ -284,6 +284,7 @@ ul.reslist small{display:block;color:var(--sub);font-size:13px;overflow-wrap:any
 
 <script>
 /* ===== サンプルデータ（すべて架空のカード） ===== */
+/* @sample-begin */
 const SAMPLE = [
  {id:'S-001',name:'炎牙の剣士ガルド',reading:'えんがのけんしがるど',type:'クリーチャー',civ:'火',cost:3,power:3000,text:'■スピードアタッカー',rarity:'C',set:'第1弾',flavor:'剣を抜くより先に、炎が走る。'},
  {id:'S-002',name:'炎牙の剣士ガルドX',reading:'えんがのけんしがるどえっくす',type:'クリーチャー',civ:'火',cost:5,power:6000,text:'■スピードアタッカー\n■W・ブレイカー',rarity:'VR',set:'第2弾',flavor:'二度目の炎は、もう止まらない。'},
@@ -317,6 +318,7 @@ const SAMPLE = [
  {id:'S-030',name:'水晶の番兵クリスタ',reading:'すいしょうのばんぺいくりすた',type:'クリーチャー',civ:'水',cost:4,power:4000,text:'■ブロッカー',rarity:'C',set:'第2弾',flavor:'透き通っているからこそ、隠せない。'},
  {id:'S-031',name:'赤熱の小鬼ポップ',reading:'せきねつのこおにぽっぷ',type:'クリーチャー',civ:'火',cost:2,power:2000,text:'■スピードアタッカー',rarity:'C',set:'第2弾',flavor:'跳ねるたびに、火の粉が増える。'}
 ];
+/* @sample-end */
 
 /* ===== 基本ユーティリティ ===== */
 const $ = s => document.querySelector(s);
@@ -351,16 +353,23 @@ function pubAutoOf(pathname, hostname, protocol){
 }
 const PUB_AUTO = pubAutoOf(location.pathname, location.hostname, location.protocol);
 /* チーム内部版か。ページを手元で開いたとき（file:// と localhost / 127.0.0.1）だけ有効で、それ以外のホスト（公開中の github.io の /dmps-quiz/・/dmps-quiz-test/ など）では無効
-   （パスは見ない）。内部版だけ、同じカード扱いのコラボカード（本文に「（このカードは《X》として扱う）」）をどちらの名前でも答えられるようにする。テストから呼べるように純粋関数にしている */
+   （パスは見ない）。内部版だけで使う機能の切り替えに使う（同じカード扱いのコラボカードは collabOf で決める）。テストから呼べるように純粋関数にしている */
 function internalOf(pathname, hostname, protocol){
   if(String(protocol || '') === 'file:') return true;
   const h = String(hostname || '').toLowerCase();
   return h === 'localhost' || h === '127.0.0.1';
 }
 const INTERNAL = internalOf(location.pathname, location.hostname, location.protocol);
+/* 同じカード扱いのコラボカード（本文に「（このカードは《X》として扱う）」）をどちらの名前でも答えられるようにするか。内部版（internalOf）と、
+   テスト用ページ（パスの最初の部分が dmps-quiz-test。パスの見方は storeNs と同じ）で有効で、本番（/dmps-quiz/）・その他のパスでは無効。テストから呼べるように純粋関数にしている */
+function collabOf(pathname, hostname, protocol){
+  return internalOf(pathname, hostname, protocol) || storeNs(pathname, hostname, protocol) === 'dmps-quiz-test';
+}
+const COLLAB_SAME = collabOf(location.pathname, location.hostname, location.protocol);
 const nsKey = k => STORE_NS ? `${k}@${STORE_NS}` : k;  // IndexedDB の名前と localStorage のキーの後ろに付ける
 function loadJSON(k, d){ try{ const v = localStorage.getItem(nsKey(k)); return v ? Object.assign(clone(d), JSON.parse(v)) : clone(d); }catch(e){ return clone(d); } }
 function saveJSON(k, v){ try{ localStorage.setItem(nsKey(k), JSON.stringify(v)); }catch(e){} }
+/* @core-begin */
 function shuffle(a){ a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const chars = s => Array.from(s);
 /* 受け取った値を安全に扱うための小物（未知のキーや __proto__ などは undefined、数値でなければ 0） */
@@ -371,6 +380,9 @@ const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : typeof v === 'numb
 const NAME_MAX = 16;
 const cutName = (s, n = NAME_MAX) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
 const nameStr = v => cutName(str(v, NAME_MAX));
+// 名前の判定のしきい値などの既定（settings の既定値。Worker 版の core ではこのまま使う）
+const SETTINGS_DEF = {th2:0.6, th3:0.3, margin:0.1, article:true};
+/* @core-end */
 
 /* IndexedDB（カードデータ保存用） */
 const store = {
@@ -382,7 +394,7 @@ const store = {
 };
 
 /* ===== 状態 ===== */
-let settings = loadJSON('dmpq-settings', {th2:0.6, th3:0.3, margin:0.1, article:true});
+let settings = loadJSON('dmpq-settings', SETTINGS_DEF);
 // カード別の成績は、id が __proto__ などでも壊れないようにプロトタイプのないオブジェクトに入れる（保存形式は変わらない）
 const statCards = o => Object.assign(Object.create(null), o && typeof o === 'object' && !Array.isArray(o) ? o : {});
 let stats = loadJSON('dmpq-stats', {total:0, correct:0, cards:{}}); stats.cards = statCards(stats.cards);
@@ -400,21 +412,28 @@ quizCfg.beginner = quizCfg.beginner === true;  // 初心者モード（回答欄
 quizCfg.advanced = quizCfg.advanced === true && !quizCfg.beginner;
 quizCfg.pro = quizCfg.pro === true && !quizCfg.beginner && !quizCfg.advanced;
 // 「すべて解除」の状態。空の配列（＝すべて）と区別するため、収録弾の名前にならない値だけを入れる（どのカードにも当たらないので範囲は0件）
+/* @core-begin */
 const SETS_NONE = '\u0000none';
-const setsNone = () => quizCfg.sets.length > 0 && quizCfg.sets.every(x => x === SETS_NONE);
 let cards = [], byId = new Map(), dataSource = 'sample';
 // 手元のカードデータの出所（IndexedDB の origin）。pub＝公開データ（cards.csv.gz）、csv＝CSVの読み込み、recv＝大会での受け取り、enc＝合言葉で受け取り。null は出所不明かサンプル
 let dataOrigin = null, pubHash = null, importGen = 0;
 let UNIQ = {}, customCache = null, NAME_SET = new Set();
+/* @core-end */
+// 「すべて解除」の状態か（画面だけ。quizCfg を見るので core の区間の外）
+const setsNone = () => quizCfg.sets.length > 0 && quizCfg.sets.every(x => x === SETS_NONE);
 let tab = 'quiz', quizView = 'setup', session = null, searchRange = null, importReport = null, setPickOpen = false, kickPickOpen = false;
 let search = {name:'', text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:'cost', limit:100};
 
-const CIVS = ['光','水','闇','火','自然'];
 // 本番など（PUB_AUTO でない）は、カードデータの受け渡しを 7e1356f のときのままにするので、表示も以前の文言にする
 const SOURCE_LABEL = {sample:'架空カードのサンプル', csv:PUB_AUTO ? '取り込んだカードデータ' : '読み込んだCSV'};
+/* @core-begin */
+const CIVS = ['光','水','闇','火','自然'];
 const CIV_KEY = {光:'light',水:'water',闇:'dark',火:'fire',自然:'nature',ゼロ:'zero'};
 const CIV_ABBR = {自然:'自'};
+/* @core-end */
+// 文明の丸印（画面だけ。esc を使うので core の区間の外）
 const pips = (civs, size = '') => `<span class="pips ${size}">${civs.map(v => `<span class="pip civ-${own(CIV_KEY, v) || 'other'}" title="${esc(v)}" aria-label="${esc(v)}">${esc(own(CIV_ABBR, v) || chars(v)[0] || '')}</span>`).join('')}</span>`;
+/* @core-begin */
 const X = '✖\uFE0E';
 const MAX_ANSWER = 150;  // 回答の最大文字数（一人用・大会で共通。実データの最長の名前・読みが入る長さ）
 const GRADE = {'◎':{cls:'g-great',label:'大正解！'}, '○':{cls:'g-good',label:'正解'}, '△':{cls:'g-tri',label:'惜しい！'}, [X]:{cls:'g-bad',label:'不正解'}};
@@ -489,7 +508,7 @@ function judgeName(input, ans, hintUsed){
   let sc = cardScore(q, ans, 0, qc);
   if(ans._twin && !sc.exact){ const st = cardScore(q, ans._twin, 0, qc); if(st.exact || st.score > sc.score) sc = st; }
   if(ans._twin && !sc.exact && twinKeys(ans).includes(q)) sc = {exact:true, score:1, near:false};  // ツインパクトは「A/B」の形で答えてもよい
-  // 同じカード扱いの組（内部版だけ。_sameAll）も、どの名前（と読み）で答えても同じカード。一致度は良いほうを使う
+  // 同じカード扱いの組（COLLAB_SAME のときだけ。_sameAll）も、どの名前（と読み）で答えても同じカード。一致度は良いほうを使う
   // 組のカードがツインパクトの面でも、比べるのはその面の名前・読みだけ（もう片面の名前や「A/B」の形は組の答えにしない）
   if(ans._sameAll) for(const s of ans._sameAll){
     if(sc.exact) break;
@@ -514,14 +533,22 @@ function judgeName(input, ans, hintUsed){
     // それ以外は、正解との一致度より margin 以上低いカードは best にしても結果が変わらないので枝刈りする
     const full = !sc.near && sc.score >= settings.th3, low = sc.score - settings.margin - 1e-9;
     let best = null, bestS = -1, bestExact = false, near = null;
-    for(const c of cards){
-      if(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c))) continue;  // 同じ名前のまとまり（ツインパクトの両面と、片面と同じ名前の単独のカード）と、同じカード扱いの組（_sameAll）は比べない
+    // 同じ名前のまとまり（ツインパクトの両面と、片面と同じ名前の単独のカード）と、同じカード扱いの組（_sameAll）は比べない
+    const mine = c => c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c));
+    // 一致度の索引で、比べても結果が変わらないカードを飛ばす（順番・比べ方は元のままなので結果は同じ）。keep は最後の best になりうるカード（null なら over で見る）
+    // 回すのは、飛ばさないカードを含む cards の一部（順番は cards のまま。下の飛ばす条件もそのまま残す）
+    const sf = scoreFilter(qc), keep = full ? sf.keep(cards, low, mine) : null, list = full ? (keep ? sf.inOrder(keep) : cards) : sf.few(sc.near);
+    for(const c of list){
+      if(mine(c)) continue;
       if(!full){
+        if(!sf.exact(c) && !(sc.near && !near && sf.near(c))) continue;  // 完全一致にも1文字違いにもなりえない
         if(c._keys.includes(q)){ best = c; bestExact = true; break; }
         if(sc.near && !near && nearCard(qc, c)) near = c;
         continue;
       }
-      const f = Math.max(bestS, low), s = cardScore(q, c, f, qc);
+      const f = Math.max(bestS, low);
+      if(keep ? !keep.has(c) : !sf.over(c, f)) continue;  // 最後の best にならない（keep）か、完全一致でなく一致度の上限が f 以下（best は変わらない）
+      const s = cardScore(q, c, f, qc);
       if(s.exact){ best = c; bestExact = true; break; }
       if(s.score > f){ bestS = s.score; best = c; }
     }
@@ -545,7 +572,7 @@ function judgeName(input, ans, hintUsed){
    完答かは、ふつうの判定（judgeName・matchTheme）で答えたカードが決まってから、そのカードの名前とだけ比べるので、別のカードとして判定された答えは完答にならない */
 const fullKey = s => String(s ?? '').normalize('NFKC').replace(/Ζ/g, 'Z').replace(/ζ/g, 'z')
   .replace(/[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9々]/gu, '').replace(/[ー・]/g, '');  // ー・は Script=Common なので上で除かれるが、念のため明示して除く
-// 答えたカード c の名前の表記どおりか。ツインパクトはもう片面の名前と「A/B」（どちらの順でも。/ は取り除くので「AB」「BA」と同じ）、同じカード扱いの組（内部版だけ。_sameAll）は組のカードの名前（その面の名前だけ）も完答
+// 答えたカード c の名前の表記どおりか。ツインパクトはもう片面の名前と「A/B」（どちらの順でも。/ は取り除くので「AB」「BA」と同じ）、同じカード扱いの組（COLLAB_SAME のときだけ。_sameAll）は組のカードの名前（その面の名前だけ）も完答
 // 同じ名前のまとまり（_ngrp）は名前が同じなので、c の名前と同じになる。部分一致・1文字違い・別名・冠詞を除いた形は完答ではない
 // 完答は◎に上げるので、取り違えを防ぐため、記号を取り除いた形がほかのカード（同じ名前のまとまり・同じカード扱いの組でないもの）の名前とも同じになる答えは完答にしない
 // （例：オヴ・シディア† と オヴ・シディア。どちらも記号を除くと同じ。2026年12月の cards.csv で4組）
@@ -661,6 +688,107 @@ function buildPartIndex(){
     for(const k of partKeys(c)){ const e = at(k); e.grps.add(c._ngrp); e.cards.push(c); }
   }
   SUG = null;  // 初心者モードの候補の索引も作り直す（名前・読みのキーが変わるため）
+  buildScoreIndex();  // 一致度の索引もキーから作るので、KEY_INDEX と一緒に作り直す
+}
+/* 一致度の索引（SCORE_INDEX）：全カードの緩いキー（_keyChars）の文字 → その文字を含むキーの番号と、キーの中のその文字の数（post は [キーの番号, 数, …]）
+   全カードと比べるループ（judgeName・matchTheme）で、回答と各キーの共通の文字の数 I（同じ文字は少ないほうの数まで）を先に数え、比べても結果に効かないカードの cardScore・nearCard を飛ばす（scoreFilter）
+   編集距離 d は L − I 以上（L は回答とキーの長いほうの文字数）なので、一致度 1 − d/L は I/L 以下。1文字違い（d = 1）なら長さの差が1以下で、I は L − 1 以上。I = L でなければ完全一致ではない
+   飛ばすのは、上限 I/L がその時点の下限（ループの floor・best）以下で、元のループの best・near を変えられないカードだけ。回す順番・比べ方（cardScore・nearCard）・同点の扱いは元のままなので、判定の結果は変わらない */
+let SCORE_INDEX = null;
+function buildScoreIndex(){
+  const post = new Map(), kl = [], own = [], at = new Map();
+  cards.forEach((c, ci) => {
+    at.set(c, ci);
+    for(const kc of c._keyChars){
+      const k = kl.length;
+      kl.push(kc.length); own.push(ci);
+      // キーは番号の順に足すので、同じキーの同じ文字は post の末尾に来る（末尾がこのキーなら数を足す）
+      for(const ch of kc){ const p = post.get(ch); if(!p) post.set(ch, [k, 1]); else if(p[p.length - 2] === k) p[p.length - 1]++; else p.push(k, 1); }
+    }
+  });
+  // hit・touched は数えるときの作業用（scoreFilter の中で使い終わったら 0 に戻す）
+  SCORE_INDEX = {src:cards, n:cards.length, post, kl:Int32Array.from(kl), own:Int32Array.from(own), at, hit:new Int32Array(kl.length), touched:new Int32Array(kl.length)};
+}
+// 編集距離（lev と同じ値。挿入・削除・置換がそれぞれ1）を、ビット演算でまとめて求める（Myers の方法）。peq はパターン（32文字まで）の文字 → その文字の位置のビット、m はパターンの文字数
+// 判定の結果には使わない（scoreFilter で、元のループに回すカードを選ぶ見積もりだけに使う。最後の一致度はいつも cardScore で求める）
+const peqOf = a => { const p = new Map(); a.forEach((ch, i) => p.set(ch, (p.get(ch) || 0) | (1 << i))); return p; };
+function levBits(peq, m, text){
+  if(!m) return text.length;
+  const hb = 1 << (m - 1);
+  let pv = -1, mv = 0, d = m;
+  for(let j = 0; j < text.length; j++){
+    const eq = peq.get(text[j]) || 0, xv = eq | mv, xh = (((eq & pv) + pv) ^ pv) | eq;
+    let ph = mv | ~(xh | pv), mh = pv & xh;
+    if(ph & hb) d++; else if(mh & hb) d--;
+    ph = (ph << 1) | 1; mh <<= 1;
+    pv = mh | ~(xv | ph); mv = ph & xv;
+  }
+  return d;
+}
+// 回答の文字 qc について、カードと比べる意味があるかを返す。結果の配列は呼ぶたびに作る（matchTheme の途中で judgeName を呼んでも混ざらない）
+// exact(c)：完全一致の可能性がある（I = L のキーがある）。over(c, f)：完全一致の可能性があるか、一致度の上限が f を超える。near(c)：1文字違いになりうる
+// maybe(c, f)：over に加えて、カードの一致度（levBits で求めた値）が f − 1e-9 を超える。keep：下の説明
+// 索引が今のカードデータのものでないとき（cards が別の配列・枚数が違う）・索引に無いカードは、いつも true（飛ばさない。keep は null）。浮動小数の誤差を見込んで、上限が f より 1e-9 以上低いときだけ飛ばす
+// カードの上限は、索引を作ったときの番号（SCORE_INDEX.at。カードのオブジェクト → 番号）で引くので、同じ配列のまま並びが変わっても、カードごとの値は正しい
+function scoreFilter(qc){
+  const S = SCORE_INDEX;
+  if(!S || S.src !== cards || S.n !== cards.length) return {exact:() => true, over:() => true, near:() => true, maybe:() => true, keep:() => null, few:() => cards, inOrder:() => cards};
+  const ql = qc.length, n = new Map(), ub = new Float64Array(cards.length), nr = new Uint8Array(cards.length);
+  for(const ch of qc) n.set(ch, (n.get(ch) || 0) + 1);
+  let nt = 0;
+  for(const [ch, m] of n){
+    const p = S.post.get(ch); if(!p) continue;
+    for(let j = 0; j < p.length; j += 2){ const k = p[j]; if(!S.hit[k]) S.touched[nt++] = k; S.hit[k] += Math.min(m, p[j + 1]); }
+  }
+  for(let t = 0; t < nt; t++){
+    const k = S.touched[t], I = S.hit[k], kl = S.kl[k], L = Math.max(ql, kl), ci = S.own[k];
+    S.hit[k] = 0;
+    const u = I === L ? 2 : I / L;  // 2 は完全一致の可能性（飛ばさない）
+    if(u > ub[ci]) ub[ci] = u;
+    if(kl >= 4 && Math.abs(ql - kl) <= 1 && I >= L - 1) nr[ci] = 1;
+  }
+  // 共通の文字が無いカードは ub が 0（一致度はちょうど 0）。f が 0 未満のときは飛ばさない（元のループでは一致度 0 でも f を超える）
+  const ubOf = c => { const i = S.at.get(c); return i === undefined ? Infinity : ub[i]; };
+  // カードの一致度（キーごとの 1 − d/L の最大。cardScore の真の値と同じ）。回答とキーの短いほうが32文字以下なら levBits、どちらも長ければ lev
+  // lev は b（と、そのカードのそれまでの最大）を超えられない距離で打ち切る（打ち切ったキーの一致度は b より 1e-6/L 以上低いので、keep・maybe の結果は変わらない）
+  const peqQ = ql <= 32 ? peqOf(qc) : null;
+  const scoreOf = (c, b = -Infinity) => {
+    let best = 0;  // cardScore と同じく 0 から（一致度は 0 未満にならない）
+    for(const kc of c._keyChars){
+      const kl = kc.length, L = Math.max(ql, kl);
+      let d;
+      if(peqQ) d = levBits(peqQ, ql, kc);
+      else if(kl <= 32) d = levBits(peqOf(kc), kl, qc);
+      else { const lim = Math.max(1, Math.floor(L * (1 - Math.max(b, best)) + 1e-6)); d = lev(qc, kc, lim); if(d > lim) continue; }
+      const s = 1 - d / L; if(s > best) best = s;
+    }
+    return best;
+  };
+  return {
+    exact:c => ubOf(c) >= 2,
+    over:(c, f) => { const u = ubOf(c); return u >= 2 || u + 1e-9 > f; },
+    near:c => { const i = S.at.get(c); return i === undefined || nr[i] === 1; },
+    maybe:(c, f) => { const u = ubOf(c); return u >= 2 || (u + 1e-9 > f && scoreOf(c) + 1e-9 > f); },
+    // cards のうち、完全一致の可能性があるか（near なら）1文字違いになりうるカードだけを、cards の順番のまま返す（judgeName の全カードのループを短くする）
+    // 索引の番号はカードのオブジェクトから引く（cards の位置では引かない。cards の並びが索引を作ったときと違っても飛ばしすぎない）
+    few:near => { const o = []; for(const c of cards){ const i = S.at.get(c); if(i === undefined || ub[i] >= 2 || (near && nr[i])) o.push(c); } return o; },
+    // カードの集合を今の cards の順番に並べる（索引に無いカードがあれば cards のまま）
+    inOrder:set => { for(const c of set) if(!S.at.has(c)) return cards; return cards.filter(c => set.has(c)); },
+    // 元のループ（best を一致度が low を超えて最大のカードのうち、順番が最初のものにする。完全一致があれば最初の完全一致で止まる）で、最後の best になりうるカードの集合
+    // list（skip が true のカードを除く）を一致度の上限の大きい順に scoreOf で比べて最大値 M を求め、一致度が M のカード（M が low を超えるとき）と、完全一致の可能性があるカードを返す
+    // ほかのカードは、比べても best が途中で入れ替わるだけで、最後の best・完全一致の結果を変えない。low が 0 未満なら null（一致度 0 のカードも best になりうるので、over で見る）
+    // skip には元のループで比べないカードを渡す（入れると M が高すぎて、本当の best を落とすことがある）
+    keep:(list, low, skip = () => false) => {
+      if(!(low >= 0)) return null;
+      const a = [], out = new Set();
+      for(const c of list){ if(skip(c)) continue; const u = ubOf(c); if(u >= 2) out.add(c); if(u > 0 && u + 1e-9 > low) a.push([u, c]); }
+      a.sort((x, y) => y[0] - x[0]);
+      let b = low; const got = [];
+      for(const [u, c] of a){ if(u + 1e-9 <= b) break; const s = scoreOf(c, b); got.push([s, c]); if(s > b) b = s; }
+      if(b > low) for(const [s, c] of got) if(s + 1e-9 >= b) out.add(c);
+      return out;
+    }
+  };
 }
 // 部分キー q が1つの名前（_ngrp。ツインパクトは両面と、片面と同じ名前の単独のカードで1つ）にだけ当たるとき、そのカードの面の一覧。当たらなければ空
 const partCards = q => { const e = PART_INDEX.get(q); return e && e.grps.size === 1 ? e.cards : []; };
@@ -673,14 +801,14 @@ function pickFace(list, ok, used){
   const order = [...list.filter(c => !c._twin), ...list.filter(c => c._twin)];
   return order.find(c => ok(c) && !(used && used.has(c._sk))) || order.find(ok) || order[0];
 }
-/* 同じカード扱いのコラボカード（チーム内部版だけ）。本文に「（このカードは《X》として扱う）」があり、名前が X のカードがあれば、rebuild で組にする
+/* 同じカード扱いのコラボカード（COLLAB_SAME のときだけ。内部版とテスト用ページ）。本文に「（このカードは《X》として扱う）」があり、名前が X のカードがあれば、rebuildCore で組にする
    _sameAll は組の全カード（自分も含む。X の再録も含む。ツインパクトの面はその面だけで、もう片面は含まない。配列は組ごとに1つをカード間で共有）、_same は自分を除いた組のほかのカード（読むたびに作る）、
    _sameOf は X 側のカード（コラボカードだけ）。組でなければ _sameAll・_same・_sameOf は null。
-   お題系の数え方のキー _sk は、組・同じ名前のカード・ツインパクトの両面をつないだ全体で共通（rebuild の union-find。組は同じ名前のまとまりと一緒に1つの答え） */
+   お題系の数え方のキー _sk は、組・同じ名前のカード・ツインパクトの両面をつないだ全体で共通（rebuildCore の union-find。組は同じ名前のまとまりと一緒に1つの答え） */
 const SAME_RE = /（このカードは《([^《》]+)》として扱う）/;
 const SAME_RE_G = /\n?（このカードは《[^《》]+》として扱う）/g;
 const SAME_MAX = 32;  // 組の大きさの上限（これを超える組は作らない。手で作った CSV で組が大きくなりすぎないように）
-const SK_MAX = 32;  // お題系の数え方で1つの答えにまとめるカードの数の上限（rebuild の _sk。これを超えるまとまりは _grp ごとの答えに戻す）
+const SK_MAX = 32;  // お題系の数え方で1つの答えにまとめるカードの数の上限（rebuildCore の _sk。これを超えるまとまりは _grp ごとの答えに戻す）
 const SAME_NAMES_MAX = 3;  // 正解の表示・既出の注記に出す組のほかの名前の数（それより多ければ「ほか n 件」）
 // 問題文に出す本文・出題の値の比較に使う本文。組のカードだけ、答えになる一文を除く
 const sameText = (c, t) => c._sameAll ? t.replace(SAME_RE_G, '').trim() : t;
@@ -718,19 +846,19 @@ const dupMsg = (c, prev) => {
   const pl = grpLabel(prev), pn = [prev, prev._twin].filter(Boolean).map(x => x._norm);
   if(pn.includes(c._norm)) return `${head}（「${pl}」と同じ名前）`;
   if(c._twin && pn.includes(c._twin._norm)) return `${head}（ツインパクト「${grpLabel(c)}」が「${pl}」と同じ名前）`;
-  // 同じカード扱いの組のカードが、先に答えたツインパクトのもう片面と同じカードのとき（内部版だけ）
+  // 同じカード扱いの組のカードが、先に答えたツインパクトのもう片面と同じカードのとき（COLLAB_SAME のときだけ）
   const tw = c._sameAll && c._sameAll.find(x => x !== c && pn.includes(x._norm));
   if(tw) return `${head}（「${pl}」の${tw.name}と同じカード）`;
   return `${head}（「${pl}」と同じ答え）`;
 };
 const civKey = c => [...c.civ].sort().join('/');
 const FIELD = {
-  civ:{label:'文明', get:c => c.civ.length ? civKey(c) : null, show:c => pips(c.civ) + ' ' + esc(c.civ.join('/'))},
-  cost:{label:'コスト', get:c => c.cost, show:c => esc(c.cost)},
-  power:{label:'パワー', get:c => c.power, show:c => esc(c.power)},
-  type:{label:'タイプ', get:c => c.type || null, show:c => esc(c.type)},
-  rarity:{label:'レアリティ', get:c => c.rarity || null, show:c => esc(c.rarity)},
-  set:{label:'収録弾', get:c => c.set.length ? c.set.join('/') : null, show:c => esc(c.set.join('・'))}
+  civ:{label:'文明', get:c => c.civ.length ? civKey(c) : null},
+  cost:{label:'コスト', get:c => c.cost},
+  power:{label:'パワー', get:c => c.power},
+  type:{label:'タイプ', get:c => c.type || null},
+  rarity:{label:'レアリティ', get:c => c.rarity || null},
+  set:{label:'収録弾', get:c => c.set.length ? c.set.join('/') : null}
 };
 const FMT_KEY = {
   ft:c => c.flavor ? norm(maskName(c.flavor, c)) : null,
@@ -739,7 +867,7 @@ const FMT_KEY = {
 };
 // 値が1枚だけのカードの id の集合。値が重なる相手が (a) すべて同じ名前（_norm。ツインパクトの片面と、片面と同じ名前の単独のカードなど）か、
 // (b) 同じツインパクトの両面（_twin で互いにつながる2枚）だけなら、1枚とみなして全員を入れ、s.same（id → 値が重なるカードの一覧）に記録する
-// (c) 同じカード扱いの組（_sameAll が同じ。内部版だけ）のカードだけでも、同じく1枚とみなす
+// (c) 同じカード扱いの組（_sameAll が同じ。COLLAB_SAME のときだけ）のカードだけでも、同じく1枚とみなす
 // （どれを出題するかは eligible で1枚に絞る。どれを出しても、その名前で答えれば正解になる組だけ）。単独のカードと別の名前の面が混ざる組や、違う名前のカードと重なる組は外す
 function uniqueIds(fn){
   const m = new Map();
@@ -753,13 +881,13 @@ function uniqueIds(fn){
   return s;
 }
 function customKeyFn(fields){ return c => { const p = []; for(const f of fields){ const v = FIELD[f].get(c); if(v == null || v === '') return null; p.push(v); } return p.join('|'); }; }
-function customUniq(){
-  const k = quizCfg.customFields.join(',');
-  if(!customCache || customCache.k !== k) customCache = {k, s:quizCfg.customFields.length ? uniqueIds(customKeyFn(quizCfg.customFields)) : new Set()};
+function customUniq(fields = quizCfg.customFields){
+  const k = fields.join(',');
+  if(!customCache || customCache.k !== k) customCache = {k, s:fields.length ? uniqueIds(customKeyFn(fields)) : new Set()};
   return customCache.s;
 }
 /* 種族の注釈：種族 A の名前が別の種族 B の名前の一部になっているとき（例：アウトレイジ と アウトレイジMAX）、問題文（お題・アキネイターの「種族に「A」を持つ」）と
-   正解表示（カードの詳細）で「A（※Bでない）」と出す。対象はカードデータの全種族から rebuild で求める（2026年12月の cards.csv で29種族・36組。1つの種族に最大2件）
+   正解表示（カードの詳細）で「A（※Bでない）」と出す。対象はカードデータの全種族から rebuildCore で求める（2026年12月の cards.csv で29種族・36組。1つの種族に最大2件）
    注釈に出す B は RACE_NOTE_MAX 件まで（それより多ければ「ほか n 件」。区切りは「、」）。RACE_NOTE_EXCLUDE の種族には付けない（いまは無し。ナイトにも「ナイト（※ダーク・ナイトメア、ファンキー・ナイトメアでない）」と付ける）
    計算が重くならないよう、RACE_LABEL_MAX 文字を超える種族名は比べる前に除き、残りが RACE_NOTE_SCAN 種類を超えるか、合計が RACE_NOTE_CHARS 文字を超えるデータ（手で作った CSV など）では付けない
    部分一致の「種族に「ドラゴン」を含む」には付けない（B も含むため） */
@@ -786,7 +914,8 @@ const raceLabel = r => {
   }
   return r;
 };
-function rebuild(){
+// カードの索引づくり（DOM・遊ぶタブの状態を触らない部分。Worker 版の core でも使う）
+function rebuildCore(){
   cards.forEach(buildKeys);
   buildRaceNote();
   byId = new Map(cards.map(c => [c.id, c]));
@@ -797,14 +926,14 @@ function rebuild(){
   const twinGrp = new Map();
   for(const c of cards) if(c._twin){ c._grp = c._ngrp = [c._norm, c._twin._norm].sort().join('\u0000'); if(!twinGrp.has(c._norm)) twinGrp.set(c._norm, c._grp); }
   for(const c of cards) if(!c._twin){ c._grp = c._norm; c._ngrp = twinGrp.get(c._norm) || c._norm; }
-  // 同じカード扱いのコラボカード（内部版だけ）：本文の「（このカードは《X》として扱う）」の X と同じ名前のカードがあれば組にする（X が無い・X が自分の名前なら何もしない）
+  // 同じカード扱いのコラボカード（COLLAB_SAME のときだけ）：本文の「（このカードは《X》として扱う）」の X と同じ名前のカードがあれば組にする（X が無い・X が自分の名前なら何もしない）
   // 1つの X に複数のコラボカードがあれば全部を1つの組にする。X の再録（同じ名前のカード）も組に入れる。ただし X の名前に単独のカードがあれば、同じ名前のツインパクトの面は入れない
   // X の名前がツインパクトの面にしか無いときは、その面を組に入れる。X やコラボカードがツインパクトの面でも、組に入れるのはその面だけで、もう片面は入れない
   // （ツインパクトの両面がそれぞれ別のコラボカードの X なら、面ごとに別の組になる）。連鎖（A の X が B、B の X が C）は、つながるカードを全部1つの組にまとめる（union-find。あとから上書きしない）
   // 組が SAME_MAX 枚を超えたら、その組のカードは組にしない
   // _sameAll は組ごとに1つの配列をカード間で共有し、_same（自分を除いた一覧）は読むたびに作る（カードごとに組の写しを持たない）
   for(const c of cards){ delete c._same; c._same = null; c._sameAll = null; c._sameOf = null; c._sk = c._grp; }
-  if(INTERNAL){
+  if(COLLAB_SAME){
     const byNorm = new Map(), up = new Map(), joinedX = new Set();
     const find = c => { let r = c; while(up.get(r) !== r) r = up.get(r); while(c !== r){ const n = up.get(c); up.set(c, r); c = n; } return r; };
     const join = (a, b) => { if(!up.has(a)) up.set(a, a); if(!up.has(b)) up.set(b, b); const ra = find(a), rb = find(b); if(ra !== rb) up.set(ra, rb); };
@@ -829,7 +958,7 @@ function rebuild(){
       for(const c of g){ c._sameAll = g; Object.defineProperty(c, '_same', {get:() => g.filter(x => x !== c), configurable:true, enumerable:false}); }
     }
   }
-  // お題系（お題練習・n選・かぶっちゃやーよ・ファイブボンバー）の数え方のキー _sk。同じ名前（_norm）のカード・ツインパクトの両面・同じカード扱いの組（内部版だけ）をつなぎ、
+  // お題系（お題練習・n選・かぶっちゃやーよ・ファイブボンバー）の数え方のキー _sk。同じ名前（_norm）のカード・ツインパクトの両面・同じカード扱いの組（COLLAB_SAME のときだけ）をつなぎ、
   // つながったカード全部を1つの答えにする（union-find）。単独のカードと同じ名前のツインパクトの面、色違いのツインパクト（同じ名前の面を持つもの）は、どれで答えても同じ1つの答え。
   // ツインパクトは両面で1枚なので、もう片面の名前もつながる（赤の「A／B」と青の「A／C」があれば、A・B・C の名前のカードは1つの答え）
   // つながりが1つの _grp だけなら _sk は _grp のまま。複数の _grp にまたがれば ' same' と番号（_grp は norm した名前で空白を含まないので、_grp とは重ならない）
@@ -854,15 +983,24 @@ function rebuild(){
       for(const c of a) c._sk = sk;
     }
   }
-  // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
-  if(play.ak){ play.ak = null; play.notice = 'カードデータが変わったため、アキネイターを最初からやり直します。'; }
-  play.tier = null;
   buildPartIndex();
   NAME_SET = new Set(cards.map(c => c._norm).filter(Boolean));
   for(const f in FMT_KEY) UNIQ[f] = uniqueIds(FMT_KEY[f]);
   customCache = null;
+}
+/* @core-end */
+// 項目の表示（画面だけ。esc・pips を使うので core の区間の外で FIELD に足す。いまはどこからも呼ばれていない）
+const FIELD_SHOW = {civ:c => pips(c.civ) + ' ' + esc(c.civ.join('/')), cost:c => esc(c.cost), power:c => esc(c.power), type:c => esc(c.type), rarity:c => esc(c.rarity), set:c => esc(c.set.join('・'))};
+for(const k of Object.keys(FIELD_SHOW)) FIELD[k].show = FIELD_SHOW[k];
+// カードデータを読み込み直したときの処理（索引は rebuildCore。画面・遊ぶタブの状態はここで直す。Worker 版の core には入れない）
+function rebuild(){
+  rebuildCore();
+  // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
+  if(play.ak){ play.ak = null; play.notice = 'カードデータが変わったため、アキネイターを最初からやり直します。'; }
+  play.tier = null;
   $('#meta').textContent = `${cards.length}枚${dataSource === 'sample' ? '（サンプル）' : ''}`;
 }
+/* @core-begin */
 /* 出題範囲を絞る（コスト N 以下・パワー N 以下・特殊なカードを除く）。設定は一人用（quizCfg）と大会（partyCfg）で別々に持ち、キーは narrow・ncost・npower・nexcl */
 const NARROW_KEYS = ['ncost', 'npower'];  // < > のボタンで変えられる値（許可リスト）
 const NARROW_RANGE = {ncost:{min:0, max:99, step:1, def:10}, npower:{min:0, max:99000, step:1000, def:15000}};
@@ -884,6 +1022,7 @@ const narrowExcluded = c => c.type === 'ゴッド' || LINKED_GOD_RE.test(c.text)
   || c.name.includes('ドルマゲドン') || c.type.includes('ドルマゲドン') || isForbiddenSpecial(c);
 // パワーの無いカード（呪文など）はパワーの条件では除かない
 const narrowOk = (c, nr) => !nr || (c.cost <= nr.cost && (c.power == null || c.power <= nr.power) && !(nr.excl && narrowExcluded(c)));
+/* @core-end */
 cleanNarrow(quizCfg);  // 保存済みの一人用の設定を確かめる（大会の設定は partyCfg を読み込んだところで確かめる）
 const narrowText = nr => nr ?`コスト${nr.cost}以下・パワー${nr.power}以下${nr.excl ? '（特殊なカード（リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）を除く）' : ''}` : '';
 // 出題範囲の文（クイズ中に画面の上に出す。大会では主催者が開始時に作って参加者に送る）。検索結果・文明・収録弾・出題範囲を絞る のどれも絞っていなければ空
@@ -898,12 +1037,14 @@ function rangeLabel(nr){
   if(nr) parts.push(`コスト${nr.cost}以下・パワー${nr.power}以下${nr.excl ? '（特殊なカードを除く）' : ''}`);
   return parts.length ? cutName('出題範囲：' + parts.join('、'), RANGE_TEXT_MAX) : '';
 }
+/* @core-begin */
 // 出題範囲。nr は絞り込みの条件（既定は一人用の設定。大会の主催者は partyNarrow() を渡す）
-function rangeCards(nr = narrowOf(quizCfg)){
-  const sets = new Set(quizCfg.sets);
-  return cards.filter(c => (!searchRange || searchRange.has(c.id)) && (!quizCfg.civs.length || c.civ.some(x => quizCfg.civs.includes(x))) && (!sets.size || c.set.some(x => sets.has(x))) && narrowOk(c, nr));
+// cfg（文明 civs・収録弾 sets）と sr（検索結果の id の集合）は、既定では一人用の設定と検索結果（Worker 版の core では呼び出し側が渡す）
+function rangeCards(nr = narrowOf(quizCfg), cfg = quizCfg, sr = searchRange){
+  const sets = new Set(cfg.sets);
+  return cards.filter(c => (!sr || sr.has(c.id)) && (!cfg.civs.length || c.civ.some(x => cfg.civs.includes(x))) && (!sets.size || c.set.some(x => sets.has(x))) && narrowOk(c, nr));
 }
-// 同じカード扱いの組（内部版だけ）は、list にあるコラボカード（_sameOf）を組ごとに1枚までにする。組の X 側のカードが list にあればコラボカードは外す（X 側を優先）
+// 同じカード扱いの組（COLLAB_SAME のときだけ）は、list にあるコラボカード（_sameOf）を組ごとに1枚までにする。組の X 側のカードが list にあればコラボカードは外す（X 側を優先）
 // （フレーバーなど組で値が違う形式でも、組を1枚とみなす）。X 側のカード同士（再録・ツインパクトの両面）は今までどおり。コラボカードが無ければ list のまま
 function sameOne(list){
   if(!list.some(c => c._sameOf)) return list;
@@ -911,18 +1052,21 @@ function sameOne(list){
   const xs = new Set(list.filter(c => c._sameAll && !c._sameOf).map(c => c._sameAll)), seen = new Set();
   return list.filter(c => { if(!c._sameOf) return true; if(xs.has(c._sameAll) || seen.has(c._sameAll)) return false; seen.add(c._sameAll); return true; });
 }
-function eligible(fmt, range){
+// fields はカスタム形式の項目（既定は一人用の設定。Worker 版の core では呼び出し側が渡す）
+function eligible(fmt, range, fields){
   if(fmt === 'num') return sameOne(range);
-  const s = fmt === 'custom' ? customUniq() : UNIQ[fmt];
+  const s = fmt === 'custom' ? customUniq(fields) : UNIQ[fmt];
   if(!s.same || !s.same.size) return sameOne(range.filter(c => s.has(c.id)));
   // 1枚とみなした組（s.same）は、範囲にあるもののうち1枚だけ出題する（単独のカードを優先。pickFace と同じ方針）。代表は組ごとに1回だけ決める
   const inRange = new Map();  // 組（s.same の一覧）→ 範囲にあるその組のカード
   for(const c of range){ const a = s.same.get(c.id); if(a){ const l = inRange.get(a); l ? l.push(c) : inRange.set(a, [c]); } }
-  // 同じカード扱いの組（内部版だけ）は X 側のカード（_sameOf の無いもの）を代表に優先する
+  // 同じカード扱いの組（COLLAB_SAME のときだけ）は X 側のカード（_sameOf の無いもの）を代表に優先する
   const rep = new Map([...inRange].map(([a, l]) => { const xs = l.filter(c => !c._sameOf); return [a, pickFace(xs.length ? xs : l, () => true)]; }));
   return sameOne(range.filter(c => s.has(c.id) && (!s.same.has(c.id) || rep.get(s.same.get(c.id)) === c)));
 }
+/* @core-end */
 const uniqVals = f => [...new Set(cards.flatMap(f))].filter(Boolean);
+/* @core-begin */
 // 収録弾を新しい順（の推定）に並べる。各弾を最初の収録弾とするカードの id の数字の最大値が大きいほど新しいとみなす（再録だけの弾は含むカード全体で見る）
 const idNum = id => { const m = String(id).match(/\d+/g); return m ? Number(m[m.length - 1]) : -1; };
 function setsNewestFirst(){
@@ -963,6 +1107,7 @@ function decode(buf){
   if(!u.includes('\uFFFD')) return u.replace(/^\uFEFF/, '');
   try{ return new TextDecoder('shift_jis').decode(buf); }catch(e){ return u; }
 }
+/* @core-end */
 async function handleFile(file){ await importCsvText(decode(await file.arrayBuffer()), file.name); }
 // CSV 文字列の取り込み（ファイル選択と、合言葉で受け取ったデータと、公開データで共通）
 // origin はデータの出所（ORIGIN_LABEL のキー）。quiet のときは、取り込めなかった理由を importReport に出さずに返す（公開データの自動読み込み用）
@@ -1254,6 +1399,7 @@ async function makePub(){
 }
 
 /* ===== クイズ ===== */
+/* @core-begin */
 const FORMATS = [
   ['ft','フレーバー当て','フレーバーテキストからカード名'],
   ['text','テキスト当て','カードテキストからカード名'],
@@ -1267,8 +1413,12 @@ const FMT_LABEL = Object.fromEntries(FORMATS.map(f => [f[0], f[1]]));
 const FW_MIN = 0, FW_MAX = 10, FW_DEF = 1;
 // 保存値・ボタンの値を確かめる（形式のキーは許可リスト、値は範囲内の整数。それ以外は既定の1）
 const cleanFw = o => Object.fromEntries(FORMATS.map(([k]) => { const v = own(o && typeof o === 'object' ? o : {}, k); return [k, Number.isInteger(v) && v >= FW_MIN && v <= FW_MAX ? v : FW_DEF]; }));
+/* @core-end */
 quizCfg.fw = cleanFw(quizCfg.fw);
+/* @core-begin */
 const fwOf = (fw, f) => { const v = own(fw, f); return Number.isInteger(v) && v >= FW_MIN && v <= FW_MAX ? v : FW_DEF; };
+/* @core-end */
+// 重みの欄と < > ボタン（画面だけ。esc を使うので core の区間の外。Worker では呼ばない）
 // 重みの欄（scope は一人用 'q'、大会 'p'）。fmts は重みを出す形式（選んでいる形式）
 function fwHTML(fw, fmts, scope){
   if(!fmts.length) return '';
@@ -1281,6 +1431,7 @@ function fwStep(cfg, k, v){
   cfg.fw = cleanFw(cfg.fw); cfg.fw[k] = Math.min(FW_MAX, Math.max(FW_MIN, cfg.fw[k] + Number(v)));
   return true;
 }
+/* @core-begin */
 // 重みつきで1つ選ぶ（重みがすべて1なら、今までの Math.floor(Math.random() * 数) と同じものを選ぶ。Math.random は1回だけ呼ぶ）。重みの合計が0なら均等
 function pickFmt(list, fw){
   const w = fw ? list.map(f => fwOf(fw, f)) : list.map(() => 1), total = w.reduce((a, b) => a + b, 0);
@@ -1293,6 +1444,7 @@ function pickFmt(list, fw){
 /* 回答のモード（初心者・通常・上級者・プロ）。一人用は quizCfg の beginner・advanced・pro、大会の参加者は主催者の p の beginner・advanced・pro（どれか1つ）
    levelOf は上級者 'adv'・プロ 'pro'・それ以外 ''（初心者・通常は判定を変えない） */
 const levelOf = o => o && o.pro === true ? 'pro' : o && o.advanced === true ? 'adv' : '';
+/* @core-end */
 const ADV_MARK = '<span class="lvtag" title="上級者モード" aria-label="上級者モード">上級</span>', PRO_MARK = '<span class="lvtag pro" title="プロモード" aria-label="プロモード">プロ</span>';
 // 一覧の名前の横に付ける印（初心者は🔰、上級者・プロは文字の印）
 const levelMark = o => o && o.beginner ? BEG_MARK : o && o.advanced ? ADV_MARK : o && o.pro ? PRO_MARK : '';
@@ -1367,6 +1519,7 @@ function startQuiz(){
   session = {pools, total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), rangeText:rangeLabel(narrowOf(quizCfg))};
   nextQuestion();
 }
+/* @core-begin */
 function makeChoices(q){
   if(q.fmt === 'num'){
     const v = q.card[q.field], steps = q.field === 'cost' ? [1,2,3,-1,-2,-3] : [1000,2000,500,-1000,-2000,-500,3000];
@@ -1385,7 +1538,7 @@ function makeQ(pools, used, mode, weighted = true, fw = null){
   const fmts = Object.keys(pools);
   let fmt = pickFmt(fmts, fw);
   // used は出題したカードの id。同じ名前のまとまり（_ngrp。ツインパクトの両面と、片面と同じ名前の単独のカード）も、1つ出したら既出とみなす
-  // 同じカード扱いの組（内部版だけ。_sameAll で見分ける）も、1つ出したら組の全部を既出とみなす
+  // 同じカード扱いの組（COLLAB_SAME のときだけ。_sameAll で見分ける）も、1つ出したら組の全部を既出とみなす
   const usedCards = [...used].map(id => byId.get(id)).filter(Boolean);
   const usedNgrp = new Set(usedCards.map(c => c._ngrp)), usedSame = new Set(usedCards.filter(c => c._sameAll).map(c => c._sameAll));
   const fresh = f => pools[f].filter(c => !used.has(c.id) && !usedNgrp.has(c._ngrp) && !usedSame.has(c._sameAll));
@@ -1404,11 +1557,13 @@ function makeQ(pools, used, mode, weighted = true, fw = null){
   if(mode === 'choice') q.choices = makeChoices(q);
   return q;
 }
+/* @core-end */
 function nextQuestion(){
   const q = makeQ(session.pools, session.used, session.mode, true, session.fw);
   q.pub = publicQ(q, session.customFields);
   session.q = q; session.idx++; quizView = 'question'; render();
 }
+/* @core-begin */
 function maskName(t, c){
   // 《》で囲まれた読み込み済みカードの名前（覚醒後・リンク先など）も伏せる。名前の一部だけのものは残す
   t = t.replace(/《([^《》]*)》/g, (s, x) => NAME_SET.has(norm(x)) ? '《〇〇》' : s);
@@ -1425,6 +1580,7 @@ function publicQ(q, customFields){
   else if(q.fmt === 'num'){ p.name = c.name; p.civ = c.civ; p.type = c.type; }
   return p;
 }
+/* @core-end */
 // 問いかけ文の「答える内容」（カード名・パワー・コスト）を目立たせる
 const askTarget = t => `<span class="target">${esc(t)}</span>`;
 function clueHTML(p){
@@ -1451,12 +1607,14 @@ function questionHTML(){
   ${answer}
   <div class="subacts">${q.fmt !== 'num' && !q.hint ? `<button class="btn ghost" data-act="hint">ヒントを見る（最高評価が○になります）</button>` : '<span></span>'}<button class="btn ghost" data-act="skip">わからない</button></div>`;
 }
+/* @core-begin */
 function judgeQ(q, val, mode, hint){
   val = String(val ?? '');
   if(q.fmt === 'num'){ const n = toInt(val); return n === q.card[q.field] ? {g:'◎'} : {g:X, msg:val.trim() ? '' : '回答が空でした'}; }
   if(mode === 'choice') return val === q.card.name ? (hint ? {g:'○', hinted:true} : {g:'◎'}) : {g:X};  // hinted：ヒントで◎を○に下げた（levelJudge が見分けに使う）
   return judgeName(val, q.card, hint);
 }
+/* @core-end */
 function submitAnswer(val){
   // 上級者・プロモード：完答でなければ、上級者は点数（正答率の数え方）が半分、プロは不正解
   const q = session.q, res = levelJudge(judgeQ(q, val, session.mode, q.hint), q, String(val ?? ''), session.mode, session.level);
@@ -1773,7 +1931,9 @@ const MSG_MAX = 4096, MSG_BIG_MAX = 3;
 const RAW_MAX_BYTES = 16384, RAW_MAX_MSGS = 100, RAW_MAX_TOTAL = 2 * 1024 * 1024;
 const PARTY_TIMES = [15, 30, 60];  // 大会設定の制限時間（秒）の選択肢
 const PARTY_COUNTS = [5, 10, 20];  // 大会設定の問題数の選択肢
+/* @core-begin */
 const NSEN_LO = 3, NSEN_HI = 10;  // ○○のカードn選のお題の答えの数（お題系の数え方 _sk で数える。参加人数によらない）
+/* @core-end */
 const THEME_RULE = 'お題の文明は「単色の〇文明」（〇文明だけのカード）・「〇文明を含む多色」（〇文明を含む2色以上のカード）・「〇文明（単色・多色どちらも）」の3種類です。ツインパクトはどちらの面の名前で答えてもよく、片面がお題に合えば有効です。同じ名前のカードは、単独のカードかツインパクトか、どの色の版かに関係なく1つの答えです。';
 const GAMES = {
   normal:{label:'通常', rule:'全員が同じ問題に答えます。評価と速さで点が入ります。'},
@@ -1900,6 +2060,7 @@ const cleanCard = c => isObj(c) ? {
   race:strList(c.race, 8, 50), text:str(c.text, 2000), flavor:str(c.flavor, 1000), set:strList(c.set, 30, 100)  // 種族は主催者が注釈（raceLabel。RACE_LABEL_MAX 文字まで）を付けて送る
 } : null;
 
+/* @core-begin */
 /* --- お題（かぶっちゃやーよ・ファイブボンバー） --- */
 const THEME_WORDS = ['ブロッカー','S・トリガー','W・ブレイカー','T・ブレイカー','スピードアタッカー','マッハファイター','ジャストダイバー','革命チェンジ','侵略','G・ゼロ',
   'シンパシー','進化','墓地','マナゾーン','シールド','山札','手札','タップ','破壊','パワーアタッカー'];
@@ -2056,6 +2217,13 @@ function weightedSample(items, w, k){
   }
   return out;
 }
+// アトムの配列 as（themeAtoms の idx のアトム）からお題のオブジェクトを作る（makeTheme の tryAs と、CF 版の Worker がトークンのアトムのキーから作り直すときに使う）。sig は当てはまるカードの集合のハッシュ
+// atoms は誤答の理由を作るのに使う（関数を含むので、大会では主催者の中だけで使い、送らない）
+function themeFromAtoms(idx, as, sig = themeSig(idx, as)){
+  const tests = as.map(a => a.test);
+  return {key:themeKey(as), sig, kinds:as.map(a => a.kind), text:themeText(as), test:c => tests.every(f => f(c)),
+    atoms:[...as].sort((x, y) => THEME_KINDS.indexOf(x.kind) - THEME_KINDS.indexOf(y.kind)).map(a => ({kind:a.kind, test:a.test, describe:a.describe}))};
+}
 // list から、条件に合う異なるカード名が lo 以上 hi 以下のお題を作る。used（キーと、当てはまるカードの集合のハッシュ）にあるお題と、範囲の全カードに当たるお題は使わない
 // kindCounts（大会の中でその種類を使った回数）が少ない種類を優先する（重み 1/(1+回数)）
 // 1. 必ず入れる種類を重みつきで決め、その種類のアトムを1つ選ぶ。そのアトムに当たるカードから1枚を選び、そのカードが満たす別の種類のアトムを1〜2個足す（答えが必ず1件以上ある）
@@ -2075,10 +2243,7 @@ function makeTheme(list, lo, used = new Set(), hi = Math.max(30, lo + 10), kindC
     if(r.n >= list.length || r.names < lo || r.names > hi) return null;
     const sig = themeSig(idx, as);
     if(usedSig.has(sig)) return null;
-    const tests = as.map(a => a.test);
-    // atoms は誤答の理由を作るのに使う（関数を含むので、大会では主催者の中だけで使い、送らない）
-    return {key:themeKey(as), sig, kinds:as.map(a => a.kind), text:themeText(as), test:c => tests.every(f => f(c)),
-      atoms:[...as].sort((x, y) => THEME_KINDS.indexOf(x.kind) - THEME_KINDS.indexOf(y.kind)).map(a => ({kind:a.kind, test:a.test, describe:a.describe}))};
+    return themeFromAtoms(idx, as, sig);
   };
   // 範囲の8割を超えるカードに当たるアトム（例：コスト13以下）は絞り込みにならないので、組み合わせには使わない
   const narrow = a => a.n <= list.length * 0.8;
@@ -2118,7 +2283,7 @@ function matchTheme(text, theme, ctx = host, used = null){
   const face = c => ctx.rangeIds.has(c.id) && theme.test(c);
   const ok = c => face(c) || !!(c._twin && face(c._twin));
   const same = (a, b) => a._norm === b._norm || a._grp === b._grp || a._sk === b._sk || (!!a._sameAll && a._sameAll.includes(b));
-  // 同じカード扱いの組（内部版だけ）は、答えた名前のカードが無効でも、組のほかのカードが有効ならそれとして扱う（組でなければ list のまま）
+  // 同じカード扱いの組（COLLAB_SAME のときだけ）は、答えた名前のカードが無効でも、組のほかのカードが有効ならそれとして扱う（組でなければ list のまま）
   const withSame = list => list.some(c => c._sameAll) ? [...new Set([...list, ...list.flatMap(c => c._sameAll || [])])] : list;
   // 答えた名前のカード（list）から選び、有効ならそれを使う。無効なときだけ組のほかのカードに広げる（ツインパクトの面の名前で答えたのに、組のコラボカードとして表示しないように）
   // どちらも無効なら bad に、答えた名前のカードを渡す。組でなければ pickFace(list, ok, used) と同じ
@@ -2159,13 +2324,14 @@ function matchTheme(text, theme, ctx = host, used = null){
   // 有効なカードと、そのもう片面（どちらの面の名前で答えてもよい）
   const vl = themeValid(theme, ctx), cand = [...new Set([...vl, ...vl.map(c => c._twin).filter(Boolean), ...vl.flatMap(c => c._sameAll || [])])];  // 同じカード扱いの組のほかのカードの名前でもよい
   let ans = null, best = 0;
-  for(const c of cand){ const s = cardScore(q, c, best, qc); if(s.score > best){ best = s.score; ans = c; } }
+  const sf = scoreFilter(qc), keep = sf.keep(cand, 0);  // 一致度の索引で、最後の ans になりうるカードだけを比べる（judgeName と同じ。順番・比べ方は元のまま）
+  for(const c of cand){ if(keep ? !keep.has(c) : !sf.over(c, best)) continue; const s = cardScore(q, c, best, qc); if(s.score > best){ best = s.score; ans = c; } }
   const r = ans ? judgeName(text, ans, false) : {g:X};
   if(r.g === X && r.msg) return r.other && cand.some(c => same(c, r.other)) ? {g:X, msg:'カードを1枚に決められない'} : {g:X, msg:r.msg};  // 有効なカード名はヒントになるので出さない（範囲外の再録が other になっても名前で比べる）
   if(r.g === X){
     // 有効なカードに当たらないときだけ、全カードと1文字違いを見て、無効なカード（出題範囲外・お題に合わない）に決まればそれを伝える
     const byName = new Map();  // 名前のまとまり（_ngrp）ごと。ツインパクトの片面と同じ名前の単独のカードは1つの名前と数える
-    for(const c of cards){ if(nearCard(qc, c)){ const a = byName.get(c._ngrp); a ? a.push(c) : byName.set(c._ngrp, [c]); if(byName.size > 1) break; } }
+    for(const c of sf.few(true)){ if(sf.near(c) && nearCard(qc, c)){ const a = byName.get(c._ngrp); a ? a.push(c) : byName.set(c._ngrp, [c]); if(byName.size > 1) break; } }
     if(byName.size > 1) return {g:X, msg:'カードを1枚に決められない'};
     const sm = byName.size ? [...byName.values()][0] : [], card = sm.length ? pickFace(sm, ok, used) : null;
     if(card && !ok(card)) return bad(card);
@@ -2173,7 +2339,7 @@ function matchTheme(text, theme, ctx = host, used = null){
   }
   // 有効な答えが2つに絞れない（judgeName の other 1枚ではなく有効なカード全体で見る。CSV の並び順で結果が変わらないように）
   const sc = cardScore(q, ans, 0, qc), low = sc.score - settings.margin;
-  if(cand.some(c => !same(c, ans) && (sc.near ? nearCard(qc, c) : cardScore(q, c, low, qc).score > low))) return {g:X, msg:'カードを1枚に決められない'};
+  if(cand.some(c => !same(c, ans) && (sc.near ? sf.near(c) && nearCard(qc, c) : sf.maybe(c, low) && cardScore(q, c, low, qc).score > low))) return {g:X, msg:'カードを1枚に決められない'};
   // 同じ名前の単独のカードとツインパクトのどちらとして扱うか。答えた名前のカード（同じ名前・同じツインパクト）が有効ならそれを使い、無効なときだけ同じカード扱いの組に広げる
   const ansList = [ans, ...cand.filter(c => c !== ans && (c._norm === ans._norm || c._grp === ans._grp))], p0 = pickFace(ansList, ok, used);
   const card = ok(p0) ? p0 : pickFace([ans, ...cand.filter(c => c !== ans && same(c, ans))], okIn(ansList), used), named = card === p0 ? undefined : ans;
@@ -2195,10 +2361,12 @@ function themeValid(theme, ctx = host){
   themeValidCache.set(theme, {range:ctx.range, list});
   return list;
 }
+/* @core-end */
 
 /* --- お題練習（クイズタブの遊び方「お題練習」。かぶっちゃやーよ・ファイブボンバーのお題と判定を1人で試す。通信なし） --- */
 // 状態は session（kind:'theme'）に入れる。成績（stats）は更新しない。画面は quizView の tquestion・tresult・tsummary
 let practiceError = '';
+/* @core-begin */
 // お題の判定に使う出題範囲と名前の索引（matchTheme・themeValid の ctx。作り方は hostStart と同じ）
 function themeCtx(range){
   return {range, rangeIds:new Set(range.map(c => c.id)), nameIndex:themeNameIndex()};
@@ -2209,6 +2377,7 @@ function themeNameIndex(){
   for(const c of cards){ for(const k of c._keys) put(k, c); for(const k of twinKeys(c)){ put(k, c); put(k, c._twin); } }
   return nameIndex;
 }
+/* @core-end */
 function startPractice(){
   practiceError = '';
   const range = rangeCards();
