@@ -215,6 +215,8 @@ details.setpick summary b{color:var(--ink)}
 .setlist{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);margin-top:8px}
 .setlist .check:first-child{border-top:0}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* CF 版（CF_API）はタブがクイズと大会の2つだけ */
+body.cf nav.tabs .inner{grid-template-columns:repeat(2,1fr)}
 
 /* party */
 body.player-mode nav.tabs{display:none}
@@ -325,6 +327,9 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nl = s => s.replace(/\n/g, '<br>');
 const clone = o => JSON.parse(JSON.stringify(o));
+/* CF 版（Cloudflare Workers の API で出題・判定し、カードデータをブラウザに渡さない版）の API のオリジン。index.html では null で、本番・テスト版・内部版は今までどおり動く。
+   CF 版のページは worker/build/client.mjs（npm run build-client）が次の行を API のオリジンの文字列に置き換えて作る（行の形を変えるときは client.mjs も直す） */
+const CF_API = null;
 /* 保存先の名前空間。同じオリジンに複数のページ（本番 /dmps-quiz/ とテスト用 /dmps-quiz-test/ など）を置くと IndexedDB と localStorage を共有してしまうので、
    URL のパスの最初の部分で分ける。本番（dmps-quiz）・ルート直下（/index.html を含む）・file://・localhost / 127.0.0.1 は名前空間なし（今までの名前のまま）。
    それ以外は最初の部分を小文字にして [a-z0-9_-] だけに絞り、40文字までにする（全部の文字が除かれたら「_」）。テストから呼べるように純粋関数にしている */
@@ -339,7 +344,8 @@ function storeNs(pathname, hostname, protocol){
   if(seg === 'dmps-quiz') return '';
   return seg.replace(/[^a-z0-9_-]/g, '').slice(0, 40) || '_';
 }
-const STORE_NS = storeNs(location.pathname, location.hostname, location.protocol);
+// CF 版は保存先を本番・テスト版・内部版と分ける（storeNs は小文字だけを返すので、大文字の 'CF' とは重ならない。localhost で開いても内部版の保存を読まない）
+const STORE_NS = CF_API ? 'CF' : storeNs(location.pathname, location.hostname, location.protocol);
 /* 公開データ（cards.csv.gz）を自動で取りに行くページか。テスト用ページ（/dmps-quiz-test/）だけ有効で、本番（/dmps-quiz/）・ルート直下・その他のパスでは無効
    （本番ではカードデータを主催者が自分の端末に読み込み、大会で渡すかを主催者が決める）。ローカル開発（localhost / 127.0.0.1 と file://）は有効にする
    （file:// は pubCanLoad で取得しない）。ただし本番のパスはホストに関係なく無効。パスの見方は storeNs と同じ。テストから呼べるように純粋関数にしている */
@@ -351,7 +357,7 @@ function pubAutoOf(pathname, hostname, protocol){
   if(h === 'localhost' || h === '127.0.0.1') return true;
   return storeNs(pathname, hostname, protocol) === 'dmps-quiz-test';
 }
-const PUB_AUTO = pubAutoOf(location.pathname, location.hostname, location.protocol);
+const PUB_AUTO = !CF_API && pubAutoOf(location.pathname, location.hostname, location.protocol);  // CF 版はカードデータを持たないので取りに行かない
 /* チーム内部版か。ページを手元で開いたとき（file:// と localhost / 127.0.0.1）だけ有効で、それ以外のホスト（公開中の github.io の /dmps-quiz/・/dmps-quiz-test/ など）では無効
    （パスは見ない）。内部版だけで使う機能の切り替えに使う（同じカード扱いのコラボカードは collabOf で決める）。テストから呼べるように純粋関数にしている */
 function internalOf(pathname, hostname, protocol){
@@ -361,9 +367,13 @@ function internalOf(pathname, hostname, protocol){
 }
 const INTERNAL = internalOf(location.pathname, location.hostname, location.protocol);
 /* 同じカード扱いのコラボカード（本文に「（このカードは《X》として扱う）」）をどちらの名前でも答えられるようにするか。内部版（internalOf）と、
-   テスト用ページ（パスの最初の部分が dmps-quiz-test。パスの見方は storeNs と同じ）で有効で、本番（/dmps-quiz/）・その他のパスでは無効。テストから呼べるように純粋関数にしている */
+   テスト用ページ・本番（パスの最初の部分が dmps-quiz-test・dmps-quiz。テスト用ページは storeNs の値で比べ、本番は最初の部分を小文字にして直接比べる（記号は取り除かない））で有効で、
+   その他のパスでは無効（本番でも有効にしたのは利用者の決定。2026-12-12）。テストから呼べるように純粋関数にしている */
 function collabOf(pathname, hostname, protocol){
-  return internalOf(pathname, hostname, protocol) || storeNs(pathname, hostname, protocol) === 'dmps-quiz-test';
+  if(internalOf(pathname, hostname, protocol) || storeNs(pathname, hostname, protocol) === 'dmps-quiz-test') return true;
+  // 本番は storeNs が名前空間なし（''）を返すので、storeNs と同じ正規表現・ルート直下の除外で最初の部分を取り出し、小文字にしてそのまま比べる（記号は取り除かない）
+  const m = /^\/([^/]+)(\/|$)/.exec(String(pathname || ''));
+  return !!m && !(!m[2] && m[1].includes('.')) && m[1].toLowerCase() === 'dmps-quiz';
 }
 const COLLAB_SAME = collabOf(location.pathname, location.hostname, location.protocol);
 const nsKey = k => STORE_NS ? `${k}@${STORE_NS}` : k;  // IndexedDB の名前と localStorage のキーの後ろに付ける
@@ -516,10 +526,13 @@ function judgeName(input, ans, hintUsed){
     const st = cardScore(q, s, 0, qc); if(st.exact || st.score > sc.score) sc = st;
   }
   let res;
+  // 名前が特に長いカード（LONG_NAME_PARTS）：答えに部分を含み、そのカードが正解（同じ名前のまとまり・同じカード扱いの組を含む）なら◎（下の判定より先に見る）
+  const longHit = longNameCards(q).some(c => c === ans || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)));
   // 緩いキーでは、記号だけが違う別のカード（オヴ・シディア† と オヴ・シディア など）にも完全一致することがある（取り違えを防ぐ）
   // 今の norm で正解のカード（もう片面・同じカード扱いの組を含む）に完全一致すれば◎、別のカードに完全一致すれば「それは「X」です」の✖︎、どちらでもなければ「候補が絞れません」の△
-  const clash = sc.exact ? (KEY_INDEX.get(q) || []).find(c => !(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)))) : null;
-  if(clash){
+  const clash = !longHit && sc.exact ? (KEY_INDEX.get(q) || []).find(c => !(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)))) : null;
+  if(longHit) res = {g:'◎'};
+  else if(clash){
     const sq = chars(norm(input)).slice(0, MAX_ANSWER).join(''), mine = [ans, ans._twin, ...(ans._sameAll || [])].filter(Boolean);
     const hit = mine.some(c => strictHit(c, sq)), other = hit ? null : (KEY_INDEX.get(q) || []).find(c => !mine.includes(c) && c._ngrp !== ans._ngrp && strictHit(c, sq));
     if(hit) res = {g:'◎'};
@@ -573,7 +586,7 @@ function judgeName(input, ans, hintUsed){
 const fullKey = s => String(s ?? '').normalize('NFKC').replace(/Ζ/g, 'Z').replace(/ζ/g, 'z')
   .replace(/[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9々]/gu, '').replace(/[ー・]/g, '');  // ー・は Script=Common なので上で除かれるが、念のため明示して除く
 // 答えたカード c の名前の表記どおりか。ツインパクトはもう片面の名前と「A/B」（どちらの順でも。/ は取り除くので「AB」「BA」と同じ）、同じカード扱いの組（COLLAB_SAME のときだけ。_sameAll）は組のカードの名前（その面の名前だけ）も完答
-// 同じ名前のまとまり（_ngrp）は名前が同じなので、c の名前と同じになる。部分一致・1文字違い・別名・冠詞を除いた形は完答ではない
+// 同じ名前のまとまり（_ngrp）は名前が同じなので、c の名前と同じになる。部分一致・1文字違い・別名・冠詞を除いた形は完答ではない（名前が特に長いカードの部分（LONG_NAME_PARTS）だけは完答）
 // 完答は◎に上げるので、取り違えを防ぐため、記号を取り除いた形がほかのカード（同じ名前のまとまり・同じカード扱いの組でないもの）の名前とも同じになる答えは完答にしない
 // （例：オヴ・シディア† と オヴ・シディア。どちらも記号を除くと同じ。2026年12月の cards.csv で4組）
 // 名前の完答のキーの一覧。× ✕ ✖ ⨯ は記号なので fullKey では取り除く（「スパークスパーク」）が、ふつうの判定（buildKeys）と同じく英字の x として答えてもよいので、
@@ -592,6 +605,8 @@ function fullName(input, c, exact = false){
   if(!c) return false;
   const q = fullKey(chars(String(input ?? '')).slice(0, MAX_ANSWER).join(''));
   if(!q) return false;
+  // 名前が特に長いカード（LONG_NAME_PARTS）は、部分を含めて答えれば完答（judgeName と同じく緩いキーで含むかを見る）
+  if(longNameCards(chars(mkey(input)).slice(0, MAX_ANSWER).join('')).some(x => x === c || x === c._twin || x._ngrp === c._ngrp || (!!c._sameAll && c._sameAll.includes(x)))) return true;
   const names = [c.name];
   if(c._twin) names.push(c._twin.name, c.name + '/' + c._twin.name, c._twin.name + '/' + c.name);
   if(c._sameAll) for(const s of c._sameAll) names.push(s.name);
@@ -678,6 +693,25 @@ function partKeys(c){
   for(const p of [...n.split(/\s+/), ...(n.match(KANA_RUN_RE) || [])]){ const k = mkey(p); if(chars(k).length > 2 && k !== c._mkey) out.add(k); }  // 部分キーも答えと同じ緩いキー
   return [...out];
 }
+/* 名前が特に長いカード（利用者の決定）：答えに部分（LONG_NAME_PARTS）が緩いキーで含まれていれば、名前にその部分を含むカードとして◎（上級者・プロモードでも完答）
+   カードは名前の緩いキー（_mkey）に部分を含むかで決める（名前そのものは持たない）。部分を含むカードが1つの名前（_ngrp）に決まらなければ特別扱いしない（安全側）
+   2026年12月の cards.json（4724件）では、名前に「トリガージャー」を含むのは「…シールド戦隊、トリガージャー!!」（113文字）、
+   「チームエグザイル」を含むのは「超法無敵宇宙合金…チーム・エグザイル ～カツドンと仲間たち～」（57文字）だけ */
+const LONG_NAME_PARTS = ['トリガージャー', 'チームエグザイル'];
+// 問題中に回答欄の上に出す注釈（どの問題でも同じ文。カードデータに依存しない。参加者の画面でも出す）
+const LONG_NAME_NOTE = `※名前が特に長い${LONG_NAME_PARTS.length}枚は${LONG_NAME_PARTS.map(p => `「${p}」`).join('')}を含めて答えれば正解です`;
+// LONG_INDEX は部分の緩いキー → 名前にそれを含むカード（1つの名前に決まるときだけ）。buildPartIndex で作り直す
+let LONG_INDEX = new Map();
+function buildLongIndex(){
+  LONG_INDEX = new Map();
+  for(const p of LONG_NAME_PARTS){
+    const k = mkey(p); if(!k) continue;
+    const list = cards.filter(c => c._mkey.includes(k));
+    if(list.length && list.every(c => c._ngrp === list[0]._ngrp)) LONG_INDEX.set(k, list);
+  }
+}
+// 答えの緩いキー q に部分が含まれていれば、そのカードの面の一覧。含まれなければ空（2つ以上の部分を含むときも空）
+const longNameCards = q => { const hit = [...LONG_INDEX.entries()].filter(([k]) => q.includes(k)); return hit.length === 1 ? hit[0][1] : []; };
 // KEY_INDEX は緩いキー（_keys）→ そのキーを持つカード（judgeName で、記号だけが違う別のカードとの重なりを見つける）
 let KEY_INDEX = new Map();
 function buildPartIndex(){
@@ -687,6 +721,7 @@ function buildPartIndex(){
     for(const k of c._keys){ at(k).grps.add(c._ngrp); const a = KEY_INDEX.get(k); a ? a.push(c) : KEY_INDEX.set(k, [c]); }
     for(const k of partKeys(c)){ const e = at(k); e.grps.add(c._ngrp); e.cards.push(c); }
   }
+  buildLongIndex();  // 名前が特に長いカードの索引も名前のキーから作る
   SUG = null;  // 初心者モードの候補の索引も作り直す（名前・読みのキーが変わるため）
   buildScoreIndex();  // 一致度の索引もキーから作るので、KEY_INDEX と一緒に作り直す
 }
@@ -801,7 +836,7 @@ function pickFace(list, ok, used){
   const order = [...list.filter(c => !c._twin), ...list.filter(c => c._twin)];
   return order.find(c => ok(c) && !(used && used.has(c._sk))) || order.find(ok) || order[0];
 }
-/* 同じカード扱いのコラボカード（COLLAB_SAME のときだけ。内部版とテスト用ページ）。本文に「（このカードは《X》として扱う）」があり、名前が X のカードがあれば、rebuildCore で組にする
+/* 同じカード扱いのコラボカード（COLLAB_SAME のときだけ。内部版・テスト用ページ・本番）。本文に「（このカードは《X》として扱う）」があり、名前が X のカードがあれば、rebuildCore で組にする
    _sameAll は組の全カード（自分も含む。X の再録も含む。ツインパクトの面はその面だけで、もう片面は含まない。配列は組ごとに1つをカード間で共有）、_same は自分を除いた組のほかのカード（読むたびに作る）、
    _sameOf は X 側のカード（コラボカードだけ）。組でなければ _sameAll・_same・_sameOf は null。
    お題系の数え方のキー _sk は、組・同じ名前のカード・ツインパクトの両面をつないだ全体で共通（rebuildCore の union-find。組は同じ名前のまとまりと一緒に1つの答え） */
@@ -1108,12 +1143,13 @@ function decode(buf){
   try{ return new TextDecoder('shift_jis').decode(buf); }catch(e){ return u; }
 }
 /* @core-end */
-async function handleFile(file){ await importCsvText(decode(await file.arrayBuffer()), file.name); }
+async function handleFile(file){ if(CF_API) return; await importCsvText(decode(await file.arrayBuffer()), file.name); }
 // CSV 文字列の取り込み（ファイル選択と、合言葉で受け取ったデータと、公開データで共通）
 // origin はデータの出所（ORIGIN_LABEL のキー）。quiet のときは、取り込めなかった理由を importReport に出さずに返す（公開データの自動読み込み用）
 // 戻り値：取り込めたら {ok:枚数}、取り込めなければ {fatal:理由}
 async function importCsvText(text, label, origin = 'csv', quiet = false, hash = null){
   const fail = msg => { if(!quiet){ importReport = {fatal:msg}; render(); } return {fatal:msg}; };
+  if(CF_API) return {fatal:'CF 版ではカードデータを読み込みません。'};  // CF 版はカードデータを持たない（cards は空のまま）
   if(typeof Papa === 'undefined') return fail('CSVの読み込み部品を取得できませんでした。通信状況を確認して、ページを開き直してください。');
   const parsed = Papa.parse(text, {header:true, skipEmptyLines:'greedy'});
   const headers = (parsed.meta.fields || []).map(h => HEADER_MAP[h.trim()] || HEADER_MAP[h.trim().toLowerCase()]);
@@ -1208,7 +1244,7 @@ async function fetchEnc(){
   return new TextDecoder('utf-8').decode(buf);
 }
 async function receiveEnc(){
-  if(encBusy) return;
+  if(encBusy || CF_API) return;  // CF 版はカードデータを受け取らない
   const inp = $('#enc-pass'), pass = encPass(inp ? inp.value : '');
   if(inp) inp.value = '';
   if(!pass){ importReport = {fatal:'合言葉を入れてください。'}; render(); return; }
@@ -1333,6 +1369,7 @@ async function fetchPub(){
 // 公開データの取得と取り込み。force でないときは、手元にデータが無いか、前回この公開データから取り込んで中身が違うときだけ取り込む
 // force（「公開データを読み込む」）は、利用者が確かめたうえで手元のデータを上書きする
 async function loadPub(force = false){
+  if(CF_API) return;  // CF 版はカードデータを取りに行かない（PUB_AUTO も false だが、念のため）
   if(!PUB_AUTO){ pubState = 'off'; pubPending = false; return; }  // 本番などでは取りに行かない（ボタン・保留からの呼び出しも止める）
   if(pubBusy) return;
   if(pubBlocked()){ pubState = 'blocked'; pubShow(); return; }
@@ -1457,8 +1494,27 @@ function narrowHTML(cfg, scope){
     <label class="check"><input type="checkbox" data-${scope}narrow="nexcl" ${cfg.nexcl ? 'checked' : ''}>特殊なカードを除外する（リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）</label>
     <p class="note" style="margin-top:0">指定したコスト以下・パワー以下のカードだけを出題します（パワーの無いカードは、パワーでは除きません）。</p>` : ''}`;
 }
+// 遊び方（お題練習・n選練習）の説明（通常版と CF 版で共通）
+const playNoteHTML = play => play === 'nsen' ? '<p class="note">○○のカードn選の練習です。お題に合うカード（3〜10種類）を、時間制限なしで全部答えます（同じカードは1回だけ）。「ギブアップ」で残りの答えを見て終えられます。点数は付けず、成績にも記録しません。</p>' : play === 'theme' ? '<p class="note">かぶっちゃやーよ・ファイブボンバーの練習です。お題に合うカードを、制限時間内にできるだけ多く答えます（同じカードは1回だけ）。判定と点数はかぶっちゃやーよと同じです（スピードボーナスなし。ファイブボンバーの大会では点数を付けません）。成績には記録しません。</p>' : '';
+// 上級者・プロモードの選択（通常版と CF 版で共通。初心者モードの行は通常版だけが前に足す）
+const levelChecksHTML = first => `<label class="check"${first ? ' style="border-top:0"' : ''}><input type="checkbox" data-qlevel="advanced" ${quizCfg.advanced ? 'checked' : ''}>上級者モード（正解でも、カード名の文字を表記どおりに答えた「完答」でなければ点数が半分）</label>
+    <label class="check"><input type="checkbox" data-qlevel="pro" ${quizCfg.pro ? 'checked' : ''}>プロモード（完答でなければ不正解）</label>`;
+// 遊び方の切り替え（通常・お題練習・n選練習）と説明（通常版と CF 版で共通）
+const playSegHTML = () => `<section class="block"><h3>遊び方</h3><div class="seg">${[['normal','通常'],['theme','お題練習'],['nsen','n選練習']].map(([v, l]) => `<button class="${quizCfg.play === v ? 'on' : ''}" data-act="play" data-v="${v}">${l}</button>`).join('')}</div>
+    ${playNoteHTML(quizCfg.play)}
+  </section>`;
+// 問題数（お題の数）と、回答方式（お題練習は1つのお題の制限時間、n選練習は時間制限なし）の欄（通常版と CF 版で共通）
+function countGridHTML(){
+  const theme = quizCfg.play !== 'normal', nsen = quizCfg.play === 'nsen';
+  return `<section class="block"><div class="grid2">
+    <div><h3>${theme ? 'お題の数' : '問題数'}</h3><div class="seg">${[[10, theme ? '10個' : '10問'],[20, theme ? '20個' : '20問'],[0,'エンドレス']].map(([v, l]) => `<button class="${quizCfg.count === v ? 'on' : ''}" data-act="count" data-v="${v}">${l}</button>`).join('')}</div></div>
+    ${nsen ? '<div><h3>制限時間</h3><p class="note" style="margin:0">時間制限なし</p></div>' : theme
+      ? `<div><h3>制限時間（1つのお題）</h3><div class="seg">${PRACTICE_TIMES.map(v => `<button class="${quizCfg.time === v ? 'on' : ''}" data-act="ptime" data-v="${v}">${v}秒</button>`).join('')}</div></div>`
+      : `<div><h3>回答方式</h3><div class="seg">${[['free','自由入力'],['choice','4択']].map(([v, l]) => `<button class="${quizCfg.mode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div></div>`}
+  </div></section>`;
+}
 function setupHTML(){
-  const range = rangeCards(), theme = quizCfg.play !== 'normal', nsen = quizCfg.play === 'nsen';  // theme はお題練習・n選練習のどちらも
+  const range = rangeCards(), theme = quizCfg.play !== 'normal';  // theme はお題練習・n選練習のどちらも
   const counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
   // お題練習は形式を使わず、出題範囲にカードがあれば始められる（大会のお題の形式と同じ）
   const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
@@ -1467,9 +1523,7 @@ function setupHTML(){
   const allSets = !quizCfg.sets.length;
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : null;
   return `
-  <section class="block"><h3>遊び方</h3><div class="seg">${[['normal','通常'],['theme','お題練習'],['nsen','n選練習']].map(([v, l]) => `<button class="${quizCfg.play === v ? 'on' : ''}" data-act="play" data-v="${v}">${l}</button>`).join('')}</div>
-    ${nsen ? '<p class="note">○○のカードn選の練習です。お題に合うカード（3〜10種類）を、時間制限なしで全部答えます（同じカードは1回だけ）。「ギブアップ」で残りの答えを見て終えられます。点数は付けず、成績にも記録しません。</p>' : theme ? '<p class="note">かぶっちゃやーよ・ファイブボンバーの練習です。お題に合うカードを、制限時間内にできるだけ多く答えます（同じカードは1回だけ）。判定と点数はかぶっちゃやーよと同じです（スピードボーナスなし。ファイブボンバーの大会では点数を付けません）。成績には記録しません。</p>' : ''}
-  </section>
+  ${playSegHTML()}
   ${theme ? '' : `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
     <div class="opts">${FORMATS.map(([k, name, desc]) => `
       <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${k}" aria-pressed="${quizCfg.formats.includes(k)}">
@@ -1491,15 +1545,9 @@ function setupHTML(){
     <p class="note">文明を選ばなければ全文明から出題します。収録弾は最初はすべて選ばれています（新しい弾から並べています。順は推定です）。</p>
     ${narrowHTML(quizCfg, 'q')}
   </section>
-  <section class="block"><div class="grid2">
-    <div><h3>${theme ? 'お題の数' : '問題数'}</h3><div class="seg">${[[10, theme ? '10個' : '10問'],[20, theme ? '20個' : '20問'],[0,'エンドレス']].map(([v, l]) => `<button class="${quizCfg.count === v ? 'on' : ''}" data-act="count" data-v="${v}">${l}</button>`).join('')}</div></div>
-    ${nsen ? '<div><h3>制限時間</h3><p class="note" style="margin:0">時間制限なし</p></div>' : theme
-      ? `<div><h3>制限時間（1つのお題）</h3><div class="seg">${PRACTICE_TIMES.map(v => `<button class="${quizCfg.time === v ? 'on' : ''}" data-act="ptime" data-v="${v}">${v}秒</button>`).join('')}</div></div>`
-      : `<div><h3>回答方式</h3><div class="seg">${[['free','自由入力'],['choice','4択']].map(([v, l]) => `<button class="${quizCfg.mode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div></div>`}
-  </div></section>
+  ${countGridHTML()}
   <section class="block"><label class="check" style="border-top:0"><input type="checkbox" data-qbeginner ${quizCfg.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補を出します。4択・数値当てでは出しません）</label>
-    <label class="check"><input type="checkbox" data-qlevel="advanced" ${quizCfg.advanced ? 'checked' : ''}>上級者モード（正解でも、カード名の文字を表記どおりに答えた「完答」でなければ点数が半分）</label>
-    <label class="check"><input type="checkbox" data-qlevel="pro" ${quizCfg.pro ? 'checked' : ''}>プロモード（完答でなければ不正解）</label>
+    ${levelChecksHTML(false)}
     <p class="note" style="margin-top:0">モードはどれか1つです（どれも選ばなければ通常）。${FULL_RULE_TEXT}</p></section>
   ${theme && practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
   <button class="btn primary big" data-act="start" ${total ? '' : 'disabled'}>${total ? `${total}枚の中から${theme ? 'お題を作る' : '出題する'}` : theme ? 'お題を作れるカードがありません' : '出題できる問題がありません'}</button>
@@ -1589,20 +1637,29 @@ function clueHTML(p){
     case 'ft': return `<p class="ask">このフレーバーテキストの${askTarget('カード名')}は？</p><blockquote class="ft">${nl(esc(p.flavor))}</blockquote>`;
     case 'text': return `<p class="ask">このテキストの${askTarget('カード名')}は？</p><div class="cardtext">${nl(esc(p.text))}</div>`;
     case 'spec': return `<p class="ask">このスペックの${askTarget('カード名')}は？</p><div class="spec">${pips(civ, 'lg')}<div class="spec-num"><span class="k">コスト</span><span class="v">${esc(p.cost)}</span></div><div class="spec-num"><span class="k">パワー</span><span class="v">${esc(p.power)}</span></div></div>`;
-    case 'custom': return `<p class="ask">この条件に当てはまる${askTarget('カード名')}は？</p><dl class="facts">${(Array.isArray(p.facts) ? p.facts : []).map(f => `<dt>${esc(f.label)}</dt><dd>${Array.isArray(f.civ) ? pips(f.civ.map(String)) + ' ' : ''}${esc(f.value)}</dd>`).join('')}</dl>`;
+    case 'custom': return `<p class="ask">この条件に当てはまる${askTarget('カード名')}は？</p><dl class="facts">${(Array.isArray(p.facts) ? p.facts : []).filter(f => f && typeof f === 'object').map(f => `<dt>${esc(f.label)}</dt><dd>${Array.isArray(f.civ) ? pips(f.civ.map(String)) + ' ' : ''}${esc(f.value)}</dd>`).join('')}</dl>`;
     case 'num': return `<p class="ask">このカードの${askTarget(p.field === 'power' ? 'パワー' : 'コスト')}は？</p><p class="qname">${esc(p.name)}</p><p style="margin:0">${pips(civ)} <span style="color:var(--sub);font-size:14px">${esc(p.type)}</span></p>`;
   }
   return '';
 }
+// 一人用の問題の画面の部品（通常版と CF 版で共通）
+// 問題番号・形式と「終了する」（act はそのボタンの data-act）、進み具合の棒
+const qbarHTML = (idx, total, label, act) => `<div class="qbar"><span><b>${total !== Infinity ? `${idx} / ${total}` : `${idx}問目`}</b>　${esc(label)}</span><button class="btn ghost" data-act="${act}">終了する</button></div>
+  ${total !== Infinity ? `<div class="progress"><span style="width:${Math.max(0, idx - 1) / total * 100}%"></span></div>` : ''}`;
+// ヒントの文（読みの最初の2文字とカードタイプ）
+const hintTextHTML = (reading, type) => `読みは「${esc(chars(String(reading ?? '')).slice(0, 2).join(''))}…」、${esc(type || 'タイプ不明')}`;
+// 4択の選択肢（act は data-act。dis が真なら押せない）
+const choicesHTML = (choices, act, dis = false) => `<div class="choices">${choices.map((v, i) => `<button class="btn" data-act="${act}" data-i="${i}"${dis ? ' disabled' : ''}>${esc(v)}</button>`).join('')}</div>`;
+// 名前が特に長いカードの注釈（LONG_NAME_NOTE）。名前を入力して答える回答欄のすぐ上に、どの問題でも同じ文で出す（数字入力・4択では出さない）
+const longNoteHTML = () => `<p class="note" style="margin:0 0 8px">${esc(LONG_NAME_NOTE)}</p>`;
 function questionHTML(){
-  const q = session.q, finite = session.total !== Infinity;
-  const hintText = q.fmt === 'num' ? '' : `読みは「${esc(chars(q.card.reading).slice(0, 2).join(''))}…」、${esc(q.card.type || 'タイプ不明')}`;
+  const q = session.q;
+  const hintText = q.fmt === 'num' ? '' : hintTextHTML(q.card.reading, q.card.type);
   const answer = session.mode === 'choice'
-    ? `<div class="choices">${q.choices.map((v, i) => `<button class="btn" data-act="choose" data-i="${i}">${esc(v)}</button>`).join('')}</div>`
-    : `<div class="answerbox"><label for="answer" class="visually-hidden">回答</label><input id="answer" type="${q.fmt === 'num' ? 'text' : 'search'}" ${q.fmt === 'num' ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.fmt === 'num' ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="submit">回答</button></div>`;
+    ? choicesHTML(q.choices, 'choose')
+    : `${q.fmt === 'num' ? '' : longNoteHTML()}<div class="answerbox"><label for="answer" class="visually-hidden">回答</label><input id="answer" type="${q.fmt === 'num' ? 'text' : 'search'}" ${q.fmt === 'num' ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.fmt === 'num' ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="submit">回答</button></div>`;
   return `
-  <div class="qbar"><span><b>${finite ? `${session.idx} / ${session.total}` : `${session.idx}問目`}</b>　${FMT_LABEL[q.fmt]}</span><button class="btn ghost" data-act="finish">終了する</button></div>
-  ${finite ? `<div class="progress"><span style="width:${(session.idx - 1) / session.total * 100}%"></span></div>` : ''}
+  ${qbarHTML(session.idx, session.total, FMT_LABEL[q.fmt], 'finish')}
   <div class="clue">${clueHTML(q.pub)}${q.hint ? `<p class="hint">ヒント：${hintText}</p>` : ''}</div>
   ${answer}
   <div class="subacts">${q.fmt !== 'num' && !q.hint ? `<button class="btn ghost" data-act="hint">ヒントを見る（最高評価が○になります）</button>` : '<span></span>'}<button class="btn ghost" data-act="skip">わからない</button></div>`;
@@ -1625,30 +1682,37 @@ function submitAnswer(val){
   quizView = 'result'; render();
 }
 function resultHTML(){
-  const {q, input, res} = session.last, c = q.card, G = GRADE[res.g];
+  const {q, input, res} = session.last, c = q.card;
   const isLast = session.idx >= session.total;
   const correct = q.fmt === 'num' ? `<strong>${esc(c[q.field])}</strong><small>${esc(c.name)}の${q.field === 'cost' ? 'コスト' : 'パワー'}</small>` : `<strong>${esc(sameLabel(c))}</strong><small>${esc(c.reading)}</small>`;  // 同じカード扱いの組は「名前（または もう一方の名前）」
   return `
-  <div class="result">
-    <div class="stamp ${G.cls}" aria-hidden="true">${res.g}</div>
-    <p class="verdict ${G.cls}">${G.label}</p>
-    ${res.msg ? `<p class="msg">${esc(res.msg)}</p>` : ''}
-  </div>
+  ${resultHeadHTML(res)}
   <dl class="answer"><dt>あなた</dt><dd>${input.trim() ? esc(input) : '（回答なし）'}</dd><dt>正解</dt><dd>${correct}</dd></dl>
   <div class="row"><button class="btn primary" data-act="next" id="nextbtn">${isLast ? '結果を見る' : '次の問題'}</button><button class="btn" data-act="detail" data-id="${esc(c.id)}">カードを見る</button></div>`;
 }
-function summaryHTML(){
-  const log = session.log, n = log.length;
+// 一人用の結果の印・評価・メッセージ（通常版と CF 版で共通。res.g は GRADE のキー）
+const resultHeadHTML = res => `<div class="result">
+    <div class="stamp ${GRADE[res.g].cls}" aria-hidden="true">${esc(res.g)}</div>
+    <p class="verdict ${GRADE[res.g].cls}">${GRADE[res.g].label}</p>
+    ${res.msg ? `<p class="msg">${esc(res.msg)}</p>` : ''}
+  </div>`;
+// 一人用のまとめの正答率・件数（通常版と CF 版で共通。log は {res} の並び、lv は開始時の上級者・プロモード）
+function summaryScoreHTML(log, lv){
+  const n = log.length;
   const cnt = g => log.filter(l => l.res.g === g).length;
   const ok = cnt('◎') + cnt('○');
   // 上級者モード：完答でない正解は半分（0.5問）として数える。プロモードの完答でない回答は✖︎になっている
-  const half = log.filter(l => l.res.half && (l.res.g === '◎' || l.res.g === '○')).length, lv = session.level, full = log.filter(l => l.res.full).length;
-  const missed = [...new Map(log.filter(l => l.res.g === '△' || l.res.g === X).map(l => [l.q.card.id, l.q.card])).values()];
-  return `
-  <h2>おつかれさまでした</h2>
+  const half = log.filter(l => l.res.half && (l.res.g === '◎' || l.res.g === '○')).length, full = log.filter(l => l.res.full).length;
+  return `<h2>おつかれさまでした</h2>
   <p class="score">${n ? Math.round((ok - half / 2) / n * 100) : 0}<small>%</small></p>
   <p class="lead" style="margin-bottom:0">${n}問中${ok}問正解（◎と○を正解として数えています）${lv ? `。${lv === 'pro' ? 'プロ' : '上級者'}モード：完答${full}問${lv === 'adv' ? `（完答でない正解${half}問は半分として数えています）` : ''}` : ''}</p>
-  <div class="tally">${['◎','○','△',X].map(g => `<div><span class="s ${GRADE[g].cls}">${g}</span><span class="n">${cnt(g)}</span></div>`).join('')}</div>
+  <div class="tally">${['◎','○','△',X].map(g => `<div><span class="s ${GRADE[g].cls}">${g}</span><span class="n">${cnt(g)}</span></div>`).join('')}</div>`;
+}
+function summaryHTML(){
+  const log = session.log;
+  const missed = [...new Map(log.filter(l => l.res.g === '△' || l.res.g === X).map(l => [l.q.card.id, l.q.card])).values()];
+  return `
+  ${summaryScoreHTML(log, session.level)}
   ${missed.length ? `<h3>復習したいカード</h3><ul class="cardlist" style="margin-bottom:20px">${missed.map(rowHTML).join('')}</ul><p class="note" style="margin-top:-12px;margin-bottom:20px">間違えたカードは、次から出題されやすくなります。</p>` : ''}
   <div class="row"><button class="btn primary" data-act="again">同じ設定でもう一度</button><button class="btn" data-act="to-setup">設定に戻る</button></div>`;
 }
@@ -1908,7 +1972,8 @@ function dataHTML(){
 /* ===== クイズ大会（PeerJS による端末間通信） ===== */
 // 大会の部屋もページごとに分ける（本番・名前空間なしは今までどおり）。PeerJS の ID は英数字を1文字の「-」「_」でつないだ形しか
 // 使えないため、名前空間の記号の連続は「-」1つにまとめ、端の記号は外す（記号だけなら「x」）
-const PEER_PREFIX = 'dmpq-party-v1-' + (STORE_NS ? (STORE_NS.replace(/[_-]+/g, '-').replace(/^-+|-+$/g, '') || 'x') + '-' : '');
+// CF 版は本番・テスト版の部屋と分ける（どの名前空間から作った接頭辞とも重ならないように、元の部分から別にする）
+const PEER_PREFIX = CF_API ? 'dmpq-cf-v1-' : 'dmpq-party-v1-' + (STORE_NS ? (STORE_NS.replace(/[_-]+/g, '-').replace(/^-+|-+$/g, '') || 'x') + '-' : '');
 const BASE_PTS = {'◎':100, '○':70, '△':30, [X]:0};
 let partyCfg = cleanNarrow(loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal', narrow:false, ncost:10, npower:15000, nexcl:true, beg:true, fw:{}}));
 partyCfg.fw = cleanFw(partyCfg.fw);  // 大会の形式ごとの出題の重み（一人用とは別）
@@ -2303,6 +2368,13 @@ function matchTheme(text, theme, ctx = host, used = null){
   };
   const qc = chars(mkey(text)).slice(0, MAX_ANSWER), q = qc.join('');  // 答えとの照合は緩いキー（judgeName と同じ）
   if(!q) return {g:X, msg:'回答なし'};
+  // 名前が特に長いカード（LONG_NAME_PARTS）：答えに部分を含めば、そのカードとして扱う（有効なら◎。完全一致と同じ）
+  const long = longNameCards(q);
+  if(long.length){
+    const sel = pickAns(long);
+    if(sel.bad) return bad(sel.bad);
+    return {g:'◎', card:sel.card, named:sel.named, valid:true, msg:`「${sameLabel(sel.card)}」`};
+  }
   let found = ctx.nameIndex.get(q);
   // 緩いキーで名前の違う複数のカードに当たるときは、今の norm で完全一致するカードだけに絞る（記号だけが違う別のカードを取り違えないように）。絞れなければ「1枚に決められない」
   if(found && !found.every(c => same(c, found[0]))){ const sq = chars(norm(text)).slice(0, MAX_ANSWER).join(''), sf = found.filter(c => strictHit(c, sq)); if(sf.length) found = sf; }
@@ -2363,7 +2435,7 @@ function themeValid(theme, ctx = host){
 }
 /* @core-end */
 
-/* --- お題練習（クイズタブの遊び方「お題練習」。かぶっちゃやーよ・ファイブボンバーのお題と判定を1人で試す。通信なし） --- */
+/* --- お題練習（クイズタブの遊び方「お題練習」。かぶっちゃやーよ・ファイブボンバーのお題と判定を1人で試す。通常版は通信なし（CF 版は API。cfStartPractice など）） --- */
 // 状態は session（kind:'theme'）に入れる。成績（stats）は更新しない。画面は quizView の tquestion・tresult・tsummary
 let practiceError = '';
 /* @core-begin */
@@ -2434,12 +2506,13 @@ function closePracticeTheme(){
 const practiceLogHTML = (log, pts = true) => `<ul class="reslist">${log.map(r => { const G = own(GRADE, r.g) || GRADE[X]; return `<li><span class="rg ${G.cls}">${esc(r.g)}</span><span>${esc(r.input)}${r.msg ? `<small>${esc(r.msg)}</small>` : ''}</span><span class="rp">${pts ? `+${esc(r.pts)}` : ''}</span></li>`; }).join('')}</ul>`;
 const practiceBarHTML = s => `<div class="qbar"><span><b>${s.total !== Infinity ? `お題 ${esc(s.idx)} / ${esc(s.total)}` : `お題 ${esc(s.idx)}個目`}</b>　${s.nsen ? 'n選練習' : 'お題練習'}</span><button class="btn ghost" data-act="pr-finish">終了する</button></div>`;
 const nsenListHTML = names => names.length ? `<p class="note">${names.map(n => esc(n)).join('、')}</p>` : '<p class="note">なし</p>';
-function practiceQuestionHTML(){
+// extra は回答欄の下に出す HTML（CF 版の判定中・エラーの表示。通常版は空）
+function practiceQuestionHTML(extra = ''){
   const s = session, t = s.cur;
   if(s.nsen) return `
   ${practiceBarHTML(s)}
   <div class="clue"><p class="ask">お題に当てはまる${askTarget('カード名')}を全部答えてください（時間制限なし）</p><p class="qname">${esc(nsenText(t.theme.text, t.n))}</p></div>
-  <div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>
+  ${longNoteHTML()}<div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>${extra}
   <div class="subacts"><span>発見 <b>${esc(t.used.size)}</b> / ${esc(t.n)}枚</span><button class="btn ghost" data-act="pr-end">ギブアップ</button></div>
   <h3>見つけたカード</h3>${nsenListHTML(t.found.slice().reverse())}
   ${t.log.length ? `<h3>回答の履歴</h3>${practiceLogHTML(t.log.slice().reverse(), false)}` : ''}`;
@@ -2447,28 +2520,31 @@ function practiceQuestionHTML(){
   ${practiceBarHTML(s)}
   ${timerHTML('pr-timer')}
   <div class="clue"><p class="ask">次のお題に当てはまる${askTarget('カード名')}をできるだけ多く答えてください（同じカードは1回だけ）</p><p class="qname">${themeTextHTML(t.theme.text)}</p></div>
-  <div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>
+  ${longNoteHTML()}<div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>${extra}
   <div class="subacts"><span>このお題 <b>${esc(t.score)}</b>点・有効 ${esc(t.used.size)}枚</span><button class="btn ghost" data-act="pr-end">このお題を終える</button></div>
   ${t.log.length ? `<h3>回答の履歴</h3>${practiceLogHTML(t.log.slice().reverse())}` : ''}`;
 }
-function practiceResultHTML(){
+// ex は CF 版の有効な答え：{list:[[表示名, skId]]（reveal の結果。まだ無ければ null）, note:list が無いときに一覧の代わりに出す HTML, busy:判定中（「次のお題」を押せない）, err:判定の失敗の1行の HTML}
+// 省略（通常版）なら themeValid から作る。CF 版の答えの数は t.n（お題の total）、答えたカードは t.used（skId）、見つけたカードの名前は t.found
+function practiceResultHTML(ex = null){
   const s = session, t = s.cur, last = s.idx >= s.total;
   // 有効な答え（_sk で重複を除き日本語順。ツインパクトは「A／B」、同じ名前のほかのカードは「（または …）」）。自分が答えたカードは太字と✓で示す（答えたカードは _sk で覚えている）
-  const valid = themeExamples(themeValid(t.theme, s.ctx));
+  const valid = ex ? ex.list || [] : themeExamples(themeValid(t.theme, s.ctx)), wait = ex && !ex.list ? ex.note : '';
+  const total = ex ? t.n : valid.length;
   if(s.nsen) return `
   ${practiceBarHTML(s)}
   <div class="correct-big"><div class="k">お題</div><div class="v">${esc(nsenText(t.theme.text, t.n))}</div><small>${esc(nsenRate(t.used.size, t.n))}を発見</small></div>
-  <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn">${last ? '結果を見る' : '次のお題'}</button></div>
-  <h3>見つけたカード（${esc(t.used.size)}件）</h3>${nsenListHTML(valid.filter(([, g]) => t.used.has(g)).map(e => '✓' + e[0]))}
-  <h3>未発見（${esc(valid.length - valid.filter(([, g]) => t.used.has(g)).length)}件）</h3>${nsenListHTML(valid.filter(([, g]) => !t.used.has(g)).map(e => e[0]))}
-  <h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse(), false) : '<p class="note">回答なし</p>'}`;
+  <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn"${ex && ex.busy ? ' disabled' : ''}>${last ? '結果を見る' : '次のお題'}</button></div>
+  <h3>見つけたカード（${esc(t.used.size)}件）</h3>${nsenListHTML(wait ? t.found.map(n => '✓' + n) : valid.filter(([, g]) => t.used.has(g)).map(e => '✓' + e[0]))}
+  <h3>未発見（${esc(total - (wait ? t.used.size : valid.filter(([, g]) => t.used.has(g)).length))}件）</h3>${wait || nsenListHTML(valid.filter(([, g]) => !t.used.has(g)).map(e => e[0]))}
+  ${ex && ex.err ? ex.err : ''}<h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse(), false) : '<p class="note">回答なし</p>'}`;
   return `
   ${practiceBarHTML(s)}
   <div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(t.theme.text)}</div><small>このお題の得点 ${esc(t.score)}点（有効な回答 ${esc(t.used.size)}枚）</small></div>
-  <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn">${last ? '結果を見る' : '次のお題'}</button></div>
-  <h3>有効な答え（${esc(valid.length)}件）</h3>
-  <p class="note">${valid.map(([name, g]) => t.used.has(g) ? `<b>✓${esc(name)}</b>` : esc(name)).join('、')}</p>
-  <h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse()) : '<p class="note">回答なし</p>'}`;
+  <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn"${ex && ex.busy ? ' disabled' : ''}>${last ? '結果を見る' : '次のお題'}</button></div>
+  <h3>有効な答え（${esc(total)}件）</h3>
+  ${wait || `<p class="note">${valid.map(([name, g]) => t.used.has(g) ? `<b>✓${esc(name)}</b>` : esc(name)).join('、')}</p>`}
+  ${ex && ex.err ? ex.err : ''}<h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse()) : '<p class="note">回答なし</p>'}`;
 }
 function practiceSummaryHTML(){
   const s = session, th = s.themes, log = th.flatMap(t => t.log);
@@ -2500,11 +2576,13 @@ function partyPools(){
   return pools;
 }
 function createRoom(){
+  if(CF_API && !cfMeta) return;  // CF 版は /api/meta を読めてから（設定画面のボタンも読めるまで押せない）
   partyError = ''; setNotice('');
   if(typeof Peer === 'undefined'){ partyError = '通信用の部品を読み込めませんでした。ネットワークを確認して、ページを開き直してください。'; render(); return; }
   const code = genCode();
   const peer = new Peer(PEER_PREFIX + code, {debug:0});
   host = {peer, code, players:new Map(), phase:'opening', cfg:{...partyCfg}, idx:0, total:partyCfg.count, used:new Set(), q:null, pub:null, answers:new Map(), results:null, startedAt:0, endsAt:0, evictCount:0, evictAt:0, nextAt:0, nextTimer:0, banned:new Set(), teamMemo:new Map(), share:false, sending:0, dataCount:0, dataStarts:new Map(), dataActive:new Set(), dataDone:new Set(), dataBytes:0, locked:false, pending:new Set()};
+  if(CF_API) cfHostInit(host);  // CF 版：初心者モード（候補）は使わない・API の状態（host.cf）
   const me = host;
   peer.on('open', () => { if(host !== me) return; host.phase = 'lobby'; render(); });
   peer.on('error', err => {
@@ -2669,11 +2747,13 @@ function hostOnData(conn, m){
   } else if(m.t === 'answer'){
     const p = host.players.get(conn._pid);
     if(!p || host.phase !== 'question' || m.idx !== host.idx) return;
+    if(CF_API && (cfHostLocked() || Date.now() >= host.endsAt)) return;  // CF 版：締め切った・判定中・出題し直し中、主催者が受け取った時刻が締め切りより後の回答は捨てる
     const game = gameOf(host.cfg);
     const a = {text:typeof m.text === 'string' ? m.text.slice(0, MAX_ANSWER) : '', ms:hostElapsed()};
     // ファイブボンバーは順番の人だけが答えられ、✖︎なら同じ人が答え直す（host.answers には入れない）
     if(game === 'five'){
       if(!host.turn || host.turn.order[host.turn.i] !== p.pid) return;  // 順番でない人の回答は捨てる
+      if(CF_API && host.turn.cfBusy){ p.notice = CF_BUSY_NOTICE; hostSendTo(p); p.notice = ''; return; }  // CF 版：判定中の回答は answerGate の前に捨てる（answerAt・部屋全体の判定の枠を使わない）
       if(answerGate(p)) fiveAnswer(p, a);
       return;
     }
@@ -2689,6 +2769,7 @@ function hostOnData(conn, m){
     // 猶予を始めたときの元の残り時間が KABU_REWRITE_MIN_MS 未満なら受け付けない（再開してもすぐ締め切りになるため）
     const p = host.players.get(conn._pid);
     if(!p || p.conn !== conn || host.phase !== 'question' || gameOf(host.cfg) !== 'kabu' || !host.kabuGrace || host.kabuGrace.rem < KABU_REWRITE_MIN_MS || !host.answers.has(p.pid) || (p.rewrites || 0) >= KABU_REWRITE_MAX) return;
+    if(CF_API && cfHostLocked()) return;  // CF 版：締め切って判定している間は書き直せない
     kabuRewrite(p);
   } else if(m.t === 'team'){
     // チームを選ぶ：ロビー中だけ、本人の今の接続から、整数で -1（未所属）か 0〜チーム数-1 のときだけ受け付ける
@@ -2778,6 +2859,7 @@ function hostSendTo(p){ try{ if(p.online && p.conn && p.conn.open) p.conn.send(s
    猶予の間に誰かが書き直すと、猶予をやめて、止めた残り時間から再開する（押した人の回答は未回答に戻る）。もう一度全員が答えたら、また猶予を始める
    猶予が0になったら締め切る（hostTimeUp）。主催者の手動の締め切りはいつでも使える */
 function hostAllAnswered(){
+  if(CF_API && cfHostLocked()){ hostSync(); return; }  // CF 版：締め切って判定している間（除外で全員が答えた形になったときなど）は何もしない
   if(gameOf(host.cfg) !== 'kabu'){ closeQuestion(); return; }
   if(host.kabuGrace){ hostSyncSoon(); return; }
   const now = Date.now();
@@ -2819,7 +2901,7 @@ function hostKick(pid){
   const t = host.turn, j = t ? t.order.indexOf(pid) : -1, cur = j >= 0 && j === t.i;
   if(j >= 0){ t.order.splice(j, 1); if(j <= t.i) t.i--; }
   if(host.phase === 'question'){
-    if(gameOf(host.cfg) === 'five'){ if(cur){ fiveAdvance(); return; } }
+    if(gameOf(host.cfg) === 'five'){ if(cur && !(CF_API && cfHostLocked())){ fiveAdvance(); return; } }  // CF 版：締め切りの処理中は番を動かさない
     else if(allAnswered()){ hostAllAnswered(); return; }
   }
   hostSync();
@@ -2910,7 +2992,7 @@ function hostOnClose(conn){
   if(p && p.conn === conn){
     p.online = false; p.offAt = Date.now();
     // ファイブボンバーで順番の人が切断したら、すぐ次の人へ
-    if(host.phase === 'question' && gameOf(host.cfg) === 'five' && host.turn && host.turn.order[host.turn.i] === p.pid){ fiveAdvance('切断のため飛ばしました'); return; }
+    if(host.phase === 'question' && gameOf(host.cfg) === 'five' && host.turn && host.turn.order[host.turn.i] === p.pid && !(CF_API && cfHostLocked())){ fiveAdvance('切断のため飛ばしました'); return; }  // CF 版：締め切りの処理中は番を動かさない
     hostSyncSoon();
   }
 }
@@ -2960,7 +3042,7 @@ function stateFor(p, rk){
   // 画面の上に出す出題範囲（絞っているときだけ。開始時に主催者が作った文。参加者は cleanState で長さを確かめる）
   if(host.phase !== 'lobby' && host.rangeText) s.range = host.rangeText;
   // 出題範囲の絞り込み（主催者の大会の設定。オンのときだけ送る）
-  const nr = narrowOf(host.cfg); if(nr) s.narrow = nr;
+  const nr = narrowOf(host.cfg); if(nr && !(CF_API && theme)) s.narrow = nr;  // CF 版のお題の範囲は全範囲か特殊なカードを除くかの2択（コスト・パワーでは絞らない）
   // 初心者モードを許可していないときだけ知らせる（参加者はロビーの初心者モードのチェックボックスを隠す）
   if(!begAllowed()) s.begOff = true;
   // かぶっちゃやーよ：猶予の間か（remain は猶予の残り）と、本人が書き直せる残りの回数（問題中だけ）
@@ -2973,20 +3055,20 @@ function stateFor(p, rk){
     const n = host.nsen || {found:[]}, rv = host.phase === 'reveal', found = new Set(n.found.map(f => f.grp));
     s.nsen = {total:nsenTotal(), found:n.found.slice(0, THEME_EXAMPLES).map(f => ({card:f.label, name:f.name, me:f.pid === p.pid})),
       last:inQ && p.nlast ? {g:p.nlast.g, input:p.nlast.input, msg:p.nlast.msg} : null,
-      missing:rv && host.nsen ? themeExamples(themeValid(host.q.theme)).filter(([, g]) => !found.has(g)).map(e => e[0]).slice(0, THEME_EXAMPLES) : [],
+      missing:rv && host.nsen && CF_API && host.q.rvMissing ? [CF_NO_EX] : rv && host.nsen ? (CF_API ? host.q.rvEx || [] : themeExamples(themeValid(host.q.theme))).filter(([, g]) => !found.has(g)).map(e => e[0]).slice(0, THEME_EXAMPLES) : [],  // CF 版は reveal の有効な答え（[表示名, skId]）から、見つかった skId を除く
       hist:host.phase === 'final' ? (host.nsenHist || []).slice(0, NSEN_HIST_MAX) : []};
   }
   if(host.phase === 'reveal'){
-    const c = host.q.card, num = host.q.fmt === 'num';
+    const c = host.q.card, num = host.q.fmt === 'num', crv = CF_API && !theme ? host.q.rv || {answer:CF_NO_REVEAL, sub:'', card:null} : null;  // CF 版の問題の正解は /api/reveal の応答（取れなければ決まった文）
     s.reveal = {
-      answer:theme ? (game === 'nsen' ? nsenText(host.q.theme.text, nsenTotal()) : host.q.theme.text) : num ? String(c[host.q.field]) : sameLabel(c),
-      sub:theme ? '' : num ? `${c.name}の${host.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading,
+      answer:theme ? (game === 'nsen' ? nsenText(host.q.theme.text, nsenTotal()) : host.q.theme.text) : crv ? crv.answer : num ? String(c[host.q.field]) : sameLabel(c),
+      sub:theme ? (CF_API && host.q.rvMissing ? CF_NO_EX : '') : crv ? crv.sub : num ? `${c.name}の${host.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading,
       examples:theme ? (host.examples || []).slice(0, THEME_EXAMPLES) : [], last:hostIsLast(),
       mine:NOPTS_GAMES.includes(game) ? null : host.results.find(r => r.pid === p.pid) || null,  // ファイブボンバーは1人に何行もあり、点数も無いので送らない（n選も点数なし）
       // 全員分の結果（回答は締め切ったあとなので見せてよい）。ほかの参加者の pid は送らず、自分の行だけ me を付ける
       // ファイブボンバーは、ほかの人の誤答（miss）を送らない（本人の誤答だけ送る。主催者の画面にはすべて出す）
       results:(game === 'five' ? fiveVisible(host.results, p.pid).slice(-MAX_PLAYERS) : host.results.slice(0, MAX_PLAYERS)).map(r => cleanResult({name:r.name, g:r.g, pts:r.pts, input:r.input, msg:r.msg, me:r.pid === p.pid})),
-      card:theme ? null : cleanCard({...c, race:c.race.map(raceLabel)})  // 種族の注釈は主催者のカードデータで付ける（参加者の端末にはカードデータが無い）
+      card:theme ? null : crv ? cleanCard(crv.card) : cleanCard({...c, race:c.race.map(raceLabel)})  // 種族の注釈は主催者のカードデータで付ける（参加者の端末にはカードデータが無い）。CF 版は API が注釈を付けたカードを cleanCard して送る
     };
     if(s.reveal.mine) s.reveal.mine = {g:s.reveal.mine.g, pts:s.reveal.mine.pts, input:s.reveal.mine.input, msg:s.reveal.mine.msg || ''};
   }
@@ -3007,7 +3089,8 @@ function hostSync(){
 function hostStart(){
   if(![...host.players.values()].some(p => p.online)){ partyError = '参加者がいないため開始できません。'; render(); return; }
   const game = gameOf(host.cfg);
-  if(THEME_GAMES.includes(game)){
+  if(CF_API){ if(!cfHostStartPrep(game)) return; }  // CF 版：カードデータを持たないので、出題の設定だけを固める（出せるかは API が決める）
+  else if(THEME_GAMES.includes(game)){
     const range = rangeCards(partyNarrow());
     if(!range.length){ partyError = '出題範囲にカードがありません。クイズタブで範囲を見直してください。'; render(); return; }
     host.range = range; host.rangeIds = new Set(range.map(c => c.id)); host.usedThemes = new Set(); host.themeKinds = {}; host.nsenHist = [];
@@ -3020,7 +3103,7 @@ function hostStart(){
   }
   partyError = ''; setNotice('');
   hostStopNext();
-  host.rangeText = rangeLabel(partyNarrow());  // 画面の上に出す出題範囲（開始時の範囲。絞っていなければ空）
+  host.rangeText = CF_API ? cfHostRangeText(game) : rangeLabel(partyNarrow());  // 画面の上に出す出題範囲（開始時の範囲。絞っていなければ空）
   host.used = new Set(); host.idx = 0; host.total = host.cfg.count; host.themeOut = false;
   for(const p of host.players.values()){ p.score = 0; p.valid = 0; p.out = false; p.outAt = 0; }
   host.teamBonus = new Array(TEAM_MAX).fill(0);  // チーム戦のファイブボンバーの残り秒数のボーナス（チームごとの合計）
@@ -3029,6 +3112,7 @@ function hostStart(){
   hostNextQ();
 }
 function hostNextQ(){
+  if(CF_API){ cfHostNextQ(); return; }  // CF 版は API で出題する（非同期。番号は出題できてから進める）
   const game = gameOf(host.cfg);
   host.idx++;
   host.answers = new Map(); host.results = null; host.turn = null; host.nsen = null; host.kabuGrace = null; host.pausedMs = 0;
@@ -3068,10 +3152,12 @@ function hostNextQ(){
   host.phase = 'question'; hostSync();
 }
 // ○○のカードn選：有効な答えの数（_sk で数える。お題を差し替えても合うように、そのつど themeValid から数える。themeValid はお題ごとにキャッシュ）
-const nsenTotal = () => host && host.q && host.q.theme ? new Set(themeValid(host.q.theme).map(c => c._sk)).size : 0;
+// CF 版はお題の応答の total（API がお題系の数え方で数えたもの）
+const nsenTotal = () => host && host.q && host.q.theme ? (CF_API ? host.q.theme.total : new Set(themeValid(host.q.theme).map(c => c._sk)).size) : 0;
 const NSEN_HIST_MAX = 50;  // 参加者に送る発見率の履歴の件数（お題の数は最大20）
 // n選の回答。有効でまだ出ていないカードなら発見として全員に公開し、全部出たらお題を終える。既出・✖︎は本人にだけ返す（有効なカード名は出さない。matchTheme の方針どおり）
 function nsenAnswer(p, a){
+  if(CF_API){ cfNsenAnswer(p, a); return; }  // CF 版は API で判定する（並べて送り、既出は主催者が skId で数える）
   const n = host.nsen, input = a.text;
   let res = matchTheme(a.text, host.q.theme, host, new Set(n.found.map(f => f.grp)));
   const prev = res.valid ? n.found.find(f => f.grp === res.card._sk) : null;
@@ -3103,6 +3189,7 @@ const fiveTeamList = t => t.tt.total.map((total, k) => ({team:k, remain:fiveTeam
 // 番のチームが持ち時間を使い切ったら、番の人の行に残して次へ（タイマーの確認と、回答を受け付けたときに呼ぶ）。使い切っていたら true
 function fiveTeamTimeUp(){
   const t = host.turn; if(!t || !t.tt || host.phase !== 'question') return false;
+  if(CF_API && (t.cfBusy || cfHostLocked())) return false;  // CF 版：判定の応答を待っている間・締め切って判定している間は番を動かさない（応答のあとに確かめる）
   fiveTick(t);
   if(t.tt.active < 0 || t.tt.left[t.tt.active] > 0) return false;
   fiveAdvance('チームの持ち時間切れ');
@@ -3130,6 +3217,7 @@ function fiveAdvance(reason){
 }
 // 順番の人の回答。✖︎（無効・既出・見つからないなど）なら同じ人がもう一度答える。有効なら次の人へ。有効な答えが出尽くしたらお題を終える。点数は付けない
 function fiveAnswer(p, a){
+  if(CF_API){ cfFiveAnswer(p, a); return; }  // CF 版は API で判定する（順番の人だけなので1件ずつ。track:true）
   if(fiveTeamTimeUp()) return;  // チーム戦：持ち時間を使い切ったあとに届いた回答は数えない
   const t = host.turn;
   let res = matchTheme(a.text, host.q.theme, host, t.used);
@@ -3150,12 +3238,14 @@ function fiveAnswer(p, a){
 }
 // 制限時間が来たとき：ファイブボンバーは順番の人の行に「時間切れ」を残して締め切る。ほかもそのまま締め切る
 function hostTimeUp(){
+  if(CF_API && (cfHostLocked() || (host.turn && host.turn.cfBusy))) return;  // CF 版：判定中は待つ（ファイブボンバーは判定の応答のあと、次の確認で締め切る）
   const t = host.turn;
   if(gameOf(host.cfg) === 'five' && t && t.i >= 0){ const p = host.players.get(t.order[t.i]); if(p) fiveLog(t, {pid:p.pid, name:p.name, input:'', g:X, pts:0, msg:'時間切れ'}); }
   closeQuestion();
 }
 function closeQuestion(){
   if(!host || host.phase !== 'question') return;
+  if(CF_API){ cfHostClose(); return; }  // CF 版は API で判定してから正解発表に進む（非同期）
   host.kabuGrace = null;  // かぶっちゃやーよの猶予中に締め切ったとき（猶予が0になった・主催者が締め切った）
   const q = host.q, dur = host.cfg.time * 1000, game = gameOf(host.cfg);
   if(game === 'five'){
@@ -3273,13 +3363,13 @@ function hostHTML(){
     <p>${lockBtnHTML(h)}</p>
     ${h.locked ? '<p class="note">部屋をロックしています。新しい人は参加できません（参加済みの人のつなぎ直しはできます）。</p>' : ''}
     ${ruleHTML(gameOf(h.cfg))}
-    <details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? (hostTeamN() ? `チームごとに1人あたり${FIVE_SEC}秒` : `1人あたり${FIVE_SEC}秒の共有`) : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}${narrowOf(h.cfg) ? '・範囲を絞る' : ''}）</summary><div style="margin-top:12px">${partyCfgHTML(h.cfg)}</div></details>
-    <div class="panel" style="margin-bottom:16px">
+    <details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? (hostTeamN() ? `チームごとに1人あたり${FIVE_SEC}秒` : `1人あたり${FIVE_SEC}秒の共有`) : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}${CF_API ? cfRangeShort(h.cfg) : narrowOf(h.cfg) ? '・範囲を絞る' : ''}）</summary><div style="margin-top:12px">${partyCfgHTML(h.cfg)}</div></details>
+    ${CF_API ? '' : `<div class="panel" style="margin-bottom:16px">
       <label class="check" style="border-top:0;padding-top:0"><input type="checkbox" data-pshare ${h.share && dataSource === 'csv' ? 'checked' : ''} ${dataSource === 'csv' ? '' : 'disabled'}>参加者にカードデータを渡す</label>
       <p class="note" style="margin:0">${dataSource === 'csv' ? 'オンにすると、ロビーにいる参加者が「カードデータを受け取る」を押したときに、この端末のカードデータを端末間の通信で直接送ります。受け取ったデータは参加者のブラウザに保存されます。' : (PUB_AUTO ? 'いまはサンプルデータなので渡せません。データタブでカードデータを取り込むと選べます。' : 'いまはサンプルデータなので渡せません。データタブでCSVを読み込むと選べます。')}</p>
       <p class="note" id="h-data" style="margin:8px 0 0">${esc(dataStatusText())}</p>
       <p class="note" style="margin:0">送り始める回数は、1人${DATA_PID_STARTS}回・部屋全体で${DATA_ROOM_SENDS}回までです（中止した分も数えます）。<button class="btn ghost" data-act="host-data-reset" style="min-height:32px">回数をリセット</button></p>
-    </div>
+    </div>`}
     <button class="btn primary big" data-act="host-start" ${online.length ? '' : 'disabled'}>${online.length ? `${online.length}人で開始する` : '参加者を待っています'}</button>`;
   const game = gameOf(h.cfg), theme = THEME_GAMES.includes(game), tr = hostTeamRanking(), tb = tr ? teamBoardHTML(tr, boardKind(game)) : '';  // チーム分けのときはチームの順位も出す
   if(h.phase === 'question' && game === 'nsen' && h.nsen){
@@ -3315,15 +3405,16 @@ function hostHTML(){
     const big = nf
       ? `<div class="correct-big"><div class="k">お題</div><div class="v">${esc(nsenText(h.q.theme.text, nsenTotal()))}</div><small>${esc(nsenRate(nf.size, nsenTotal()))}を発見</small></div>
         <h3>見つかったカード</h3>${nsenFoundHTML(h.nsen.found.map(f => ({card:f.label, name:f.name})))}
-        <h3>未発見</h3>${nsenListHTML(themeExamples(themeValid(h.q.theme)).filter(([, g]) => !nf.has(g)).map(e => e[0]))}`
+        <h3>未発見</h3>${nsenListHTML(CF_API && h.q.rvMissing ? [CF_NO_EX] : (CF_API ? h.q.rvEx || [] : themeExamples(themeValid(h.q.theme))).filter(([, g]) => !nf.has(g)).map(e => e[0]))}`
       : theme
-      ? `<div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(h.q.theme.text)}</div></div><p class="note" style="text-align:center">有効な答え（${esc((h.examples || []).length)}件）：${esc((h.examples || []).join('、'))}</p>`
+      ? `<div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(h.q.theme.text)}</div></div><p class="note" style="text-align:center">${CF_API && h.q.rvMissing ? esc(CF_NO_EX) : `有効な答え（${esc((h.examples || []).length)}件）：${esc((h.examples || []).join('、'))}`}</p>`
+      : CF_API ? cfHostAnswerHTML(h)
       : `<div class="correct-big"><div class="k">正解</div><div class="v">${esc(num ? c[h.q.field] : sameLabel(c))}</div><small>${esc(num ? `${c.name}の${h.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading)}</small></div>`;
     return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(theme || game === 'dobon' ? GAMES[game].label : FMT_LABEL[h.q.fmt])}</span></div>
     ${big}
     ${nextCountHTML('h-next', h.nextAt - Date.now(), last)}
-    <div class="row" style="margin-bottom:16px"><button class="btn primary big" data-act="host-next">${last ? '最終結果を見る' : '次の問題'}</button>${theme ? '' : `<button class="btn" data-act="detail" data-id="${esc(c.id)}">カードを見る</button>`}</div>
+    <div class="row" style="margin-bottom:16px"><button class="btn primary big" data-act="host-next">${last ? '最終結果を見る' : '次の問題'}</button>${theme ? '' : CF_API ? (h.q.rv && h.q.rv.card ? '<button class="btn" data-act="cf-hcard">カードを見る</button>' : '') : `<button class="btn" data-act="detail" data-id="${esc(c.id)}">カードを見る</button>`}</div>
     <p class="note" style="margin-top:-8px">押すと、残りが5秒より多いときは5秒にします。</p>
     ${game === 'nsen' ? '' : `<h3>この問題の結果</h3>
     ${resultsHTML(game === 'five' ? h.results.slice().reverse() : h.results, game !== 'five')}`}
@@ -3469,6 +3560,7 @@ function leaveRoom(){ if(player && player.peer){ try{ player.peer.destroy(); }ca
 
 /* --- 参加者：カードデータの受け取り（主催者から届くチャンクは cleanState を通らないので、ここで型・範囲・大きさを確かめる） --- */
 async function playerReqData(){
+  if(CF_API) return;  // CF 版はカードデータを受け取らない
   const P = player;
   const can = () => player === P && P.conn && P.conn.open && P.state && P.state.phase === 'lobby' && P.state.share && dlCanAsk(P.dl);
   if(!can()) return;
@@ -3588,7 +3680,7 @@ function playerHTML(){
   if(s.phase === 'question'){
     const q = s.q || {}, relay = s.relay;
     const isNum = q.fmt === 'num';
-    const box = `<div class="answerbox"><label for="p-answer" class="visually-hidden">回答</label><input id="p-answer" type="${isNum ? 'text' : 'search'}" ${isNum ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${isNum ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="p-submit">回答</button></div>`;
+    const box = `${isNum ? '' : longNoteHTML()}<div class="answerbox"><label for="p-answer" class="visually-hidden">回答</label><input id="p-answer" type="${isNum ? 'text' : 'search'}" ${isNum ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${isNum ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="p-submit">回答</button></div>`;
     const head = `<div class="qbar"><span><b>第${esc(s.idx)}問 / ${esc(s.total)}</b>　${esc(s.theme ? gameInfo(s.game).label : own(FMT_LABEL, q.fmt) || '')}</span>${relay ? '' : `<span id="p-live">${playerLiveHTML()}</span>`}</div>`;
     const clue = `<div class="clue">${s.theme ? themeClueHTML(s.theme) : clueHTML(q)}</div>`;
     if(s.game === 'dobon' && s.me.out) return `${top}${head}${clue}${waitingHTML('失格（観戦中）')}`;
@@ -3704,7 +3796,7 @@ function partyCfgHTML(cfg){
   const seg = (k, items) => `<div class="seg">${items.map(([v, l]) => `<button class="${cfg[k] === v ? 'on' : ''}" data-act="pcfg" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const g = gameOf(cfg);
   return `<div style="margin-bottom:12px"><h3>大会の形式</h3><div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${Object.entries(GAMES).map(([k, x]) => `<button class="${g === k ? 'on' : ''}" data-act="pcfg" data-k="game" data-v="${k}">${esc(x.label)}</button>`).join('')}</div>
-      <p class="note">${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。' : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}</p></div>
+      <p class="note">${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? (CF_API ? 'お題は下の出題範囲（2つから選ぶ）から作り、回答方式は自由入力だけです。' : 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。') : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}</p></div>
     <div class="grid2" style="margin-bottom:12px">
       <div><h3>問題数</h3>${seg('count', PARTY_COUNTS.map(v => [v, `${v}問`]))}</div>
       <div><h3>制限時間${g === 'five' ? `<small>（ファイブボンバーは1人あたり${FIVE_SEC}秒の共有）</small>` : g === 'nsen' ? '<small>（n選は時間制限なし）</small>' : ''}</h3>${seg('time', PARTY_TIMES.map(v => [v, `${v}秒`]))}</div>
@@ -3712,27 +3804,28 @@ function partyCfgHTML(cfg){
       <div><h3>チーム分け（${TEAM_MIN}〜${TEAM_MAX}チーム）</h3>${teamCountHTML(cfg)}</div>
     </div>
     <label class="check"><input type="checkbox" data-pbonus ${cfg.bonus ? 'checked' : ''}>早押しボーナス（速く正解するほど最大50点加算）</label>
-    <label class="check"><input type="checkbox" data-pbegok ${cfg.beg !== false ? 'checked' : ''}>初心者モードを許可する（参加者の回答欄にカード名の候補を出します）</label>
+    ${CF_API ? '' : `<label class="check"><input type="checkbox" data-pbegok ${cfg.beg !== false ? 'checked' : ''}>初心者モードを許可する（参加者の回答欄にカード名の候補を出します）</label>`}
     <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p>
     ${THEME_GAMES.includes(g) || quizCfg.formats.length < 2 ? '' : `${fwHTML(cfg.fw, FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), 'p')}<p class="note">出題形式はクイズタブで選んだものです。重みは大会用に別に保存します。</p>`}
-    <h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
-    ${narrowHTML(cfg, 'p')}`;
+    ${CF_API ? cfPartyRangeHTML(cfg) : `<h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
+    ${narrowHTML(cfg, 'p')}`}`;
 }
 function partySetupHTML(){
-  const range = rangeCards(partyNarrow());
-  const total = new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
+  const range = CF_API ? [] : rangeCards(partyNarrow());  // CF 版はカードデータを持たない（出題できる数は数えない。cfPartySetupHTML）
+  const total = CF_API ? 0 : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
   const fmtNames = quizCfg.formats.map(f => FMT_LABEL[f]).join('、') || '未選択';
   const chosen = quizCfg.sets.filter(x => x !== SETS_NONE);
   const setText = !quizCfg.sets.length ? '全収録弾' : !chosen.length ? '収録弾の選択なし' : chosen.length <= 3 ? chosen.join('・') : `収録弾${chosen.length}つ`;
   const rangeText = (searchRange ? `検索結果の${searchRange.size}枚` : [quizCfg.civs.length ? quizCfg.civs.join('・') : '全文明', setText].join('、')) + (partyNarrow() ? `、${narrowText(partyNarrow())}` : '');
   const join = `<section class="block panel"><h3>部屋に参加する</h3>
       <div class="grid2"><label class="field">部屋コード<input type="text" id="j-code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(roomParam)}" placeholder="例：K7PQ2"></label><label class="field">表示名<input type="text" id="j-name" maxlength="16" autocomplete="nickname" value="${esc(savedName())}" placeholder="例：たろう"></label></div>
-      <label class="check"><input type="checkbox" id="j-beg">初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>
+      ${CF_API ? '' : '<label class="check"><input type="checkbox" id="j-beg">初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>'}
       <label class="check"><input type="checkbox" id="j-adv">上級者モード（正解でも、カード名の文字を表記どおりに答えた「完答」でなければ点数が半分）</label>
       <label class="check"><input type="checkbox" id="j-pro">プロモード（完答でなければ不正解）</label>
       <p class="note" style="margin-top:0">モードはどれか1つです。${FULL_RULE_TEXT}</p>
       <button class="btn primary" data-act="join" style="margin-top:12px;width:100%">参加する</button></section>`;
   if(playerMode) return `<h2>クイズ大会に参加</h2><p class="lead">表示名を入れて参加してください。ほかの参加者にも表示されます。</p>${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}${join}`;
+  if(CF_API) return cfPartySetupHTML(join);  // CF 版の「部屋を作る」（出題範囲の枚数は数えない。出せるかは開始時に API が決める）
   return `
   <h2>クイズ大会</h2><p class="lead">主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。</p>
   ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
@@ -3949,7 +4042,7 @@ function akHumanHTML(ak){
     <div class="grid2"><label class="field">質問の種類<select data-ak-kind>${Object.entries(AK_KIND_LABEL).map(([k, l]) => `<option value="${k}" ${ak.kind === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="field">質問<select id="ak-q">${kindQs.map(([q, i]) => `<option value="${i}">${esc(q.label)}</option>`).join('') || '<option value="">（この種類の質問はありません）</option>'}</select></label></div>
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="ak-ask" ${kindQs.length ? '' : 'disabled'}>質問する</button></div>
-    <div class="answerbox" style="margin-top:12px"><label for="ak-guess" class="visually-hidden">カード名</label><input id="ak-guess" type="search" autocomplete="off" spellcheck="false" placeholder="カード名で推測"><button class="btn primary" data-act="ak-guess">推測</button></div>
+    <div style="margin-top:12px">${longNoteHTML()}</div><div class="answerbox"><label for="ak-guess" class="visually-hidden">カード名</label><input id="ak-guess" type="search" autocomplete="off" spellcheck="false" placeholder="カード名で推測"><button class="btn primary" data-act="ak-guess">推測</button></div>
     <label class="check"><input type="checkbox" data-ak-left ${ak.showLeft ? 'checked' : ''}>今までの答えに合う候補の数を出す</label>
     <div class="row"><button class="btn" data-act="ak-giveup">ギブアップ</button><button class="btn" data-act="ak-start">別のカードで最初から</button></div>${hist}${gl}`;
 }
@@ -3968,19 +4061,922 @@ function playHTML(){
   ${note ? `<p class="note">${esc(note)}</p>` : ''}${body}`;
 }
 
+/* ===== CF 版（段階3a・3b）：一人用のクイズ（自由入力・4択・ヒント・上級者／プロ）とお題練習・n選練習を API（worker/API.md）で出題・判定する =====
+   CF_API が null（本番・テスト版・内部版）のときは、ここの関数はどれも呼ばれない。CF 版ではブラウザにカードデータを持たない（cards は空のまま）。
+   画面の設定（形式・項目・文明・収録弾）は /api/meta、出題は /api/q、ヒントは /api/hint、判定は /api/judge、正解は /api/reveal（発行から5秒たつまでは 425 と残りの wait）。
+   お題練習・n選練習は /api/theme で出題、/api/theme/judge（track:true。1件ずつ順に送る）で判定、終わったお題の有効な答えは /api/reveal（kind:'theme'）。
+   画面は通常版の関数（practiceQuestionHTML・practiceResultHTML・practiceSummaryHTML など）を流用し、操作（data-act）は cfAct が先に受ける。
+   一人用の部屋コードはクライアントで作る。大会（段階3c）は下の「CF 版（段階3c）」の区間 */
+const CF_TIMEOUT_MS = 15000;  // 1回の要求を待つ最長（ミリ秒）。超えたら通信エラーとして扱う
+const CF_RATE_WAIT_MS = 3000, CF_RATE_TRIES = 3;  // 429（混み合い）のときに待つ時間と、自動で送り直す回数
+const CF_REVEAL_TRIES = 5;  // 正解の取得（425 のとき wait ミリ秒待って取り直す）の回数の上限
+// エラーのコード → 画面の文（応答の本文やトークンは画面に出さない。知らないコードは「エラー」とだけ出す）
+const CF_ERR_TEXT = {
+  net:'通信エラーが起きました。通信状況を確かめて、もう一度試してください。',
+  rate_limited:'混み合っています。少し待ってから、もう一度試してください。',
+  expired:'問題の期限が切れました。',
+  bad_token:'問題を確かめられませんでした。',
+  empty:'この設定で出題できる問題がありません。形式を選ぶか、出題範囲を広げてください。'
+};
+const cfErrText = code => own(CF_ERR_TEXT, code) || 'エラーが起きました。設定を見直すか、ページを開き直してください。';
+// お題練習・n選練習の判定の失敗の文（お題の期限切れ・取り違えは、そのお題を終えて次へ進んでもらう）
+const cfThemeErrText = code => code === 'expired' || code === 'bad_token' ? 'お題を確かめられませんでした。このお題を終えて、次のお題に進んでください。' : cfErrText(code);
+// cfMeta は /api/meta の結果（確かめたもの）。cfMetaErr は取得の失敗（コード）。cfCount は出題できる数（範囲・形式のキーごとに1つ）
+let cfMeta = null, cfMetaErr = '', cfMetaBusy = false, cfCount = {key:'', busy:false, counts:null, total:0, err:''};
+const cfStrs = (a, n, len) => Array.isArray(a) ? a.filter(v => typeof v === 'string' && v && v.length <= len).slice(0, n) : [];
+const cfRoom = () => randChars('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', 16);
+const cfSleep = ms => new Promise(res => setTimeout(res, ms));
+
+/* API を呼ぶ（POST・JSON）。戻り値は {ok:応答のオブジェクト} か {err:コード, status, wait}
+   fetch の TypeError（CORS のヘッダーの無い応答・Cloudflare のエラー 1102・通信断）・時間切れ・5xx・JSON でない応答は 'net'（通信エラー）。429 は少し待って送り直す
+   live を渡すと、送る前と 429 で待つ前後に確かめ、偽なら送らずに {err:'cancel'} を返す（終了・設定に戻った・設定が変わったとき） */
+async function cfPost(path, body, live = null){
+  for(let tries = 0; ; tries++){
+    if(live && !live()) return {err:'cancel'};
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), CF_TIMEOUT_MS);
+    let r, j = null;
+    try{
+      r = await fetch(CF_API + path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), mode:'cors', credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', signal:ac.signal});
+      try{ j = await r.json(); }catch(e){ j = null; }
+    }catch(e){ return {err:'net'}; }
+    finally{ clearTimeout(timer); }
+    const obj = j && typeof j === 'object' && !Array.isArray(j) ? j : null;
+    if(r.ok) return obj ? {ok:obj} : {err:'net'};
+    if(r.status >= 500 || !obj) return {err:'net', status:r.status};
+    const code = typeof obj.error === 'string' ? obj.error : '';
+    if(r.status === 429 && tries < CF_RATE_TRIES && (!live || live())){ await cfSleep(CF_RATE_WAIT_MS); continue; }
+    return {err:code || 'http', status:r.status, wait:Number.isFinite(obj.wait) ? Math.min(Math.max(obj.wait, 0), 10000) : 0};
+  }
+}
+
+/* 起動時：/api/meta で設定画面の材料（形式・項目・文明・収録弾）を取る。形式は index.html の FORMATS にあるものだけ、項目は FIELD にあるものだけを使う */
+async function cfLoadMeta(){
+  if(cfMetaBusy) return;
+  cfMetaBusy = true; cfMetaErr = ''; render();
+  const r = await cfPost('/api/meta', {});
+  cfMetaBusy = false;
+  const o = r.ok;
+  if(!o || !Array.isArray(o.formats)){ cfMetaErr = r.err || 'net'; render(); return; }
+  const formats = o.formats.filter(f => f && typeof f === 'object' && typeof f.k === 'string' && own(FMT_LABEL, f.k))
+    .map(f => ({k:f.k, label:str(f.label, 40) || FMT_LABEL[f.k], desc:str(f.desc, 200)}));
+  const fields = (Array.isArray(o.fields) ? o.fields : []).filter(f => f && typeof f === 'object' && typeof f.k === 'string' && own(FIELD, f.k))
+    .map(f => ({k:f.k, label:str(f.label, 40) || FIELD[f.k].label}));
+  cfMeta = {formats, fields, civs:cfStrs(o.civs, 10, 10), sets:cfStrs(o.sets, 1000, 200), themeRanges:cfStrs(o.themeRanges, 10, 20)};
+  // 保存済みの設定のうち、今の API に無い形式・項目は外す
+  quizCfg.formats = quizCfg.formats.filter(k => formats.some(f => f.k === k));
+  quizCfg.customFields = quizCfg.customFields.filter(k => fields.some(f => f.k === k));
+  saveCfg(); render();
+}
+// /api/q・/api/meta に渡す出題範囲（文明・収録弾・絞り込み）と形式
+function cfRange(){ return {civs:quizCfg.civs.filter(v => cfMeta && cfMeta.civs.includes(v)), sets:quizCfg.sets.slice(0, 1000), narrow:narrowOf(quizCfg)}; }
+// カスタムの項目が0個のときは、カスタムを形式から外す（通常版と同じく、カスタムは0問でほかの形式から出題する。API は項目の無いカスタムを受け付けない）
+const cfNoCustom = () => quizCfg.formats.includes('custom') && !quizCfg.customFields.length;
+function cfFormats(){
+  const formats = quizCfg.formats.filter(k => own(FMT_LABEL, k) && !(k === 'custom' && cfNoCustom())), o = {formats};
+  if(formats.includes('custom')) o.customFields = [...quizCfg.customFields];
+  return o;
+}
+// お題練習・n選練習の出題範囲（API が受け付けるのは全範囲 all と、特殊なカードを除く nexcl の2つだけ。quizCfg.themeRange に保存する）
+// 選べるのは、この表と /api/meta の themeRanges の共通部分（meta に無い・共通部分が空なら表の全部）
+const CF_THEME_RANGES = [['all', 'すべてのカード'], ['nexcl', '特殊なカードを除く']];
+const cfThemeRanges = () => { const m = cfMeta && cfMeta.themeRanges, l = m ? CF_THEME_RANGES.filter(([v]) => m.includes(v)) : []; return l.length ? l : CF_THEME_RANGES; };
+const cfThemeRange = () => { const l = cfThemeRanges(); return l.some(([v]) => v === quizCfg.themeRange) ? quizCfg.themeRange : l[0][0]; };
+// 出題できる数を数え直す（設定画面を描いたあと。範囲・形式が変わったときだけ API を呼ぶ。お題練習・n選練習では数えない）
+// 続けて設定を変えたときは、最後の変更から CF_COUNT_DELAY_MS たってから1回だけ送る
+const CF_COUNT_DELAY_MS = 300;
+let cfCountTimer = 0;
+function cfCountsFetch(){
+  if(!cfMeta || tab !== 'quiz' || quizView !== 'setup' || quizCfg.play !== 'normal') return;
+  const f = cfFormats();
+  const range = cfRange(), key = JSON.stringify([range, f]);
+  if(cfCount.key === key) return;
+  clearTimeout(cfCountTimer);
+  cfCount = {key, busy:true, counts:null, total:0, err:''};
+  if(!f.formats.length){ cfCount.busy = false; cfCount.counts = {}; return; }  // 形式が無いときは送らない（0件。項目の無いカスタムの0問は cfSetupHTML で出す）
+  cfCountTimer = setTimeout(async () => {
+    if(cfCount.key !== key) return;  // 待っている間に設定が変わった
+    const r = await cfPost('/api/meta', {range, ...f}, () => cfCount.key === key);
+    if(cfCount.key !== key) return;  // 待っている間に設定が変わった
+    const o = r.ok;
+    cfCount.busy = false;
+    if(o && o.counts && typeof o.counts === 'object'){ cfCount.counts = {}; for(const k of f.formats) cfCount.counts[k] = Number.isInteger(own(o.counts, k)) ? o.counts[k] : 0; cfCount.total = Number.isInteger(o.total) ? o.total : 0; }
+    else cfCount.err = r.err || 'net';
+    if(tab === 'quiz' && quizView === 'setup') keepScroll('.setlist', render);
+  }, CF_COUNT_DELAY_MS);
+}
+
+/* 設定画面（遊び方・形式・項目・重み・文明・収録弾・絞り込み・問題数・回答方式・上級者／プロ）。初心者モード（カード名の候補）はカードデータが要るので出さない
+   お題練習・n選練習は形式を使わず、出題範囲は CF_THEME_RANGES の2つから選ぶ（文明・収録弾・コスト・パワーでは絞れない） */
+function cfSetupHTML(){
+  if(!cfMeta) return cfMetaBusy || !cfMetaErr ? '<p class="lead">問題の設定を読み込んでいます…</p>'
+    : `<p class="ng">${esc(cfErrText(cfMetaErr))}</p><button class="btn primary" data-act="cf-meta-retry">もう一度読み込む</button>`;
+  const theme = quizCfg.play !== 'normal';  // theme はお題練習・n選練習のどちらも
+  const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : null;
+  const sets = cfMeta.sets, known = new Set(sets), allSets = !quizCfg.sets.length;
+  const picked = quizCfg.sets.filter(s => known.has(s)), gone = quizCfg.sets.filter(s => s !== SETS_NONE).length - picked.length;
+  const cnt = k => k === 'custom' && cfNoCustom() ? '0問' : cfCount.busy ? '…' : cfCount.counts && Number.isInteger(cfCount.counts[k]) ? `${cfCount.counts[k]}問` : '';
+  const total = !cfCount.busy && !cfCount.err && cfCount.counts ? cfCount.total : 0;
+  // 出題の重みの欄は、出題に使う形式（項目0個のカスタムを除く）が2つ以上のときだけ
+  const fws = cfMeta.formats.map(f => f.k).filter(k => quizCfg.formats.includes(k) && !(k === 'custom' && cfNoCustom()));
+  return `
+  ${playSegHTML()}
+  ${theme ? '' : `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
+    <div class="opts">${cfMeta.formats.map(({k, label, desc}) => `
+      <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${esc(k)}" aria-pressed="${quizCfg.formats.includes(k)}">
+        <span><b>${esc(label)}</b><small>${esc(desc)}</small></span><span class="cnt">${esc(cnt(k))}</span></button>`).join('')}
+    </div>
+    ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
+      <div class="chips">${cfMeta.fields.map(({k, label}) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${esc(k)}" aria-pressed="${quizCfg.customFields.includes(k)}">${esc(label)}</button>`).join('')}</div>
+      <p class="note">この組み合わせで答えが1枚に決まるカードは${cfNoCustom() ? '0枚' : cfCount.counts && Number.isInteger(cfCount.counts.custom) ? `${cfCount.counts.custom}枚` : '…'}です。</p></div>` : ''}
+    ${fws.length > 1 ? fwHTML(quizCfg.fw, fws, 'q') : ''}
+  </section>`}
+  ${theme ? `<section class="block"><h3>出題範囲</h3>
+    <div class="seg">${cfThemeRanges().map(([v, l]) => `<button class="${cfThemeRange() === v ? 'on' : ''}" data-act="cf-trange" data-v="${v}">${l}</button>`).join('')}</div>
+    <p class="note">お題練習・n選練習の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません。</p>
+  </section>` : `<section class="block"><h3>出題範囲</h3>
+    <div class="chips" style="margin-bottom:10px">${cfMeta.civs.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${esc(v)}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${esc(v)}</button>`).join('')}</div>
+    <details class="setpick" id="setpick" ${setPickOpen ? 'open' : ''}><summary>収録弾：<b>${allSets ? 'すべて' : setsNone() ? '選択なし' : `${picked.length}弾を選択中`}</b>${gone ? `（いまのデータに無い${gone}弾を含む）` : ''}</summary>
+      <div class="row" style="margin-top:4px"><button class="btn" data-act="qsets-all">すべて選択</button><button class="btn" data-act="qsets-none">すべて解除</button></div>
+      ${!allSets && !picked.length ? '<p class="ng" style="margin:8px 0 0">収録弾を1つ以上選んでください</p>' : ''}
+      <div class="setlist">${sets.map(s => `<label class="check"><input type="checkbox" data-cfset value="${esc(s)}" ${allSets || quizCfg.sets.includes(s) ? 'checked' : ''}>${esc(s)}</label>`).join('') || '<p class="note">収録弾のデータがありません</p>'}</div>
+    </details>
+    <p class="note">文明を選ばなければ全文明から出題します。収録弾は最初はすべて選ばれています（新しい弾から並べています。順は推定です）。</p>
+    ${narrowHTML(quizCfg, 'q')}
+  </section>`}
+  ${countGridHTML()}
+  <section class="block">${levelChecksHTML(true)}
+    <p class="note" style="margin-top:0">モードはどれか1つです（どれも選ばなければ通常）。${FULL_RULE_TEXT}</p></section>
+  ${theme ? `${practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
+  <button class="btn primary big" data-act="cf-start">お題を作る</button>`
+  : `${cfCount.err ? `<p class="ng">${esc(cfErrText(cfCount.err))}</p><button class="btn" data-act="cf-count-retry">数え直す</button>` : ''}
+  <button class="btn primary big" data-act="cf-start" ${total ? '' : 'disabled'}>${cfCount.busy ? '出題できる問題を数えています…' : cfCount.err ? '問題の数を確かめられませんでした' : total ? `${total}枚の中から出題する` : '出題できる問題がありません'}</button>
+  ${total || cfCount.busy || cfCount.err ? '' : '<p class="note">形式を選ぶか、出題範囲を広げてください。</p>'}`}`;
+}
+
+/* 一人用のクイズ（自由入力・4択）。session は CF 版の形（cf:true。お題練習・n選練習は kind:'theme'）。待っている間に別の session に替わったら、届いた応答は捨てる
+   mode（回答方式）・level（上級者・プロ）は開始時の設定。判定はサーバーがトークンの値で行う */
+function cfStart(){
+  if(!cfMeta) return;
+  if(cfCount.busy){ clearTimeout(cfCountTimer); cfCount.key = ''; }  // デバウンス中・数えている途中の数え直しは止める（設定に戻ったら数え直す）
+  if(quizCfg.play !== 'normal'){ cfStartPractice(); return; }
+  const f = cfFormats();
+  if(!f.formats.length) return;
+  session = {cf:true, room:cfRoom(), total:quizCfg.count || Infinity, mode:quizCfg.mode === 'choice' ? 'choice' : 'free', level:levelOf(quizCfg),
+    req:{...f, fw:cleanFw(quizCfg.fw), range:cfRange()}, used:null, idx:0, log:[], q:null, token:null, hint:null, noHint:false, last:null, busy:false, busyKind:'', input:'', err:'', retry:'', notice:false, ended:false,
+    rangeText:rangeLabel(narrowOf(quizCfg))};
+  cfNext();
+}
+// 描き直しても回答欄の入力を残す
+function cfRenderKeep(){ const i = $('#cf-answer'), v = i ? i.value : null; render(); if(v !== null && $('#cf-answer')) $('#cf-answer').value = v; }
+// 次の問題を取る（again が true なら、期限切れなどで同じ番号の問題を取り直す）
+async function cfNext(again = false){
+  const s = session;
+  if(!s || !s.cf || s.kind || s.busy) return;
+  s.busy = true; s.busyKind = 'q'; s.err = ''; s.retry = '';
+  if(!again){ s.q = null; s.token = null; s.notice = false; }
+  quizView = 'question'; render();
+  const live = () => session === s && !s.ended;
+  const body = {room:s.room, n:again ? s.idx - 1 : s.idx, ...s.req, mode:s.mode, level:s.level, lim:0};  // 出し直しは同じ番号（s.idx は出題できたときに進めている）
+  let r = await cfPost('/api/q', s.used ? {...body, used:s.used} : body, live);
+  // 出題済みの一覧（used）の期限切れ・取り違えは、一覧を捨てて1回だけ取り直す
+  if(live() && s.used && (r.err === 'expired' || r.err === 'bad_token')){ s.used = null; r = await cfPost('/api/q', body, live); }
+  if(!live()) return;
+  s.busy = false; s.busyKind = '';
+  const o = r.ok, choices = o && o.q && typeof o.q === 'object' && s.mode === 'choice' ? cfStrs(o.q.choices, 4, 200) : null;
+  if(!o || !o.q || typeof o.q !== 'object' || !own(FMT_LABEL, o.q.fmt) || typeof o.token !== 'string' || typeof o.used !== 'string' || (choices && choices.length < 2)){ s.err = r.err || 'net'; s.retry = s.err === 'empty' ? '' : 'q'; render(); return; }  // 出せる問題が無い（422 empty）は取り直しても同じなので、設定に戻ってもらう
+  s.q = o.q; s.q.choices = choices; s.token = o.token; s.used = o.used; s.hint = null; s.noHint = false;
+  if(!again) s.idx++;
+  render();
+}
+// 回答を送る（空は「わからない」。4択は選んだ名前）。判定の結果はすぐに出し、正解は cfReveal で取る
+async function cfSubmit(val){
+  const s = session;
+  if(!s || !s.cf || s.kind || s.busy || !s.q || quizView !== 'question') return;
+  const input = String(val ?? '').slice(0, MAX_ANSWER);
+  s.busy = true; s.busyKind = 'judge'; s.input = input; s.err = ''; s.retry = ''; s.notice = false; render(); if($('#cf-answer')) $('#cf-answer').value = input;
+  const live = () => session === s && !s.ended;
+  const r = await cfPost('/api/judge', {room:s.room, token:s.token, answer:input}, live);
+  if(!live()) return;
+  s.busy = false; s.busyKind = '';
+  const o = r.ok;
+  if(!o || !own(GRADE, o.g)){
+    // 問題の期限切れ・取り違えは、問題を出し直す（出し直した問題の上に、そのことを1行出す）
+    if(r.err === 'expired' || r.err === 'bad_token'){ s.notice = true; cfNext(true); return; }
+    s.err = r.err || 'net'; s.retry = 'judge'; render(); if($('#cf-answer')) $('#cf-answer').value = input; return;
+  }
+  // 上級者・プロモードの「完答」「完答でない」は msg に入っている（サーバーの levelJudge）。full・half はまとめの数え方に使う
+  const res = {g:o.g, msg:str(o.msg, 300), full:o.full === true, half:o.half === true};
+  const ok = res.g === '◎' || res.g === '○';
+  stats.total++; if(ok) stats.correct++; saveJSON('dmpq-stats', stats);  // カード別の成績（stats.cards）は CF 版では付けない（カードの id を持たない）
+  s.last = {q:s.q, token:s.token, input, res, reveal:null, rerr:'', tries:0};
+  s.log.push(s.last);
+  quizView = 'result'; render();
+  cfReveal(s.last);
+}
+// ヒント（読みの最初の2文字とカードタイプ）。返したトークン（ヒントを使った印つき。◎が○になる）で以後の判定・正解の取得をする
+// 数値当ては 422 no_hint（ボタンを出さないが、来たら隠す）。期限切れ・取り違えは判定と同じく問題を出し直す
+async function cfHint(){
+  const s = session;
+  if(!s || !s.cf || s.kind || s.busy || !s.q || s.hint || s.noHint || s.q.fmt === 'num' || quizView !== 'question') return;
+  s.busy = true; s.busyKind = 'hint'; s.err = ''; s.retry = ''; s.notice = false; cfRenderKeep();
+  const live = () => session === s && !s.ended;
+  const r = await cfPost('/api/hint', {room:s.room, token:s.token}, live);
+  if(!live()) return;
+  s.busy = false; s.busyKind = '';
+  const o = r.ok, h = o && o.hint && typeof o.hint === 'object' ? o.hint : null;
+  if(h && typeof o.token === 'string'){ s.token = o.token; s.hint = {reading:str(h.reading, 20), type:str(h.type, 100)}; }
+  else if(r.err === 'no_hint') s.noHint = true;
+  else if(r.err === 'expired' || r.err === 'bad_token'){ s.notice = true; cfNext(true); return; }
+  else { s.err = r.err || 'net'; s.retry = 'hint'; }
+  cfRenderKeep();
+}
+/* /api/reveal を呼び、425（too_early）なら wait ミリ秒待って取り直す（一人用の問題・お題で共通。段階3c の大会でも使う）
+   st.tries は送った回数（CF_REVEAL_TRIES まで。「もう一度取得する」では呼び出し側が 0 に戻す）。ok(o) が真の応答を受け取ったら {ok:o}、
+   取れなければ {err:コード}（形の違う応答は 'net'）、live が偽になったら null（取り直しをやめる） */
+async function cfRevealLoop(body, live, st, ok){
+  for(;;){
+    const r = await cfPost('/api/reveal', body, live);
+    if(!live()) return null;
+    if(r.ok && ok(r.ok)) return {ok:r.ok};
+    if(r.err === 'too_early' && ++st.tries < CF_REVEAL_TRIES){ await cfSleep((r.wait || 1000) + 200); if(!live()) return null; continue; }
+    return {err:r.ok ? 'net' : r.err || 'net'};
+  }
+}
+// 正解を取る。発行から5秒たつまでは 425（wait ミリ秒待って取り直す）。取れなくても「次の問題」には進める
+// 「次の問題」を押した（s.q が替わった）・「結果を見る」でまとめに移った（結果の画面でなくなった）・終了したら、取り直さない
+async function cfReveal(last){
+  const s = session;
+  if(!s || !s.cf || s.last !== last || last.reveal) return;
+  const live = () => session === s && !s.ended && s.last === last && s.q === last.q && quizView === 'result';
+  last.rerr = ''; cfRevealShow(last);
+  const r = await cfRevealLoop({room:s.room, token:last.token}, live, last, o => typeof o.answer === 'string');
+  if(!r) return;
+  if(r.ok) last.reveal = {answer:str(r.ok.answer, 200), sub:str(r.ok.sub, 200), card:cleanCard(r.ok.card)};
+  else last.rerr = r.err;
+  cfRevealShow(last);
+}
+// 結果画面の正解の欄だけを書き換える（「次の問題」ボタンのフォーカスを動かさない）
+function cfRevealShow(last){
+  const el = $('#cf-correct');
+  if(!el || !session || session.last !== last || quizView !== 'result') return;
+  el.innerHTML = cfCorrectHTML(last);
+  const b = $('#cf-cardbtn'); if(b) b.hidden = !(last.reveal && last.reveal.card);
+}
+const cfCorrectHTML = last => last.reveal ? `<strong>${esc(last.reveal.answer)}</strong><small>${esc(last.reveal.sub)}</small>`
+  : last.rerr ? `<span class="ng">正解を取得できませんでした。</span> <button class="btn ghost" data-act="cf-reveal-retry">もう一度取得する</button>` : '<small>正解を確かめています…</small>';
+// 問題の画面（通常版の questionHTML と同じ並び。読み込み中・判定中はボタンを押せない）
+function cfQuestionHTML(){
+  const s = session, q = s.q;
+  const err = s.err ? `<p class="ng">${esc(cfErrText(s.err))}</p><div class="row">${s.retry ? '<button class="btn primary" data-act="cf-retry">もう一度試す</button>' : '<button class="btn primary" data-act="cf-setup">設定に戻る</button>'}</div>` : '';
+  const bar = qbarHTML(s.idx, s.total, q ? FMT_LABEL[q.fmt] : '', 'cf-finish');
+  if(!q) return `${bar}${s.busy ? '<p class="lead">問題を読み込んでいます…</p>' : ''}${err}`;
+  const dis = s.busy ? 'disabled' : '', wait = s.busyKind === 'judge' ? '判定中…' : '読み込み中…';
+  const answer = s.mode === 'choice'
+    ? `${choicesHTML(Array.isArray(q.choices) ? q.choices : [], 'cf-choose', s.busy)}${s.busy ? `<p class="note">${wait}</p>` : ''}`
+    : `${q.fmt === 'num' ? '' : longNoteHTML()}<div class="answerbox"><label for="cf-answer" class="visually-hidden">回答</label><input id="cf-answer" type="${q.fmt === 'num' ? 'text' : 'search'}" ${q.fmt === 'num' ? 'inputmode="numeric"' : ''} maxlength="${MAX_ANSWER}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.fmt === 'num' ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="cf-submit" ${dis}>${s.busy ? wait : '回答'}</button></div>`;
+  const hint = q.fmt === 'num' || s.hint ? '<span></span>' : s.noHint ? '<small>この問題にはヒントがありません</small>'
+    : `<button class="btn ghost" data-act="cf-hint" ${dis}>ヒントを見る（最高評価が○になります）</button>`;
+  return `${bar}
+  ${s.notice && !s.busy && !s.err ? '<p class="note">問題を確かめられなかったので、新しい問題を出しました。</p>' : ''}
+  <div class="clue">${clueHTML(q)}${s.hint ? `<p class="hint">ヒント：${hintTextHTML(s.hint.reading, s.hint.type)}</p>` : ''}</div>
+  ${answer}
+  ${err}
+  <div class="subacts">${hint}<button class="btn ghost" data-act="cf-skip" ${dis}>わからない</button></div>`;
+}
+function cfResultHTML(){
+  const s = session, {input, res} = s.last;
+  const isLast = s.idx >= s.total, card = s.last.reveal && s.last.reveal.card;
+  return `
+  ${resultHeadHTML(res)}
+  <dl class="answer"><dt>あなた</dt><dd>${input.trim() ? esc(input) : '（回答なし）'}</dd><dt>正解</dt><dd id="cf-correct">${cfCorrectHTML(s.last)}</dd></dl>
+  <div class="row"><button class="btn primary" data-act="cf-next" id="nextbtn" ${s.busy ? 'disabled' : ''}>${isLast ? '結果を見る' : '次の問題'}</button><button class="btn" data-act="cf-card" id="cf-cardbtn" ${card ? '' : 'hidden'}>カードを見る</button></div>`;
+}
+// まとめ（summaryHTML と同じ数え方。上級者の完答でない正解は半分。復習したいカードはカードデータが要るので出さない）
+function cfSummaryHTML(){
+  return `
+  ${summaryScoreHTML(session.log, session.level)}
+  <div class="row"><button class="btn primary" data-act="cf-start">同じ設定でもう一度</button><button class="btn" data-act="cf-setup">設定に戻る</button></div>`;
+}
+
+/* お題練習・n選練習（通常版の startPractice・nextPracticeTheme・practiceAnswer に当たる）
+   session は {cf:true, kind:'theme', nsen, ...}。お題 s.cur は通常版と同じ形（theme.text・n・log・used・found・score・endsAt・closed）に、
+   トークン token、お題で出た答えの使用済みトークン ua、判定中 busy、有効な答えの取得 rv を足したもの。used は答えたカードの skId（reveal の skId と突き合わせる）
+   画面は通常版の quizView（tquestion・tresult・tsummary）と関数を使い、お題を取っている間だけ tload。制限時間・タブの切り替え・終える操作は通常版と同じく closePracticeTheme */
+function cfStartPractice(){
+  const range = cfThemeRange();
+  practiceError = '';
+  session = {cf:true, kind:'theme', nsen:quizCfg.play === 'nsen', room:cfRoom(), range, total:quizCfg.count || Infinity, time:quizCfg.time, idx:0, themes:[], cur:null, out:false,
+    tused:null, busy:false, err:'', ended:false, level:levelOf(quizCfg), rangeText:range === 'nexcl' ? '出題範囲：特殊なカードを除く' : ''};
+  cfThemeNext();
+}
+// 次のお題を取る。答えの数は通常版のお題練習と同じ（lo 10。hi はサーバーが決める）、n選は 3〜10。出したお題は使用済みトークン（ut）で往復する
+async function cfThemeNext(){
+  const s = session;
+  if(!s || !s.cf || s.kind !== 'theme' || s.busy || s.ended) return;
+  s.busy = true; s.err = ''; s.cur = null; quizView = 'tload'; render();
+  const live = () => session === s && !s.ended;
+  const body = {room:s.room, n:s.idx, range:s.range, kind:s.nsen ? 'nsen' : 'theme', lim:s.nsen ? 0 : s.time};
+  if(!s.nsen) body.lo = 10;
+  let r = await cfPost('/api/theme', s.tused ? {...body, used:s.tused} : body, live);
+  // 出したお題の一覧（ut）の期限切れ・取り違えは、一覧を捨てて1回だけ取り直す
+  if(live() && s.tused && (r.err === 'expired' || r.err === 'bad_token')){ s.tused = null; r = await cfPost('/api/theme', body, live); }
+  if(!live()) return;
+  s.busy = false;
+  const o = r.ok, th = o && o.theme && typeof o.theme === 'object' ? o.theme : null;
+  if(!th || typeof th.text !== 'string' || !Number.isInteger(th.total) || th.total < 1 || typeof o.token !== 'string' || typeof o.used !== 'string'){
+    // 作れない（422 empty）：最初のお題なら設定画面にエラーを出し、途中ならそこで終えて結果を出す（通常版と同じ）
+    if(r.err === 'empty'){
+      if(!s.themes.length){ session = null; practiceError = `答えが十分にあるお題を作れませんでした。${s.range === 'nexcl' ? '出題範囲を「すべてのカード」にしてください。' : ''}`; quizView = 'setup'; render(); return; }
+      s.out = true; quizView = 'tsummary'; render(); return;
+    }
+    s.err = r.err || 'net'; render(); return;
+  }
+  s.tused = o.used; s.idx++;
+  s.cur = {theme:{text:str(th.text, 500)}, token:o.token, n:Math.min(th.total, 1000), log:[], used:new Set(), found:[], score:0, ua:null, busy:false, err:'', rv:null,
+    endsAt:s.nsen ? Infinity : Date.now() + s.time * 1000, closed:false};
+  quizView = 'tquestion'; render();
+}
+// お題を取れなかったときの文（期限切れ・取り違えなどは「お題を作れませんでした」。通信エラー・混み合いは共通の文）
+const cfThemeLoadErrText = code => code === 'net' || code === 'rate_limited' ? cfErrText(code) : 'お題を作れませんでした。もう一度試すか、終了してください。';
+// お題を取っている間（と失敗）の画面
+function cfThemeLoadHTML(){
+  const s = session;
+  return `
+  ${practiceBarHTML({...s, idx:s.idx + 1})}
+  ${s.err ? `<p class="ng">${esc(cfThemeLoadErrText(s.err))}</p><div class="row"><button class="btn primary" data-act="cf-tretry">もう一度試す</button></div>` : '<p class="lead">お題を作っています…</p>'}`;
+}
+// 1回の回答（通常版の practiceAnswer に当たる）。判定は1件ずつ順に送る（track:true。前の応答の ua を次に渡す。並べて送ると片方の結果が消える）
+// 判定中は次の回答を受け付けない（入力欄は送ったときに空にするので、続けて打った内容は残る）。点数は通常版と同じく BASE_PTS（上級者の完答でない答えは半分）。n選練習は点数なし
+// 通常版と同じく、締め切り（制限時間・終える・タブの切り替え）のあとに送ろうとした回答は数えない。送った時点（sentAt）でお題が開いていた回答は、
+// 応答が届く前にお題が閉じても数える（通常版は判定がその場で終わるので、締め切り前の回答はすべて数える）。次のお題に進んだ・終了したあとに届いた判定は捨てる（判定中は「次のお題」を受け付けない）
+async function cfThemeAnswer(text){
+  const s = session, t = s && s.cf && s.kind === 'theme' && quizView === 'tquestion' ? s.cur : null;
+  if(!t || t.closed || t.busy) return;
+  if(Date.now() >= t.endsAt){ closePracticeTheme(); render(); return; }
+  text = String(text ?? '').slice(0, MAX_ANSWER);
+  if(!text.trim()) return;  // 空欄の回答は数えない
+  t.busy = true; t.err = '';
+  const sentAt = Date.now();
+  const i = $('#pr-answer'); if(i) i.value = '';  // render は入力中の内容を残すので、先に空にする
+  render();
+  const live = () => session === s && !s.ended && s.cur === t;
+  const body = {room:s.room, token:t.token, answers:[{text, lv:s.level}], track:true, pts:!s.nsen};
+  const r = await cfPost('/api/theme/judge', t.ua ? {...body, used:t.ua} : body, live);
+  t.busy = false;
+  if(!live() || sentAt >= t.endsAt){ if(live()) render(); return; }  // sentAt は締め切り前（送る前に確かめている）。念のため時間切れの後なら数えない
+  const o = r.ok, x = o && Array.isArray(o.results) && o.results[0] && typeof o.results[0] === 'object' ? o.results[0] : null;
+  if(!x || !own(GRADE, x.g) || typeof o.used !== 'string'){
+    t.err = r.err || 'net'; keepScroll('.setlist', render);
+    const el = $('#pr-answer'); if(el && !el.value) el.value = text;  // 送れなかった回答を入力欄に戻す（続けて打っていなければ）
+    return;
+  }
+  const valid = x.valid === true && typeof x.skId === 'string' && x.skId.length > 0;
+  const res = {g:x.g, msg:str(x.msg, 300), half:x.half === true};
+  const pts = valid && !s.nsen ? halfPts(BASE_PTS[res.g], res) : 0;
+  t.ua = o.used;
+  if(valid){ t.used.add(x.skId.slice(0, 64)); if(s.nsen) t.found.push(str(x.label, 200) || text); }  // 表示名が無ければ答えた文字列
+  t.score += pts;
+  t.log.push({input:text, g:res.g, pts, msg:res.msg, valid});
+  if(s.nsen && t.used.size >= t.n) closePracticeTheme();  // n選は全部出たらお題を終える（閉じたあとに届いたときは閉じたまま）
+  keepScroll('.setlist', render);  // お題の結果の画面では、✓・件数・履歴を描き直す
+}
+// 回答欄の下の表示（判定中・失敗）
+const cfThemeExtraHTML = t => t.busy ? '<p class="note">判定中…</p>' : t.err ? `<p class="ng">${esc(cfThemeErrText(t.err))}</p>` : '';
+// 終わったお題の有効な答え（reveal kind:'theme'）。お題の結果の画面を描いたあと（render の最後）に1回だけ取り始める。425 は wait のあとに取り直す（5回まで）
+// 次のお題に進んだ・まとめに移った・終了したら取り直さない
+async function cfThemeReveal(t){
+  const s = session;
+  if(!s || !s.cf || s.kind !== 'theme' || !t || !t.closed || t.rv) return;
+  t.rv = {list:null, err:'', tries:0};
+  const live = () => session === s && !s.ended && s.cur === t && quizView === 'tresult';
+  const r = await cfRevealLoop({room:s.room, token:t.token, kind:'theme'}, live, t.rv, o => Array.isArray(o.examples));
+  if(!r) return;
+  if(r.ok) t.rv.list = r.ok.examples.filter(e => e && typeof e === 'object' && typeof e.label === 'string' && typeof e.skId === 'string').slice(0, THEME_EXAMPLES).map(e => [str(e.label, 200), e.skId.slice(0, 64)]);
+  else t.rv.err = r.err;
+  keepScroll('.setlist', render);
+}
+// practiceResultHTML に渡す有効な答え（取れるまでは「確かめています」、取れなければ「もう一度取得する」）
+// お題が閉じたあとに判定の応答が失敗で届いたとき（閉じる前の失敗も）は、数えていないことを1行出す。判定中は「次のお題」を押せない
+const cfThemeEx = t => ({list:t.rv && t.rv.list, note:t.rv && t.rv.err ? '<p class="ng">有効な答えを取得できませんでした。</p><button class="btn ghost" data-act="cf-trv-retry">もう一度取得する</button>' : '<p class="note">有効な答えを確かめています…</p>',
+  busy:t.busy, err:t.err ? '<p class="ng">判定できなかった回答があります（数えていません）。</p>' : ''});
+function cfQuizHTML(){
+  if(quizView === 'setup' || !session || !session.cf) return cfSetupHTML();
+  if(session.kind === 'theme'){
+    const t = session.cur;
+    if(quizView === 'tsummary') return practiceSummaryHTML();
+    if(quizView === 'tquestion' && t) return practiceQuestionHTML(cfThemeExtraHTML(t));
+    if(quizView === 'tresult' && t) return practiceResultHTML(cfThemeEx(t));
+    return cfThemeLoadHTML();
+  }
+  if(quizView === 'question') return cfQuestionHTML();
+  if(quizView === 'result' && session.last) return cfResultHTML();
+  return cfSummaryHTML();
+}
+// CF 版の操作。クリックの data-act を通常版より先に受ける（通常版の関数はカードデータを使うので、お題練習の pr- などもここで受ける）。扱ったら true
+function cfAct(act, t){
+  const s = session && session.cf ? session : null, th = s && s.kind === 'theme' ? s : null, qs = s && !s.kind ? s : null;
+  switch(act){
+    case 'cf-meta-retry': cfLoadMeta(); return true;
+    case 'cf-count-retry': cfCount.key = ''; render(); return true;
+    case 'cf-start': case 'pr-again': cfStart(); window.scrollTo(0, 0); return true;
+    case 'cf-trange': if(t.dataset.v === 'all' || t.dataset.v === 'nexcl'){ quizCfg.themeRange = t.dataset.v; practiceError = ''; saveCfg(); render(); } return true;
+    case 'cf-submit': cfSubmit($('#cf-answer') ? $('#cf-answer').value : ''); return true;
+    case 'cf-choose': { const i = Number(t.dataset.i); if(qs && qs.q && Array.isArray(qs.q.choices) && Number.isInteger(i) && i >= 0 && i < qs.q.choices.length) cfSubmit(qs.q.choices[i]); } return true;
+    case 'cf-skip': cfSubmit(''); return true;
+    case 'cf-hint': cfHint(); return true;
+    case 'cf-retry': if(!qs) return true;
+      if(qs.retry === 'q') cfNext(!!qs.q);
+      else if(qs.retry === 'judge') cfSubmit(qs.mode === 'choice' ? qs.input : $('#cf-answer') ? $('#cf-answer').value : '');
+      else if(qs.retry === 'hint') cfHint();
+      return true;
+    case 'cf-reveal-retry': if(qs && qs.last && qs.last.rerr && !qs.last.reveal){ qs.last.tries = 0; cfReveal(qs.last); } return true;  // 取得中（rerr が空）は押しても重ねて取らない
+    case 'cf-next': if(!qs || qs.busy) return true; if(qs.idx >= qs.total){ quizView = 'summary'; render(); } else cfNext(); window.scrollTo(0, 0); return true;
+    case 'cf-finish': if(qs){ qs.ended = true; quizView = qs.log.length ? 'summary' : 'setup'; render(); window.scrollTo(0, 0); } return true;
+    case 'cf-setup': case 'to-setup': if(s) s.ended = true; quizView = 'setup'; render(); window.scrollTo(0, 0); return true;
+    case 'cf-card': if(qs && qs.last && qs.last.reveal && qs.last.reveal.card) showSheet(cardBodyHTML(qs.last.reveal.card)); return true;
+    // お題練習・n選練習（画面は通常版の関数なので data-act は pr- のまま）
+    case 'pr-submit': cfThemeAnswer($('#pr-answer') ? $('#pr-answer').value : ''); return true;
+    case 'pr-end': if(th && quizView === 'tquestion'){ closePracticeTheme(); render(); window.scrollTo(0, 0); } return true;
+    case 'pr-next': if(th && !th.busy && !(th.cur && th.cur.busy)){ if(th.idx >= th.total){ quizView = 'tsummary'; render(); } else cfThemeNext(); window.scrollTo(0, 0); } return true;
+    case 'pr-finish': if(th){ closePracticeTheme(); th.ended = true; quizView = th.themes.length ? 'tsummary' : 'setup'; render(); window.scrollTo(0, 0); } return true;
+    case 'cf-tretry': if(th && !th.busy && quizView === 'tload') cfThemeNext(); return true;
+    case 'cf-trv-retry': if(th && th.cur && th.cur.rv && th.cur.rv.err){ th.cur.rv = null; render(); } return true;
+    // 大会（主催者）：再試行・正解なしで進める・大会を終える・正解のカード・お題の出題範囲（2択）
+    case 'cf-hretry': cfHostRetry(); return true;
+    case 'cf-hskip': cfHostSkipReveal(); return true;
+    case 'cf-hjskip': cfHostSkipJudge(); return true;
+    case 'cf-hrejudge': cfHostRejudge(); return true;
+    case 'cf-hend': cfHostEnd(); return true;
+    case 'cf-hcard': if(host && host.phase === 'reveal' && host.q && host.q.rv && host.q.rv.card) showSheet(cardBodyHTML(host.q.rv.card)); return true;
+    case 'cf-ptrange': if(t.dataset.v === 'all' || t.dataset.v === 'nexcl'){ partyCfg.themeRange = t.dataset.v; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby') host.cfg.themeRange = t.dataset.v; render(); if(host && $('details.panel')) $('details.panel').open = true; } return true;
+  }
+  return false;
+}
+
+/* ===== CF 版（段階3c）：大会（normal・dobon・kabu・five・nsen）を主催者のブラウザが API で出題・判定する =====
+   参加者は今までどおり PeerJS で主催者とだけ通信し、API を呼ばない・カードデータを持たない（参加者に送る形は通常版と同じ。stateFor）。
+   主催者の API の状態は host.cf（cfHostInit）。トークン（問題・お題・使用済み）は host.cf・host.q・host.turn にだけ置き、参加者には送らない。部屋コード（room）は PeerJS の部屋コード
+   - 出題（cfHostNextQ。通常版の hostNextQ に当たる）：normal・dobon は /api/q（used は uq）、kabu・five・nsen は /api/theme（used は ut）。番号（host.idx）は出題できてから進める
+   - 締め切り（cfHostClose → cfHostCloseRun → cfHostFinish。通常版の closeQuestion・kabuResults に当たる）：締め切った時点の回答で固定し（phase は question のまま、
+     host.cf.closing で回答・書き直しを受け付けない）、normal・dobon は /api/party/judge（3件ずつ）、kabu は /api/theme/judge（2件ずつ・track:false。被りは skId で数える）で並べて判定し、
+     /api/reveal で正解・有効な答えを取ってから正解発表にする（点数・失格もここで付ける）
+   - five（cfFiveAnswer。fiveAnswer に当たる）は順番の人だけが答えるので1件ずつ（track:true。お題で出た答えの ua を往復し、既出の文はサーバーの dupMsg）。
+     nsen（cfNsenAnswer。nsenAnswer に当たる）は並べて送り（track:false）、既出（二重発見）は主催者が skId で数え、既出の文は label で作る
+   - 点数は判定の応答（g・half・full）と、主催者が回答を受け取った時刻（hostElapsed）で数える（参加者の送る点数・印・時刻は使わない）。判定中に締め切りが来たら、応答を待ってから閉じる
+   - 通信エラー（1102 を含む）・429（自動で3回送り直したあと）は主催者の画面に再試行を出す。判定の expired・bad_token は新しい問題を出し直す（番号と問題数を1つ進める）。422 empty は通常版と同じく、最初の問題ならロビーに戻し、途中なら大会を終える
+   参加者には API の応答の本文・トークンを送らない（決まった文だけ） */
+const CF_PARTY_JUDGE_MAX = 3, CF_THEME_JUDGE_MAX = 2, CF_JUDGE_PAR = 4;  // まとめ判定の1回の件数（API の上限 judgeMax・themeJudgeMax）と、同時に送る要求の数
+const CF_THEME_LO_MAX = 30, CF_LIM_MAX = 3600;  // /api/theme の lo の上限、/api/q・/api/theme の lim（秒）の上限
+const CF_NO_REVEAL = '（正解を取得できませんでした）', CF_NO_EX = '（有効な答えを取得できませんでした）';
+const CF_RETRY_NOTICE = '判定できませんでした。もう一度答えてください', CF_BUSY_NOTICE = '判定中です。少し待ってから答えてください', CF_SENT_NOTICE = 'その答えはもう送っています', CF_LIMIT_NOTICE = 'このお題ではこれ以上答えられません';  // 参加者への知らせ（cleanState で50文字まで）
+const CF_NSEN_QMAX = MAX_PLAYERS * 2;  // n選の判定を待つ回答・判定できなかった回答の上限（超えた回答は捨てて本人に知らせる。API を使いすぎないように）
+const CF_NSEN_JUDGE_MAX = 60;  // n選で1人が1お題に API へ送れる回答の数（主催者の再判定は数えない）
+// 部屋を作ったとき：初心者モード（カード名の候補はカードデータが要る）を使わない。gen は出題ごとに進め、古い応答を捨てる
+function cfHostInit(h){
+  h.cfg.beg = false;
+  h.cfg.themeRange = cfPartyThemeRange(h.cfg);
+  h.cf = {gen:0, busy:'', closing:false, close:null, err:'', retry:'', reissue:false, notice:'', dropped:0, used:null, tused:null, req:null};
+}
+// 回答を受け付けない間（出題し直し中・出題の失敗の再試行待ち・締め切って判定中・判定中の回答を待って閉じる途中）
+const cfHostLocked = () => !!(host && host.cf && (host.cf.closing || host.cf.busy || host.cf.retry === 'q' || (host.nsen && host.nsen.cfClose) || (host.turn && host.turn.cfClose)));
+// お題の出題範囲（all・nexcl。cfThemeRanges の共通部分から。保存は partyCfg.themeRange（dmpq-party@CF））
+const cfPartyThemeRange = cfg => { const l = cfThemeRanges(); return l.some(([v]) => v === cfg.themeRange) ? cfg.themeRange : l[0][0]; };
+const cfHostRangeText = game => THEME_GAMES.includes(game) ? (host.cfg.themeRange === 'nexcl' ? '出題範囲：特殊なカードを除く' : '') : rangeLabel(partyNarrow());
+const cfRangeShort = cfg => THEME_GAMES.includes(gameOf(cfg)) ? (cfPartyThemeRange(cfg) === 'nexcl' ? '・特殊なカードを除く' : '') : narrowOf(cfg) ? '・範囲を絞る' : '';
+// 大会の設定の出題範囲：お題の形式は2択、normal・dobon はクイズタブの文明・収録弾に加えて絞り込み（通常版と同じ narrowHTML）
+function cfPartyRangeHTML(cfg){
+  if(!THEME_GAMES.includes(gameOf(cfg))){
+    return `<h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
+    ${narrowHTML(cfg, 'p')}`;
+  }
+  const v = cfPartyThemeRange(cfg);
+  return `<h3 style="margin-top:12px">出題範囲</h3><div class="seg">${cfThemeRanges().map(([k, l]) => `<button class="${v === k ? 'on' : ''}" data-act="cf-ptrange" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    <p class="note">お題の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません（一人用の設定とは別です）。</p>`;
+}
+// 部屋を作る画面（通常版の partySetupHTML の主催者の部分。出題範囲の枚数は数えない。カードデータの受け渡しは無い）
+function cfPartySetupHTML(join){
+  const g = gameOf(partyCfg), theme = THEME_GAMES.includes(g), f = cfFormats().formats;
+  const meta = cfMeta ? '' : cfMetaBusy || !cfMetaErr ? '<p class="lead">問題の設定を読み込んでいます…</p>'
+    : `<p class="ng">${esc(cfErrText(cfMetaErr))}</p><button class="btn primary" data-act="cf-meta-retry">もう一度読み込む</button>`;
+  const range = theme ? (cfPartyThemeRange(partyCfg) === 'nexcl' ? '特殊なカードを除く' : 'すべてのカード') : rangeLabel(partyNarrow()).replace(/^出題範囲：/, '') || 'すべてのカード';
+  const ok = !!cfMeta && (theme || f.length > 0);
+  return `
+  <h2>クイズ大会</h2><p class="lead">主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。</p>
+  ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
+  <section class="block panel"><h3>部屋を作る（主催者）</h3>
+    ${meta}
+    <p style="font-size:14px">${theme ? '' : `出題形式：${esc(f.map(k => FMT_LABEL[k]).join('、') || '未選択')}<br>`}出題範囲：${esc(range)}${theme ? '' : '　<button class="btn ghost" data-act="goto-quiz" style="min-height:32px">クイズタブで変更</button>'}</p>
+    ${partyCfgHTML(partyCfg)}
+    <button class="btn primary big" data-act="host-create" ${ok ? '' : 'disabled'}>部屋を作る</button>
+    ${cfMeta && !ok ? '<p class="note">クイズタブで出題形式を選んでください。</p>' : ''}
+  </section>
+  ${join}`;
+}
+// 開始の準備（hostStart から）。normal・dobon は形式・重み・範囲を固め、出題済み・出したお題の一覧を空にする。出せないときは false
+function cfHostStartPrep(game){
+  const c = host.cf;
+  if(c.busy || c.closing) return false;
+  if(!THEME_GAMES.includes(game)){
+    const f = cfFormats();
+    if(!f.formats.length){ partyError = '出題できる問題がありません。クイズタブで形式や範囲を見直してください。'; render(); return false; }
+    c.req = {...f, fw:cleanFw(host.cfg.fw), range:{...cfRange(), narrow:partyNarrow()}};
+  }
+  host.cfg.themeRange = cfPartyThemeRange(host.cfg);
+  c.used = null; c.tused = null; c.notice = ''; c.err = ''; c.retry = '';
+  return true;
+}
+// 同時に n 個まで実行する（tasks は Promise を返す関数。結果は同じ順）
+async function cfPool(tasks, n){
+  const out = new Array(tasks.length); let i = 0;
+  await Promise.all(Array.from({length:Math.min(n, tasks.length)}, async () => { while(i < tasks.length){ const k = i++; out[k] = await tasks[k](); } }));
+  return out;
+}
+// 判定の応答の1件を確かめて取り出す（party/judge・theme/judge）
+const cfPartyRes = x => ({g:x.g, msg:str(x.msg, 300), half:x.half === true, full:x.full === true});
+const cfThemeRes = x => { const sk = typeof x.skId === 'string' ? x.skId.slice(0, 64) : ''; return {g:x.g, msg:str(x.msg, 300), half:x.half === true, valid:x.valid === true && sk.length > 0, skId:sk, label:str(x.label, 200)}; };
+const cfResOk = x => !!x && typeof x === 'object' && own(GRADE, x.g);
+// reveal（kind:'theme'）の有効な答え → [表示名, skId]
+const cfExamples = list => list.filter(e => e && typeof e === 'object' && typeof e.label === 'string' && typeof e.skId === 'string').slice(0, THEME_EXAMPLES).map(e => [str(e.label, 200), e.skId.slice(0, 64)]);
+// n選の既出の文（主催者はカードデータを持たないので、判定の応答の label で作る）
+const cfDupText = (label, prev) => `「${label}」は既出${prev && prev !== label ? `（「${prev}」と同じ答え）` : ''}`;
+
+/* 出題（hostNextQ に当たる）。reissue は判定の expired・bad_token のあとの出し直し（番号と問題数を1つ進める。参加者の画面は番号が変わったときに描き直すため）
+   取れなかったら主催者の画面に再試行（cf-hretry）と「終了して結果を見る」（cf-hend。始める前は「ロビーに戻る」）を出す。422 empty は通常版と同じく、最初ならロビーに戻し、途中なら大会を終える */
+async function cfHostNextQ(reissue = false){
+  const me = host; if(!me || !me.cf || me.cf.busy) return;
+  const c = me.cf, gen = ++c.gen, game = gameOf(me.cfg), theme = THEME_GAMES.includes(game);
+  hostStopNext();
+  c.busy = 'q'; c.err = ''; c.retry = ''; c.reissue = reissue; c.closing = false; c.close = null;
+  if(!reissue) c.notice = '';
+  if(tab === 'party') render();
+  const live = () => host === me && c.gen === gen;
+  const n = me.idx + 1, online = [...me.players.values()].filter(p => p.online).length;
+  let r;
+  if(theme){
+    // 答えの数の目標は通常版と同じ（lo＝max(10, オンラインの人数)。n選は API が 3〜10）。制限時間はトークンの期限に入るだけ
+    const body = {room:me.code, n, range:cfPartyThemeRange(me.cfg), kind:game === 'nsen' ? 'nsen' : 'theme', lim:game === 'nsen' ? 0 : Math.min(CF_LIM_MAX, game === 'five' ? FIVE_SEC * Math.max(1, online) : me.cfg.time)};
+    if(game !== 'nsen') body.lo = Math.min(CF_THEME_LO_MAX, Math.max(10, online));
+    r = await cfPost('/api/theme', c.tused ? {...body, used:c.tused} : body, live);
+    if(live() && c.tused && (r.err === 'expired' || r.err === 'bad_token')){ c.tused = null; r = await cfPost('/api/theme', body, live); }  // 出したお題の一覧の期限切れ・取り違えは捨てて1回だけ取り直す
+  } else {
+    const body = {room:me.code, n, ...c.req, mode:me.cfg.mode === 'choice' ? 'choice' : 'free', lim:Math.min(CF_LIM_MAX, me.cfg.time)};  // 上級者・プロは回答ごとに party/judge の lv で渡す
+    r = await cfPost('/api/q', c.used ? {...body, used:c.used} : body, live);
+    if(live() && c.used && (r.err === 'expired' || r.err === 'bad_token')){ c.used = null; r = await cfPost('/api/q', body, live); }
+  }
+  if(!live()) return;
+  c.busy = '';
+  const o = r.ok;
+  let th = null, q = null;
+  if(o && typeof o.token === 'string' && typeof o.used === 'string'){
+    if(theme){ const x = o.theme; if(x && typeof x === 'object' && typeof x.text === 'string' && Number.isInteger(x.total) && x.total >= 1) th = {text:str(x.text, 500), total:Math.min(x.total, 1000)}; }
+    else if(o.q && typeof o.q === 'object' && own(FMT_LABEL, o.q.fmt)){
+      q = cleanQ(o.q);  // 参加者に送る問題（通常版の publicQ と同じ項目。型と長さをそろえる）
+      if(me.cfg.mode === 'choice'){ q.choices = cfStrs(o.q.choices, 4, 200); if(q.choices.length < 2) q = null; } else q.choices = null;
+    }
+  }
+  if(!th && !q){
+    if(r.err === 'empty'){
+      if(!me.idx){ me.phase = 'lobby'; c.notice = ''; partyError = !theme ? '出題できる問題がありません。クイズタブで形式や範囲を見直してください。' : game === 'nsen' ? `答えが${NSEN_LO}〜${NSEN_HI}種類のお題を作れませんでした。出題範囲を見直してください。` : '人数に対して答えが十分にあるお題を作れませんでした。出題範囲を広げてください。'; hostSync(); return; }
+      me.themeOut = true; me.phase = 'final'; partyError = theme ? 'これ以上お題を作れなかったため、大会を終えました。' : 'これ以上問題を出せなかったため、大会を終えました。'; hostSync(); return;
+    }
+    c.err = r.err || 'net'; c.retry = 'q'; if(tab === 'party') render(); return;
+  }
+  me.idx = n; if(reissue) me.total++;
+  c.dropped = 0;
+  me.answers = new Map(); me.results = null; me.turn = null; me.nsen = null; me.kabuGrace = null; me.pausedMs = 0; me.examples = null;
+  for(const p of me.players.values()) p.rewrites = 0;  // かぶっちゃやーよの書き直しの回数は問題ごと
+  if(theme){
+    c.tused = o.used;
+    me.q = {fmt:'theme', theme:th, token:o.token, rvEx:null}; me.pub = null;
+    const onl = [...me.players.values()].filter(p => p.online);
+    if(game === 'five'){
+      // 順番・共有の時間・チームの持ち時間は通常版の hostNextQ と同じ。ua はお題で出た答えの使用済みトークン（track:true で往復）
+      const dur = FIVE_SEC * onl.length * 1000, tn = hostTeamN();
+      me.turn = {order:shuffle(onl.map(p => p.pid)), i:-1, log:[], used:new Set(), found:[], seq:0, mine:new Map(), dur, ua:null, cfBusy:false, cfFail:null, cfClose:false};
+      if(tn){ const total = Array.from({length:tn}, (_, k) => FIVE_SEC * 1000 * onl.filter(p => p.team === k).length); me.turn.tt = {total, left:total.slice(), active:-1, at:Date.now()}; }
+      me.startedAt = Date.now(); me.endsAt = tn ? Infinity : me.startedAt + dur;
+      me.phase = 'question'; fiveAdvance(); return;
+    }
+    if(game === 'nsen'){
+      // cfQ は判定を待つ回答、cfInflight は送っている要求の数、cfFails は判定できなかった回答（主催者の再試行で送り直す）、cfClose は応答を待って閉じる印
+      // cfSent は人ごとの送った回答（norm を通した値。同じ回答を API に送り直さない）、cfCount は人ごとの API に送った回答の数（CF_NSEN_JUDGE_MAX まで）
+      me.nsen = {found:[], cfQ:[], cfInflight:0, cfFails:[], cfErr:'', cfClose:false, cfSent:new Map(), cfCount:new Map()};
+      for(const p of me.players.values()) p.nlast = null;
+      me.startedAt = Date.now(); me.endsAt = Infinity;
+      me.phase = 'question'; hostSync(); return;
+    }
+  } else {
+    c.used = o.used;
+    me.q = {fmt:q.fmt, field:q.field, token:o.token, rv:null}; me.pub = q;
+  }
+  me.startedAt = Date.now(); me.endsAt = me.startedAt + me.cfg.time * 1000;
+  me.phase = 'question'; hostSync();
+}
+// 判定の expired・bad_token：回答を捨てて新しい問題を出す（主催者の画面にそのことを1行出す）
+function cfHostReissue(){
+  const c = host.cf, theme = THEME_GAMES.includes(gameOf(host.cfg));
+  c.busy = ''; c.closing = false; c.close = null;
+  host.endsAt = Math.min(host.endsAt, Date.now());  // 古い問題・お題はもう受け付けない（出し直しに失敗しても）
+  c.notice = theme ? 'お題を確かめられなかったので、新しいお題を出しました。' : '問題を確かめられなかったので、新しい問題を出しました。';
+  cfHostNextQ(true);
+}
+/* 締め切り（closeQuestion から）。ファイブボンバーの判定中・n選の判定中の回答があれば、応答を待ってから閉じる（受け取った時点では締め切り前の回答）
+   ファイブボンバーのチームの持ち時間のボーナスは、締め切った時点の残りで数える（通常版の closeQuestion と同じ） */
+function cfHostClose(){
+  const me = host, c = me && me.cf; if(!c || c.closing || c.busy) return;
+  const game = gameOf(me.cfg), t = me.turn, n = me.nsen;
+  if(game === 'five' && t && t.cfBusy){ t.cfClose = true; return; }
+  if(game === 'nsen' && n && (n.cfInflight > 0 || n.cfQ.length)){ n.cfClose = true; return; }
+  c.closing = true; c.err = ''; c.retry = '';
+  // ファイブボンバー・n選の判定できなかった回答は、締め切ったら送り直さない（数えない。件数だけ正解発表で主催者に出す）
+  c.dropped = (t && t.cfFail ? 1 : 0) + (n ? n.cfFails.length : 0);
+  if(t) t.cfFail = null;
+  if(n){ n.cfFails = []; n.cfErr = ''; }
+  me.kabuGrace = null; me.endsAt = Math.min(me.endsAt, Date.now());
+  const k = {game, dur:me.cfg.time * 1000, step:'judge', jobs:[], results:null, rvSt:{tries:0}, rv:null, rvDone:false};
+  if(game === 'five'){
+    k.results = t ? t.log.slice() : [];  // 点数は付けない（有効な回答の数は cfFiveAnswer で数えてある）
+    const tt = t && t.tt;
+    if(tt){
+      fiveTick(t); tt.active = -1; me.teamBonus = me.teamBonus || new Array(TEAM_MAX).fill(0);
+      const on = new Set([...me.players.values()].filter(p => p.online).map(p => p.team));
+      tt.left.forEach((ms, i) => { if(on.has(i)) me.teamBonus[i] = (me.teamBonus[i] || 0) + Math.floor(ms / 1000); });
+    }
+  } else if(game !== 'nsen'){
+    // 判定する人（通常版の closeQuestion・kabuResults と同じ）。回答は主催者が受け取ったもの（ms は受け取った時刻の経過）、lv は主催者が持っている各人のモード
+    const dobon = game === 'dobon';
+    k.jobs = [...me.players.values()].filter(p => dobon ? !p.out : (p.online || me.answers.has(p.pid))).map(p => ({pid:p.pid, a:me.answers.get(p.pid) || null, lv:levelOf(p), res:null}));
+  }
+  c.close = k;
+  cfHostCloseRun();
+}
+// 判定（まだのものだけ）と正解・有効な答えの取得。再試行（cf-hretry）でも呼ぶ。終わったら cfHostFinish
+async function cfHostCloseRun(){
+  const me = host, c = me && me.cf, k = c && c.close; if(!k || !c.closing) return;
+  const gen = c.gen, live = () => host === me && c.gen === gen && c.close === k;
+  const theme = THEME_GAMES.includes(k.game);
+  c.err = ''; c.retry = '';
+  k.jobs = k.jobs.filter(j => me.players.has(j.pid));  // 判定の間に除外された人は送り直さない（結果にも入れない）
+  const todo = k.jobs.filter(j => j.a && !j.res);
+  if(todo.length){
+    k.step = 'judge'; if(tab === 'party') render();
+    const size = theme ? CF_THEME_JUDGE_MAX : CF_PARTY_JUDGE_MAX, chunks = [];
+    for(let i = 0; i < todo.length; i += size) chunks.push(todo.slice(i, i + size));
+    const token = me.q.token;
+    const rs = await cfPool(chunks.map(ch => () => {
+      const answers = ch.map(j => ({text:j.a.text, lv:j.lv}));
+      return theme ? cfPost('/api/theme/judge', {room:me.code, token, answers, track:false, pts:true}, live) : cfPost('/api/party/judge', {room:me.code, token, answers}, live);
+    }), CF_JUDGE_PAR);
+    if(!live()) return;
+    let err = '';
+    rs.forEach((r, i) => {
+      const list = r.ok && Array.isArray(r.ok.results) && r.ok.results.length === chunks[i].length && r.ok.results.every(cfResOk) ? r.ok.results : null;
+      if(list) chunks[i].forEach((j, m) => { j.res = theme ? cfThemeRes(list[m]) : cfPartyRes(list[m]); });
+      else if(!err || r.err === 'expired' || r.err === 'bad_token') err = r.err || 'net';
+    });
+    if(err === 'expired' || err === 'bad_token'){ cfHostReissue(); return; }
+    if(err){ c.err = err; c.retry = 'close'; if(tab === 'party') render(); return; }  // 判定できた分は残し、再試行では残りだけを送る
+  }
+  if(!k.rvDone){
+    k.step = 'reveal'; if(tab === 'party') render();
+    const r = await cfRevealLoop(theme ? {room:me.code, token:me.q.token, kind:'theme'} : {room:me.code, token:me.q.token}, live, k.rvSt, theme ? o => Array.isArray(o.examples) : o => typeof o.answer === 'string');
+    if(!r) return;
+    if(r.err){ c.err = r.err; c.retry = 'reveal'; if(tab === 'party') render(); return; }  // 再試行か、正解なしで進める（cf-hskip）
+    k.rv = theme ? cfExamples(r.ok.examples) : {answer:str(r.ok.answer, 200), sub:str(r.ok.sub, 200), card:cleanCard(r.ok.card)};  // 正解のカードは cleanCard を通してから参加者へ
+    k.rvDone = true;
+  }
+  cfHostFinish();
+}
+// 点数・失格・結果を付けて正解発表にする（通常版の closeQuestion・kabuResults の後半と同じ数え方）
+function cfHostFinish(){
+  const me = host, c = me.cf, k = c.close, game = k.game, theme = THEME_GAMES.includes(game);
+  if(game === 'five') me.results = k.results;
+  else if(game === 'nsen'){ me.results = []; if(me.nsen) (me.nsenHist = me.nsenHist || []).push({text:nsenText(me.q.theme.text, nsenTotal()), found:me.nsen.found.length, total:nsenTotal()}); }
+  else if(game === 'kabu'){
+    // 有効な回答のうち、ほかの人と同じ答え（skId。同じ名前のカード・ツインパクトの両面・同じカード扱いの組で1つ）を答えた人は全員0点。除外した人は数えない
+    const rows = k.jobs.filter(j => me.players.has(j.pid)).map(j => {
+      const p = me.players.get(j.pid);
+      if(!j.a) return {p, r:{pid:p.pid, name:p.name, input:'', g:X, pts:0, ms:Infinity, msg:'時間切れ'}};
+      return {p, res:j.res, r:{pid:p.pid, name:p.name, input:j.a.text, g:j.res.g, pts:0, ms:j.a.ms, msg:j.res.msg}};
+    });
+    const count = new Map();
+    rows.forEach(x => { if(x.res && x.res.valid) count.set(x.res.skId, (count.get(x.res.skId) || 0) + 1); });
+    rows.forEach(x => {
+      if(!x.res || !x.res.valid) return;
+      const n = count.get(x.res.skId);
+      if(n > 1){ x.r.g = X; x.r.msg += `・被り（${n}人）`; return; }
+      x.r.pts = halfPts(partyPoints(me.cfg, x.res, x.r.ms, k.dur), x.res); x.p.score += x.r.pts;
+    });
+    me.results = rows.map(x => x.r).sort((a, b) => b.pts - a.pts || a.ms - b.ms);
+  } else {
+    // ドボンは、生き残っていた人全員（切断中も）が対象。✖︎・時間切れで失格。上級者の完答でない答えは点数（早押しボーナスを含む）を半分（half はサーバーの levelJudge）
+    const dobon = game === 'dobon';
+    me.results = k.jobs.filter(j => me.players.has(j.pid)).map(j => {
+      const p = me.players.get(j.pid);
+      if(!j.a){ if(dobon){ p.out = true; p.outAt = me.idx; } return {pid:p.pid, name:p.name, input:'', g:X, pts:0, ms:Infinity, msg:dobon ? '時間切れ・失格' : '時間切れ'}; }
+      const res = j.res, pts = halfPts(partyPoints(me.cfg, res, j.a.ms, k.dur), res);
+      p.score += pts;
+      if(dobon && res.g === X && !res.cfSkip){ p.out = true; p.outAt = me.idx; }  // 判定できずに✖︎にした回答（cfHostSkipJudge）では失格にしない
+      return {pid:p.pid, name:p.name, input:j.a.text, g:res.g, pts, ms:j.a.ms, msg:[res.msg, dobon && res.g === X && !res.cfSkip ? '失格' : ''].filter(Boolean).join('・')};
+    }).sort((a, b) => b.pts - a.pts || a.ms - b.ms);
+  }
+  if(theme){ const ex = k.rv || []; if(game === 'nsen'){ me.examples = []; me.q.rvEx = ex; } else me.examples = ex.map(e => e[0]); me.q.rvMissing = !!k.rvMissing; }  // rvMissing は有効な答えを取れずに進めた印（決まった文を出す）
+  else me.q.rv = k.rv;
+  c.closing = false; c.close = null; c.err = ''; c.retry = '';
+  me.phase = 'reveal'; hostArmNext(NEXT_MS); hostSync();
+}
+// 正解・有効な答えを取れなかったとき、出さずに進める（判定は済んでいる）
+function cfHostSkipReveal(){
+  const c = host && host.cf, k = c && c.close;
+  if(!k || !c.closing || c.retry !== 'reveal') return;
+  k.rv = null; k.rvMissing = true; k.rvDone = true; c.err = ''; c.retry = '';
+  cfHostFinish();
+}
+// 締め切りの判定を取れないとき、判定できなかった回答を✖︎（0点）にして進める（ドボンでも失格にしない）。件数は正解発表で主催者に出す
+function cfHostSkipJudge(){
+  const me = host, c = me && me.cf, k = c && c.close;
+  if(!k || !c.closing || c.retry !== 'close') return;
+  for(const j of k.jobs) if(j.a && !j.res && me.players.has(j.pid)){ j.res = {g:X, msg:'判定できませんでした', half:false, full:false, valid:false, skId:'', label:'', cfSkip:true}; c.dropped++; }
+  cfHostCloseRun();
+}
+// 出題できなかったとき、ここで終える（始める前ならロビーに戻る）
+function cfHostEnd(){
+  const h = host, c = h && h.cf; if(!c || c.busy || c.retry !== 'q') return;
+  c.gen++; c.err = ''; c.retry = ''; c.notice = ''; hostStopNext();
+  if(h.idx){ h.phase = 'final'; partyError = '問題を出せなかったため、大会を終えました。'; } else h.phase = 'lobby';
+  hostSync();
+}
+// 主催者の再試行（出題・締め切りの判定と正解の取得。cf-hretry）
+function cfHostRetry(){
+  const h = host, c = h && h.cf; if(!c) return;
+  if(c.retry === 'q' && !c.busy){ cfHostNextQ(c.reissue); return; }
+  if(c.closing && c.close && (c.retry === 'close' || c.retry === 'reveal')){ c.close.rvSt.tries = 0; cfHostCloseRun(); }
+}
+// お題中の再判定（ファイブボンバーの1件・n選の判定できなかった回答。cf-hrejudge）。締め切りの処理中・出題し直し中は何もしない
+function cfHostRejudge(){
+  const h = host, c = h && h.cf; if(!c || cfHostLocked()) return;
+  const t = h.phase === 'question' ? h.turn : null;
+  if(t && t.cfFail && !t.cfBusy){ const f = t.cfFail, p = h.players.get(f.pid); t.cfFail = null; if(p && t.order[t.i] === p.pid) cfFiveAnswer(p, f.a); else render(); return; }
+  const n = h.phase === 'question' ? h.nsen : null;
+  if(n && n.cfFails.length && !n.cfClose){
+    // 送り直す回答は、送った回答の一覧に戻す（本人が同じ回答を送り直して二重に判定しないように）。判定の回数（cfCount）には数えない
+    for(const it of n.cfFails){ let s = n.cfSent.get(it.pid); if(!s) n.cfSent.set(it.pid, s = new Set()); s.add(it.key); }
+    n.cfQ.push(...n.cfFails.splice(0)); n.cfErr = ''; cfNsenPump(); render();
+  }
+}
+/* ファイブボンバーの1件（fiveAnswer に当たる）。順番の人の回答だけが来るので直列（track:true。前の応答の ua を次に渡す）。判定中に届いた回答は捨てて本人に知らせる
+   既出・上級者／プロの判定の順（既出 → 完答）と既出の文は、サーバーが通常版と同じく行う。判定できなかったら本人に答え直してもらい、主催者には再試行を出す */
+async function cfFiveAnswer(p, a){
+  const me = host, c = me.cf, t = me.turn;
+  if(!t || cfHostLocked()) return;  // 締め切りの処理中・出題し直し中・判定を待って閉じる途中（t.cfClose）は受け付けない
+  if(t.cfBusy){ p.notice = CF_BUSY_NOTICE; hostSendTo(p); p.notice = ''; return; }
+  if(fiveTeamTimeUp()) return;  // チーム戦：持ち時間を使い切ったあとに届いた回答は数えない
+  t.cfBusy = true; t.cfFail = null;
+  if(tab === 'party') render();
+  const gen = c.gen, live = () => host === me && c.gen === gen && me.turn === t && me.phase === 'question';
+  const body = {room:me.code, token:me.q.token, answers:[{text:a.text, lv:levelOf(p)}], track:true, pts:false};
+  const r = await cfPost('/api/theme/judge', t.ua ? {...body, used:t.ua} : body, live);
+  if(!live()) return;
+  t.cfBusy = false;
+  const o = r.ok, x = o && Array.isArray(o.results) && o.results.length === 1 && cfResOk(o.results[0]) && typeof o.used === 'string' ? cfThemeRes(o.results[0]) : null;
+  const kicked = !me.players.has(p.pid);  // 判定の間に除外された人（答えは数えるが、回答の行は残さない）
+  if(!x){
+    if(r.err === 'expired' || r.err === 'bad_token'){ cfHostReissue(); return; }
+    if(!kicked){ t.cfFail = {pid:p.pid, a, err:r.err || 'net'}; if(!t.cfClose){ p.notice = CF_RETRY_NOTICE; hostSendTo(p); p.notice = ''; } }  // 締め切りを待って閉じる途中なら、答え直しを頼まない
+    if(t.cfClose){ t.cfClose = false; closeQuestion(); return; }
+    if(tab === 'party') render();
+    return;
+  }
+  t.ua = o.used;
+  // 誤答（✖︎・既出）の行には miss を付ける（参加者には本人の行だけ。fiveVisible）。誤答はほかの参加者に送らない（fiveAnswer と同じ）
+  if(!kicked) fiveLog(t, {pid:p.pid, name:p.name, input:a.text, g:x.g, pts:0, msg:x.msg, ...(x.valid ? {} : {miss:true})});
+  if(!x.valid){
+    if(!kicked){ t.mine = t.mine || new Map(); t.mine.set(p.pid, (t.mine.get(p.pid) || 0) + 1); hostSendTo(p); }
+    if(t.cfClose){ t.cfClose = false; closeQuestion(); return; }
+    if(tab === 'party') render();
+    return;
+  }
+  t.used.add(x.skId); p.valid = (p.valid || 0) + 1;
+  t.found.push({grp:x.skId, label:x.label || a.text, name:p.name, pid:p.pid});  // 正解済みの答え（全員に公開）
+  if(t.cfClose || t.used.size >= me.q.theme.total){ t.cfClose = false; closeQuestion(); return; }  // 出尽くした（お題の total は API がお題系の数え方で数えたもの）
+  if(t.order[t.i] === p.pid) fiveAdvance(); else hostSync();  // 判定の間に番が動いた（切断・除外）ときは動かさない
+}
+/* n選の1件（nsenAnswer に当たる）。並べて送り（track:false・2件ずつ・同時に CF_JUDGE_PAR まで）、届いた順に、その時点の発見（skId）と比べて既出を数える
+   既出の文は label で作る。判定できなかった回答は本人に答え直してもらい、主催者には再試行を出す */
+// 同じ人の同じ回答（norm を通した値）は送らない。1人が1お題で API に送る回答は CF_NSEN_JUDGE_MAX 件まで（主催者の再判定は数えない）
+// 判定を待つ回答・判定できなかった回答が CF_NSEN_QMAX 件あれば捨てる（どれも本人に決まった文で知らせる）
+function cfNsenAnswer(p, a){
+  const n = host.nsen; if(!n || n.cfClose) return;
+  const say = msg => { p.notice = msg; hostSendTo(p); p.notice = ''; };
+  const key = norm(a.text);
+  let sent = n.cfSent.get(p.pid); if(!sent) n.cfSent.set(p.pid, sent = new Set());
+  if(sent.has(key)){ say(CF_SENT_NOTICE); return; }
+  const cnt = n.cfCount.get(p.pid) || 0;
+  if(cnt >= CF_NSEN_JUDGE_MAX){ say(CF_LIMIT_NOTICE); return; }
+  if(n.cfQ.length + n.cfFails.length >= CF_NSEN_QMAX){ say(CF_BUSY_NOTICE); return; }
+  n.cfCount.set(p.pid, cnt + 1); sent.add(key);
+  n.cfFails = n.cfFails.filter(f => !(f.pid === p.pid && f.key === key));  // 判定できなかった同じ回答は、本人が送り直したので主催者の再判定から外す
+  n.cfQ.push({pid:p.pid, text:a.text, lv:levelOf(p), key});
+  cfNsenPump();
+}
+function cfNsenPump(){
+  const me = host, n = me && me.nsen; if(!n) return;
+  while(n.cfInflight < CF_JUDGE_PAR && n.cfQ.length){ n.cfInflight++; cfNsenSend(me, n, n.cfQ.splice(0, CF_THEME_JUDGE_MAX)); }
+}
+async function cfNsenSend(me, n, items){
+  const c = me.cf, gen = c.gen, live = () => host === me && c.gen === gen && me.nsen === n;
+  const r = await cfPost('/api/theme/judge', {room:me.code, token:me.q.token, answers:items.map(x => ({text:x.text, lv:x.lv})), track:false, pts:false}, live);
+  if(!live()) return;
+  n.cfInflight--;
+  const list = r.ok && Array.isArray(r.ok.results) && r.ok.results.length === items.length && r.ok.results.every(cfResOk) ? r.ok.results.map(cfThemeRes) : null;
+  if(list) items.forEach((it, i) => cfNsenResult(me, n, it, list[i]));
+  else if(r.err === 'expired' || r.err === 'bad_token'){ cfHostReissue(); return; }
+  else {
+    n.cfErr = r.err || 'net'; n.cfFails.push(...items);
+    // 本人が答え直せるように、送った回答の一覧から外す（同じ人・同じ回答が判定を待っているときは外さない。発見は skId で1回だけ数える）
+    for(const it of items){ const s = n.cfSent.get(it.pid); if(s && !n.cfQ.some(q => q.pid === it.pid && q.key === it.key)) s.delete(it.key); const p = me.players.get(it.pid); if(p){ p.notice = CF_RETRY_NOTICE; hostSendTo(p); p.notice = ''; } }
+    if(tab === 'party') render();
+  }
+  if(host !== me || me.nsen !== n || c.closing) return;
+  cfNsenPump();
+  if(n.cfClose && !n.cfInflight && !n.cfQ.length){ n.cfClose = false; closeQuestion(); }  // 締め切りを待っていた（判定中の回答を数え終えた）
+}
+function cfNsenResult(me, n, it, x){
+  const p = me.players.get(it.pid);
+  if(!p || me.cf.closing) return;  // 判定の間に除外された人・全部出て締め切ったあとの回答は数えない
+  const input = it.text;
+  if(!x.valid){ p.nlast = {g:x.g, input, msg:x.msg}; hostSendTo(p); return; }
+  const prev = n.found.find(f => f.grp === x.skId);
+  if(prev){ if(prev.pid === p.pid && prev.key === it.key) return; p.nlast = {g:X, input, msg:cfDupText(x.label || input, prev.label)}; hostSendTo(p); return; }  // 自分が見つけた同じ回答（送り直しと再判定が重なった）ときだけ、本人の結果を上書きしない。別の回答で同じカードなら既出を返す（通常版と同じ）
+  n.found.push({grp:x.skId, label:x.label || input, name:p.name, pid:p.pid, key:it.key});  // key は本人の回答（norm を通した値。重なりの確認用。参加者には送らない）
+  p.valid = (p.valid || 0) + 1; p.nlast = {g:x.g, input, msg:`発見！${x.msg}`};
+  if(n.found.length >= nsenTotal()){ closeQuestion(); return; }
+  hostSyncSoon();
+}
+// 主催者の画面（大会タブ）。出題中・出題の失敗は専用の画面、それ以外は通常版の hostHTML の上に、判定中・失敗・出し直しの知らせを出す
+function cfHostHTML(){
+  const h = host, c = h.cf;
+  if(!c || h.phase === 'opening') return hostHTML();
+  const theme = THEME_GAMES.includes(gameOf(h.cfg));
+  if(c.busy === 'q' || c.retry === 'q'){
+    const online = [...h.players.values()].filter(p => p.online).length;
+    return `<div class="qbar"><span>部屋コード <b>${esc(h.code)}</b>　参加 ${esc(online)}人</span><span>${lockBtnHTML(h)}<button class="btn ghost" data-act="host-close">部屋を閉じる</button></span></div>
+    ${c.notice ? `<p class="note">${esc(c.notice)}</p>` : ''}
+    ${c.busy ? `<p class="lead">${theme ? 'お題' : '問題'}を作っています…</p>` : `<p class="ng">${esc(theme ? cfThemeLoadErrText(c.err) : cfErrText(c.err))}</p>
+    <div class="row"><button class="btn primary" data-act="cf-hretry">もう一度試す</button><button class="btn" data-act="cf-hend">${h.idx ? '終了して結果を見る' : 'ロビーに戻る'}</button></div>`}`;
+  }
+  return cfHostNoteHTML(h) + hostHTML();
+}
+function cfHostNoteHTML(h){
+  const c = h.cf, k = c.close, theme = THEME_GAMES.includes(gameOf(h.cfg)), out = [];
+  if(c.notice) out.push(`<p class="note">${esc(c.notice)}</p>`);
+  if(c.closing && !c.err) out.push(`<p class="note">${k && k.step === 'reveal' ? (theme ? '有効な答えを確かめています…' : '正解を確かめています…') : '回答を判定しています…'}</p>`);
+  // 締め切りの失敗：正解・有効な答えの取得（取り直す・出さずに進める）と、回答の判定（判定し直す・✖︎にして進める）でボタンを分ける
+  if(c.closing && c.err && c.retry === 'reveal') out.push(`<p class="ng">${theme ? '有効な答えを取得できませんでした。' : '正解を取得できませんでした。'}${esc(cfErrText(c.err))}</p>
+    <div class="row"><button class="btn primary" data-act="cf-hretry">${theme ? '有効な答えをもう一度取得する' : '正解をもう一度取得する'}</button><button class="btn" data-act="cf-hskip">${theme ? '有効な答えを出さずに進める' : '正解を出さずに進める'}</button></div>`);
+  else if(c.closing && c.err) out.push(`<p class="ng">締め切った回答を判定できませんでした。${esc(cfErrText(c.err))}</p>
+    <div class="row"><button class="btn primary" data-act="cf-hretry">締め切った回答をもう一度判定する</button><button class="btn" data-act="cf-hjskip">判定できなかった回答を✖︎にして進める</button></div>`);
+  if(h.phase === 'reveal' && c.dropped) out.push(`<p class="ng">判定できなかった回答が${esc(c.dropped)}件あり、数えていません。</p>`);
+  const t = h.phase === 'question' ? h.turn : null, n = h.phase === 'question' ? h.nsen : null;
+  if(t && t.cfBusy) out.push('<p class="note">回答を判定しています…</p>');
+  // お題中の再判定（cf-hrejudge）は、締め切りの処理中・出題し直し中は出さない
+  const rj = !cfHostLocked();
+  if(t && t.cfFail) out.push(`<p class="ng">${esc((h.players.get(t.cfFail.pid) || {}).name || '')}さんの回答を判定できませんでした。${esc(cfErrText(t.cfFail.err))}</p>${rj ? '<div class="row"><button class="btn primary" data-act="cf-hrejudge">この回答をもう一度判定する</button></div>' : ''}`);
+  if(n && n.cfFails.length) out.push(`<p class="ng">判定できなかった回答が${esc(n.cfFails.length)}件あります。${esc(cfErrText(n.cfErr))}</p>${rj ? '<div class="row"><button class="btn primary" data-act="cf-hrejudge">判定できなかった回答をもう一度判定する</button></div>' : ''}`);
+  return out.join('');
+}
+// 正解発表の正解（/api/reveal の応答。取れなかったときは決まった文）
+const cfHostAnswerHTML = h => { const rv = h.q.rv; return `<div class="correct-big"><div class="k">正解</div><div class="v">${esc(rv ? rv.answer : CF_NO_REVEAL)}</div><small>${esc(rv ? rv.sub : '')}</small></div>`; };
+// 大会タブ（主催者は cfHostHTML、参加者・部屋を作る画面は通常版と同じ関数）
+const cfPartyHTML = () => host ? cfHostHTML() : player ? playerHTML() : partySetupHTML();
+// CF 版の起動：検索・あそぶ・データのタブを外し、使えない設定（初心者モード）を外してから /api/meta を読む（IndexedDB・サンプル・公開データは読まない）
+function cfInit(){
+  document.body.classList.add('cf');
+  document.querySelectorAll('nav.tabs button').forEach(b => { if(b.dataset.tab !== 'quiz' && b.dataset.tab !== 'party') b.remove(); });
+  quizCfg.mode = quizCfg.mode === 'choice' ? 'choice' : 'free'; quizCfg.beginner = false; quizCfg.themeRange = cfThemeRange();  // 遊び方・上級者・プロは読み込みのときに確かめている
+  searchRange = null; pubState = 'off'; dataSource = null;  // カードデータを持たない（サンプルでも読み込んだCSVでもない）
+  if(!playerMode) $('#meta').textContent = 'CF 版';
+  render();
+  if(!playerMode) cfLoadMeta();  // 参加者（?room=）は API を呼ばない（主催者とだけ PeerJS で通信する）
+}
+
 /* ===== 描画とイベント ===== */
 function render(){
+  if(CF_API && tab !== 'quiz' && tab !== 'party') tab = 'quiz';  // CF 版は検索・あそぶ・データを出さない
   document.querySelectorAll('nav.tabs button').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
   const m = $('#main');
   // お題練習の回答中は、描き直しても入力中の内容を残す（回答した直後は practiceAnswer が先に空にしている）
   const prIn = tab === 'quiz' && quizView === 'tquestion' ? $('#pr-answer') : null, prVal = prIn ? prIn.value : null;
-  if(tab === 'quiz') m.innerHTML = quizView === 'setup' ? setupHTML() : quizView === 'question' ? questionHTML() : quizView === 'result' ? resultHTML()
+  if(CF_API && tab === 'quiz'){ cfCountsFetch(); m.innerHTML = cfQuizHTML(); }
+  else if(CF_API && tab === 'party'){ m.innerHTML = cfPartyHTML(); afterPartyRender(); }
+  else if(tab === 'quiz') m.innerHTML = quizView === 'setup' ? setupHTML() : quizView === 'question' ? questionHTML() : quizView === 'result' ? resultHTML()
     : quizView === 'tquestion' ? practiceQuestionHTML() : quizView === 'tresult' ? practiceResultHTML() : quizView === 'tsummary' ? practiceSummaryHTML() : summaryHTML();
   else if(tab === 'search'){ m.innerHTML = searchHTML(); updateResults(); }
   else if(tab === 'party'){ m.innerHTML = partyHTML(); afterPartyRender(); }
   else if(tab === 'play'){ akCheckRange(); m.innerHTML = playHTML(); }
   else m.innerHTML = dataHTML();
   if(tab === 'quiz' && quizView === 'question'){ const i = $('#answer'); if(i) i.focus({preventScroll:true}); }
+  if(CF_API && tab === 'quiz' && quizView === 'question'){ const i = $('#cf-answer'); if(i) i.focus({preventScroll:true}); }
   if(tab === 'quiz' && quizView === 'result'){ const b = $('#nextbtn'); if(b) b.focus({preventScroll:true}); }  // お題練習の結果（tresult）は時間切れで切り替わるので、打ち続けた Enter で次へ進まないようにフォーカスしない
   if(tab === 'quiz' && quizView === 'tquestion'){
     const i = $('#pr-answer'); if(i){ if(prVal != null) i.value = prVal; i.focus({preventScroll:true}); }
@@ -3989,6 +4985,7 @@ function render(){
   rangeBarShow();
   tickNext();
   pubRetry();
+  if(CF_API && tab === 'quiz' && quizView === 'tresult' && session && session.cf && session.kind === 'theme' && session.cur) cfThemeReveal(session.cur);  // CF 版：お題の結果を描いたら有効な答えを取り始める（1回だけ）
 }
 // クイズ中（一人用の問題・結果、お題練習のお題・結果、大会の問題中・正解発表）に、出題範囲を絞っていれば画面の上（ヘッダーの中）に出す。文は textContent で入れる
 function rangeBarShow(){
@@ -4029,6 +5026,7 @@ document.addEventListener('click', e => {
   if(e.target.id === 'sheet'){ closeDetail(); return; }
   const t = e.target.closest('[data-act]'); if(!t) return;
   const v = t.dataset.v, act = t.dataset.act;
+  if(CF_API && cfAct(act, t)) return;  // CF 版の操作（cf- と、お題練習の pr- など。設定の変更は下の通常版の処理を使う）
   switch(act){
     case 'fmt': toggle(quizCfg.formats, v); saveCfg(); render(); break;
     case 'cfield': toggle(quizCfg.customFields, v); saveCfg(); render(); break;
@@ -4062,6 +5060,7 @@ document.addEventListener('click', e => {
     case 'qsets-none': quizCfg.sets = [SETS_NONE]; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;
     case 'search-to-quiz': searchRange = new Set(lastResults.map(c => c.id)); quizCfg.civs = []; quizCfg.sets = []; saveCfg(); tab = 'quiz'; quizView = 'setup'; render(); window.scrollTo(0, 0); break;
     case 'reset-data':
+      if(CF_API) break;  // CF 版はサンプルも入れない（cards は空のまま）
       if(host && host.phase !== 'lobby'){ importReport = {fatal:'大会の進行中はカードデータを入れ替えられません。大会が終わってから元に戻してください。'}; render(); break; }
       // メモリは await の前にそろえる（消している途中に始まった取り込み・公開データの取得と食い違わないように）。保存の削除はそのあと
       importGen++; dataOrigin = null; pubHash = null; pubState = PUB_AUTO ? 'idle' : 'off'; pubPending = false; cards = SAMPLE.map(prepCard); dataSource = 'sample'; searchRange = null; session = null; quizView = 'setup'; importReport = null; rebuild(); if(host){ host.share = false; hostSync(); } render();
@@ -4136,6 +5135,14 @@ document.addEventListener('change', e => {
   if(el.hasAttribute && el.hasAttribute('data-ak-left')){ if(play.ak && play.ak.mode === 'human'){ play.ak.showLeft = el.checked; render(); } return; }
   // ロビーで主催者が各人のチームを変える（範囲を確かめる）
   if(el.dataset.pteam !== undefined){ const p = host && host.phase === 'lobby' ? host.players.get(el.dataset.pteam) : null, v = Number(el.value); if(p && Number.isInteger(v) && v >= -1 && v < hostTeamN()){ setTeam(p, v); hostSync(); } return; }
+  // CF 版の収録弾：一覧は /api/meta の sets（data-qset と同じ扱い）
+  if(CF_API && el.hasAttribute && el.hasAttribute('data-cfset') && cfMeta){
+    const v = el.value, all = cfMeta.sets;
+    let cur = quizCfg.sets.length ? quizCfg.sets.filter(x => x !== SETS_NONE) : all.slice();
+    cur = cur.filter(x => x !== v); if(el.checked) cur.push(v);
+    quizCfg.sets = all.length && all.every(x => cur.includes(x)) ? [] : cur.length ? cur : [SETS_NONE];
+    saveCfg(); setPickOpen = true; keepScroll('.setlist', render); return;
+  }
   if(el.hasAttribute && el.hasAttribute('data-qset')){
     // 「すべて」（空の配列）から外したときは、今のデータの全弾から外した弾を除いた一覧にする。全弾がそろったら空の配列に戻す
     const v = el.value, all = setsNewestFirst();
@@ -4188,6 +5195,8 @@ document.addEventListener('keydown', e => {
   if(sugKey(e)) return;  // 初心者モードの候補（矢印キー・Enter・Escape）
   if(e.key === 'Escape' && !$('#sheet').hidden){ closeDetail(); return; }
   if(e.key !== 'Enter') return;
+  if(CF_API && e.target.id === 'cf-answer'){ e.preventDefault(); cfSubmit(e.target.value); return; }
+  if(CF_API && e.target.id === 'pr-answer'){ e.preventDefault(); cfThemeAnswer(e.target.value); return; }
   if(e.target.id === 'answer'){ e.preventDefault(); submitAnswer(e.target.value); window.scrollTo(0, 0); return; }
   if(e.target.id === 'p-answer'){ e.preventDefault(); playerSubmit(e.target.value); return; }
   if(e.target.id === 'enc-pass'){ e.preventDefault(); receiveEnc(); return; }
@@ -4206,6 +5215,8 @@ document.addEventListener('keydown', e => {
     document.body.classList.add('player-mode'); tab = 'party';
     document.querySelector('header.top h1').textContent = 'デュエプレ クイズ大会';
   }
+  // CF 版：カードデータを持たない（IndexedDB を開かず、保存したカード・サンプル・公開データを読まない。cards は空のまま）
+  if(CF_API){ if(playerMode) $('#meta').textContent = `部屋 ${roomParam}`; cfInit(); return; }
   await store.open();
   const saved = playerMode ? null : await store.get('cards');
   if(saved && saved.length){
