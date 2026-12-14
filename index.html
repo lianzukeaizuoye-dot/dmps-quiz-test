@@ -64,7 +64,7 @@ footer.copyright p{margin:0 0 4px}
 body.player-mode footer.copyright{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 main{max-width:560px;margin:0 auto;padding:20px 16px calc(96px + env(safe-area-inset-bottom,0px))}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav.tabs .inner{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+nav.tabs .inner{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
 nav.tabs button{appearance:none;border:0;background:none;color:var(--sub);font:inherit;font-weight:700;font-size:14px;padding:14px 0 12px;border-top:3px solid transparent;cursor:pointer}
 nav.tabs button.on{color:var(--primary);border-top-color:var(--primary)}
 h2{font-size:22px;line-height:1.35;margin:0 0 4px}
@@ -96,6 +96,14 @@ button{font:inherit}
 .seg button{appearance:none;border:0;background:none;color:var(--ink);min-height:42px;font-weight:700;cursor:pointer;border-left:1px solid var(--line)}
 .seg button:first-child{border-left:0}
 .seg button.on{background:var(--primary);color:var(--on-primary)}
+.seg button:disabled,.chip:disabled{opacity:.45;cursor:not-allowed}
+/* クイズタブの一番上の切り替え（ひとりで／部屋を作る／部屋に参加）と、その下の「ほかの遊び」（ティア表のお題・アキネイター）の行 */
+.seg.qmode button{white-space:nowrap;padding:0 4px}
+.qother{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;font-size:13px;color:var(--sub);font-weight:700}
+.qother .chip{min-height:34px;font-size:13px;padding:0 12px}
+/* ロビーの「大会の設定」（details#lobbycfg）の中身。details の中は box-sizing が content-box に戻る（Chromium の details の中身の枠は * に当たらない）ので、
+   幅100%の部品（出題形式のボタンなど）が枠からはみ出さないように border-box に戻す */
+details#lobbycfg > *{box-sizing:border-box}
 .note{font-size:13px;color:var(--sub);margin-top:8px}
 .banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-radius:10px;background:var(--primary-soft);font-size:14px;margin-bottom:12px}
 select,input[type=text],input[type=number],input[type=search],input[type=password]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
@@ -143,6 +151,8 @@ details.more .morebody{padding:0 14px 14px}
 /* 出題範囲を絞る（コスト・パワー）の < 値 > （一人用の詳しい設定と大会の設定。.nr は narrowHTML の欄） */
 .grid2.nr .rangebox .btn{flex:none;padding:0 12px}
 .grid2.nr .rangebox b{flex:1;min-width:0 !important}
+/* 大会の設定の中は枠が狭い（詳しい設定の枠の内側）ので、狭い画面ではコストとパワーを縦に並べる（大会の .pg と同じ幅で切り替える） */
+@media (max-width:520px){details#lobbycfg .grid2.nr{grid-template-columns:1fr}}
 /* 前回の設定 */
 .lastcfg .lastsum{font-weight:700;margin:0 0 10px;overflow-wrap:anywhere}
 .lastcfg .lastsum small{display:block;font-weight:400;font-size:12px;color:var(--sub)}
@@ -262,8 +272,8 @@ details.setpick summary b{color:var(--ink)}
 .setlist{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);margin-top:8px}
 .setlist .check:first-child{border-top:0}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-/* CF 版（CF_API）はタブがクイズと大会の2つだけ */
-body.cf nav.tabs .inner{grid-template-columns:repeat(2,1fr)}
+/* CF 版（CF_API）はタブがクイズだけ */
+body.cf nav.tabs .inner{grid-template-columns:1fr}
 
 /* party */
 body.player-mode nav.tabs{display:none}
@@ -336,9 +346,7 @@ ul.fblist li:first-child{border-top:0;padding-top:0}
 <footer class="copyright" id="copyright"></footer>
 <nav class="tabs" aria-label="画面の切り替え"><div class="inner">
   <button data-tab="quiz" class="on">クイズ</button>
-  <button data-tab="party">大会</button>
   <button data-tab="search">検索</button>
-  <button data-tab="play">あそぶ</button>
   <button data-tab="data">データ</button>
 </div></nav>
 <div class="countdown" id="countdown" hidden aria-hidden="true"><span></span></div>
@@ -493,6 +501,9 @@ let UNIQ = {}, customCache = null, NAME_SET = new Set();
 // 「すべて解除」の状態か（画面だけ。quizCfg を見るので core の区間の外）
 const setsNone = () => quizCfg.sets.length > 0 && quizCfg.sets.every(x => x === SETS_NONE);
 let tab = 'quiz', quizView = 'setup', session = null, searchRange = null, importReport = null, setPickOpen = false, kickPickOpen = false;
+/* クイズタブの中の画面：solo（ひとりで）・host（部屋を作る）・join（部屋に参加）と、ほかの遊びの tier（ティア表のお題）・ak（アキネイター）。
+   保存しない（?room= で開いたら join）。主催者・参加者の部屋があるときは、quizMode に関係なくその画面を出す（curQuizMode）。lobbyCfgOpen はロビーの「大会の設定」の開閉 */
+let quizMode = 'solo', lobbyCfgOpen = false;
 // クイズタブの「詳しい設定」の開閉（ページを開いている間だけ覚える。初期は閉じる）と、開いている「？」の説明（data-tip のキー）
 let moreOpen = false;
 const tipOpen = new Set();
@@ -1124,7 +1135,7 @@ const narrowExcluded = c => c.type === 'ゴッド' || LINKED_GOD_RE.test(c.text)
 // パワーの無いカード（呪文など）はパワーの条件では除かない
 const narrowOk = (c, nr) => !nr || (c.cost <= nr.cost && (c.power == null || c.power <= nr.power) && !(nr.excl && narrowExcluded(c)));
 /* @core-end */
-cleanNarrow(quizCfg);  // 保存済みの一人用の設定を確かめる（大会の設定は partyCfg を読み込んだところで確かめる）
+cleanNarrow(quizCfg);  // 保存済みの設定を確かめる（出題範囲の絞り込みは一人用と大会で共通。大会の部屋の設定 host.cfg には sharedCfg で写す）
 const narrowText = nr => nr ?`コスト${nr.cost}以下・パワー${nr.power}以下${nr.excl ? '（特殊なカード（リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）を除く）' : ''}` : '';
 // 出題範囲の文（クイズ中に画面の上に出す。大会では主催者が開始時に作って参加者に送る）。検索結果・文明・収録弾・出題範囲を絞る のどれも絞っていなければ空
 // 「特殊なカードを除く」は短く書く（画面の上の1〜2行に収めるため）。長さは RANGE_TEXT_MAX まで
@@ -1282,9 +1293,9 @@ const PUB_TEXT = {
   waiting:'クイズ中のため、終わってから読み込みます。', noparser:'CSVの読み込み部品を取得できませんでした。通信状況を確認して、ページを開き直してください。'
 };
 let pubState = 'idle', pubBusy = false, pubMaking = false, pubPending = false, pubMakeOpen = false;
-// アキネイターの進行中：遊びタブのアキネイターの画面で、1問以上答えていて、まだ終わっていない（当て終わり・ギブアップ・候補切れでない）とき。
-// 別のタブ・ティア表に移る、「最初から」を押す、終わる、のいずれかで進行中でなくなり、render の pubRetry で保留していた取り込みを試し直す
-const akBusy = () => { const ak = play.ak; if(tab !== 'play' || play.view !== 'ak' || !ak) return false;
+// アキネイターの進行中：クイズタブの「アキネイター」の画面で、1問以上答えていて、まだ終わっていない（当て終わり・ギブアップ・候補切れでない）とき。
+// 別のタブ・別の画面（ティア表・ひとりで など）に移る、「最初から」を押す、終わる、のいずれかで進行中でなくなり、render の pubRetry で保留していた取り込みを試し直す
+const akBusy = () => { const ak = play.ak; if(!playOn() || play.view !== 'ak' || !ak) return false;
   return ak.mode === 'app' ? ak.log.length > 0 && !!ak.next && ak.next.type !== 'done' && ak.next.type !== 'none'
                            : (ak.hist.length + ak.guesses.length) > 0 && !ak.done && !ak.gaveUp; };
 const quizBusy = () => (!!session && quizView !== 'setup') || akBusy();  // 一人用クイズ・お題練習の進行中（設定画面に戻れば終わり）か、アキネイターの進行中
@@ -1408,11 +1419,11 @@ quizCfg.fw = cleanFw(quizCfg.fw);
 const fwOf = (fw, f) => { const v = own(fw, f); return Number.isInteger(v) && v >= FW_MIN && v <= FW_MAX ? v : FW_DEF; };
 /* @core-end */
 // 重みの欄と < > ボタン（画面だけ。esc を使うので core の区間の外。Worker では呼ばない）
-// 重みの欄（scope は一人用 'q'、大会 'p'）。fmts は重みを出す形式（選んでいる形式）。extra は「？」の中に足す説明（固定の文言）
-function fwHTML(fw, fmts, scope, extra = ''){
+// 重みの欄（scope は 'q'。一人用と大会で共通）。fmts は重みを出す形式（選んでいる形式）
+function fwHTML(fw, fmts, scope){
   if(!fmts.length) return '';
   return `<div class="panel" style="margin-top:10px"><h3>出題の重み（0〜${FW_MAX}。大きいほど出やすい）</h3>${fmts.map(f => `<div class="setrow"><span>${esc(own(FMT_LABEL, f) || '')}</span><span class="rangebox"><button class="btn" data-act="${scope}fw" data-k="${esc(f)}" data-v="-1" aria-label="${esc(own(FMT_LABEL, f) || '')}の重みを下げる" style="padding:0 10px">&lt;</button><b>${esc(fwOf(fw, f))}</b><button class="btn" data-act="${scope}fw" data-k="${esc(f)}" data-v="1" aria-label="${esc(own(FMT_LABEL, f) || '')}の重みを上げる" style="padding:0 10px">&gt;</button></span></div>`).join('')}
-    ${tipHTML(scope + 'fw', '重み0の形式は、ふだんは出ません。', `重み0の形式は、ほかの形式を出し尽くしたときだけ出ます。${extra}`, 'margin-top:8px')}</div>`;
+    ${tipHTML(scope + 'fw', '重み0の形式は、ふだんは出ません。', `重み0の形式は、ほかの形式を出し尽くしたときだけ出ます。`, 'margin-top:8px')}</div>`;
 }
 // 重みの < > ボタン（形式は許可リスト、向きは 1・-1 だけ）。cfg の fw を1つ動かして true、受け付けなければ false
 function fwStep(cfg, k, v){
@@ -1438,7 +1449,7 @@ const ADV_MARK = '<span class="lvtag" title="上級者モード" aria-label="上
 // 一覧の名前の横に付ける印（初心者は🔰、上級者・プロは文字の印）
 const levelMark = o => o && o.beginner ? BEG_MARK : o && o.advanced ? ADV_MARK : o && o.pro ? PRO_MARK : '';
 function saveCfg(){ saveJSON('dmpq-quiz', quizCfg); }
-// 「出題範囲を絞る」の欄（一人用は scope 'q'、大会の設定は 'p'）。値は cleanNarrow 済みの整数・真偽値だが esc を通す
+// 「出題範囲を絞る」の欄（scope は 'q'。一人用と大会で共通）。値は cleanNarrow 済みの整数・真偽値だが esc を通す
 function narrowHTML(cfg, scope){
   const step = (k, label) => `<div><h3>${label}</h3><div class="rangebox"><button class="btn" data-act="${scope}narrow" data-k="${k}" data-v="-1" aria-label="${label}を下げる">&lt;</button><b style="min-width:4.5em;text-align:center">${esc(cfg[k])}</b><button class="btn" data-act="${scope}narrow" data-k="${k}" data-v="1" aria-label="${label}を上げる">&gt;</button></div></div>`;
   return `<label class="check"><input type="checkbox" data-${scope}narrow="narrow" ${cfg.narrow ? 'checked' : ''}>出題範囲を絞る</label>
@@ -1448,7 +1459,7 @@ function narrowHTML(cfg, scope){
 }
 // 遊び方（お題練習・n選練習）の説明（通常版と CF 版で共通）
 const playNoteHTML = play => play === 'nsen' ? '<p class="note">○○のカードn選の練習です。お題に合うカード（3〜10種類）を、時間制限なしで全部答えます（同じカードは1回だけ）。「ギブアップ」で残りの答えを見て終えられます。点数は付けず、成績にも記録しません。</p>' : play === 'theme' ? '<p class="note">かぶっちゃやーよ・ファイブボンバーの練習です。お題に合うカードを、制限時間内にできるだけ多く答えます（同じカードは1回だけ）。判定と点数はかぶっちゃやーよと同じです（スピードボーナスなし。ファイブボンバーの大会では点数を付けません）。成績には記録しません。</p>' : '';
-/* モードの切り替え（通常・初心者・上級者・プロのどれか1つ。通常版と CF 版、クイズタブと大会の「部屋に参加する」で共通）。
+/* モードの切り替え（通常・初心者・上級者・プロのどれか1つ。通常版と CF 版、クイズタブの「ひとりで」と「部屋に参加」で共通）。
    中身は同じ name のラジオボタンで、選んだものだけを保存・送信する（quizCfg の beginner・advanced・pro と、join の beginner・level は今までどおり）。
    attr はモードごとの属性（一人用は data-qbeginner・data-qlevel・data-qnormal、参加は id）。初心者は withBeg のときだけ出す（CF 版はカードデータが要るので出さない）
    説明は選んでいるモードの分だけ1行で出し、完答の説明は「？」に入れる */
@@ -1555,6 +1566,23 @@ function countGridHTML(){
       : `<div><h3>回答方式</h3><div class="seg">${[['free','自由入力'],['choice','4択']].map(([v, l]) => `<button class="${quizCfg.mode === v ? 'on' : ''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div></div>`}
   </div></section>`;
 }
+// 「どの問題で遊ぶ？」（形式と、カスタムで使う項目）。一人用と大会の「部屋を作る」・ロビーの「大会の設定」で共通（acc は一人用の正答率。大会では null）
+function fmtPickHTML(counts, acc){
+  return `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
+    <div class="opts">${FORMATS.map(([k, name, desc]) => `
+      <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${k}" aria-pressed="${quizCfg.formats.includes(k)}">
+        <span><b>${name}</b><small>${desc}</small></span><span class="cnt">${counts[k]}問</span></button>`).join('')}
+    </div>
+    ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
+      <div class="chips">${Object.entries(FIELD).map(([k, f]) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${k}" aria-pressed="${quizCfg.customFields.includes(k)}">${f.label}</button>`).join('')}</div>
+      <p class="note">この組み合わせで答えが1枚に決まるカードは${counts.custom}枚です。</p></div>` : ''}
+  </section>`;
+}
+// 出題範囲（検索結果の帯と文明。一人用と大会で共通）
+const civRangeHTML = () => `<section class="block"><h3>出題範囲</h3>
+    ${searchRange ? `<div class="banner"><span>検索結果の${searchRange.size}枚から出題します</span><button class="btn ghost" data-act="clear-range">解除</button></div>` : ''}
+    <div class="chips">${CIVS.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${v}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}</div>
+  </section>`;
 function setupHTML(){
   const range = rangeCards(), theme = quizCfg.play !== 'normal';  // theme はお題練習・n選練習のどちらも
   const counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
@@ -1565,19 +1593,8 @@ function setupHTML(){
   return `
   ${lastCfgHTML(total, parts)}
   ${playSegHTML()}
-  ${theme ? '' : `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
-    <div class="opts">${FORMATS.map(([k, name, desc]) => `
-      <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${k}" aria-pressed="${quizCfg.formats.includes(k)}">
-        <span><b>${name}</b><small>${desc}</small></span><span class="cnt">${counts[k]}問</span></button>`).join('')}
-    </div>
-    ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
-      <div class="chips">${Object.entries(FIELD).map(([k, f]) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${k}" aria-pressed="${quizCfg.customFields.includes(k)}">${f.label}</button>`).join('')}</div>
-      <p class="note">この組み合わせで答えが1枚に決まるカードは${counts.custom}枚です。</p></div>` : ''}
-  </section>`}
-  <section class="block"><h3>出題範囲</h3>
-    ${searchRange ? `<div class="banner"><span>検索結果の${searchRange.size}枚から出題します</span><button class="btn ghost" data-act="clear-range">解除</button></div>` : ''}
-    <div class="chips">${CIVS.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${v}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}</div>
-  </section>
+  ${theme ? '' : fmtPickHTML(counts, acc)}
+  ${civRangeHTML()}
   ${countGridHTML()}
   ${levelChecksHTML()}
   ${moreHTML(`${fwFmts.length > 1 ? fwHTML(quizCfg.fw, fwFmts, 'q') : ''}
@@ -1946,6 +1963,50 @@ function showSheet(html, label = 'カード詳細'){
 function closeDetail(){ $('#sheet').hidden = true; }
 
 /* ===== データ画面 ===== */
+/* ===== 更新履歴（データタブの下の折りたたみ details#updates。テスト版の利用者向け） =====
+   テスト版に反映するたびに先頭へ足す。内部 ID・本番・CF・内部だけの変更は書かない。
+   新しい順に並べる。d は日付、items は1項目を短く（2文まで）、プレイヤーに分かる言葉で短く書く。
+   固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
+const UPDATES = [
+  {d:'2026-12-15', items:[
+    'クイズ・大会・あそぶを「クイズ」タブにまとめました（遊び方はタブの中で選べます）。出題の重みと出題範囲の絞り込みは、ひとりと大会で共通になりました',
+    '大会のロビーに「部屋を閉じる」を追加しました。部屋の準備中や接続中にもやめられます']},
+  {d:'2026-12-14', items:[
+    '設定画面を整理しました（よく使う設定を上に、細かい設定は「詳しい設定」に）。前回の設定で始め直せます',
+    'ページを開くたびに最新のカードデータを読み込むようにしました',
+    '問題の報告ボタンと要望画面を追加しました',
+    '名前が特に長い2枚のカードは、名前の一部でも正解にしました']},
+  {d:'2026-12-11', items:[
+    'コラボカード（ライガーゼロとヴィオラ・ソナタなど）は、どちらの名前で答えても正解にしました',
+    '答えの判定を速くしました']},
+  {d:'2026-12-10', items:[
+    '上級者モード・プロモードを追加しました',
+    '大会のチーム数を選べるようにしました',
+    '出題範囲の表示と著作権表記を追加しました',
+    '問題の形式ごとに出題の重み（出やすさ）を調整できるようにしました',
+    'カード名の記号（・や！など）は省いて答えても正解になるようにしました',
+    '答えが複数あるクイズで、同じ名前のカード（ツインパクトと単独のカード・色違い）を1つの答えとして数えるようにしました',
+    'ファイブボンバーの誤答を、答えた本人と主催者にだけ表示するようにしました',
+    '種族・タイプに注釈を付けました（アウトレイジとアウトレイジMAXのように名前が似ている種族や、ゴッドの種類）。「クリーチャー」のお題には、タイプ名にクリーチャーを含むカードをすべて入れるようにしました']},
+  {d:'2026-12-09', items:[
+    '安全対策を強化しました',
+    '公式データの修正を反映しました（4724枚）']},
+  {d:'2026-12-05', items:[
+    '出題範囲の絞り込みと初心者モードを追加しました',
+    '大会で、接続が切れても自動でつなぎ直すようにしました',
+    '公式のカード一覧に載っていない関連カードも、カードデータに入れるようにしました']},
+  {d:'2026-12-03', items:[
+    'テスト用のページを公開しました']}
+];
+let updOpen = false;  // 更新履歴の開閉（描き直しで閉じないように覚える。最初は閉じる）
+function updatesHTML(){
+  if(CF_API || FB_SITE === 'prod') return '';
+  return `<section class="block panel">
+    <details id="updates" ${updOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">更新履歴</summary><div style="margin-top:12px">
+      ${UPDATES.map(u => `<h4 style="margin:12px 0 4px">${esc(u.d)}</h4><ul style="font-size:14px;margin:0;padding-left:1.4em">${u.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`).join('')}
+    </div></details>
+  </section>`;
+}
 const TEMPLATE = 'id,name,reading,type,civ,cost,power,text,rarity,set,flavor,twin_id,aliases,race\nX-001,炎の剣士,ほのおのけんし,クリーチャー,火,5,6000,"■スピードアタッカー\\n■W・ブレイカー",VR,第1弾,炎は消えない。,,,ヒューマノイド';
 function dataHTML(){
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : 0;
@@ -1985,6 +2046,7 @@ function dataHTML(){
     <button class="btn" data-act="reset-stats">成績をリセット</button>
   </section>
   ${fbPageHTML()}
+  ${updatesHTML()}
   ${PUB_AUTO ? `<section class="block panel">
     <details id="pubmake" ${pubMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">管理者向け：公開用ファイルを作る</summary><div style="margin-top:12px">
       <p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開くたびに取得し、中身が手元のデータと違えば、手元のデータ（CSVの読み込み・大会での受け取り・出所が分からないデータを含む）を公開データで上書きします。大会の進行中は読み込まず、クイズ中は終わってから読み込みます。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会の開始前（ロビーにいる間）に参加者に渡せます。</p>
@@ -2007,10 +2069,17 @@ function dataHTML(){
 // CF 版は本番・テスト版の部屋と分ける（どの名前空間から作った接頭辞とも重ならないように、元の部分から別にする）
 const PEER_PREFIX = CF_API ? 'dmpq-cf-v1-' : 'dmpq-party-v1-' + (STORE_NS ? (STORE_NS.replace(/[_-]+/g, '-').replace(/^-+|-+$/g, '') || 'x') + '-' : '');
 const BASE_PTS = {'◎':100, '○':70, '△':30, [X]:0};
-let partyCfg = cleanNarrow(loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal', narrow:false, ncost:10, npower:15000, nexcl:true, beg:true, fw:{}}));
-partyCfg.fw = cleanFw(partyCfg.fw);  // 大会の形式ごとの出題の重み（一人用とは別）
-// 大会の出題範囲の絞り込み：部屋があればその設定（ロビーで変えられる）、無ければ保存した設定
-const partyNarrow = () => narrowOf(host ? host.cfg : partyCfg);
+let partyCfg = loadJSON('dmpq-party', {count:10, time:30, mode:'free', bonus:true, game:'normal', beg:true});
+/* 出題の重み（fw）・出題範囲の絞り込み（narrow・ncost・npower・nexcl）と CF 版のお題の出題範囲（themeRange）は一人用と共通（quizCfg。dmpq-quiz に保存）。
+   出題形式・カスタムの項目・文明・収録弾も今までどおり quizCfg を使う。以前は重み・絞り込み・themeRange を dmpq-party にも別に保存していたが、その値は読まない
+   （読み込んだ値から消し、保存し直すときにも書かない）。部屋の設定（host.cfg）には、部屋を作るとき・ロビーで変えたとき（hostShareCfg）・開始時に sharedCfg で写す */
+const SHARED_KEYS = ['fw', 'narrow', 'ncost', 'npower', 'nexcl', 'themeRange'];
+for(const k of SHARED_KEYS) delete partyCfg[k];
+const sharedCfg = () => ({narrow:quizCfg.narrow, ncost:quizCfg.ncost, npower:quizCfg.npower, nexcl:quizCfg.nexcl, fw:cleanFw(quizCfg.fw), ...(CF_API ? {themeRange:cfThemeRange()} : {})});
+// ロビー中に共通の設定（重み・絞り込み・お題の出題範囲）を変えたら、部屋の設定にも入れて参加者に送る（絞り込みは参加者のロビーに出す）
+function hostShareCfg(){ if(host && host.phase === 'lobby'){ Object.assign(host.cfg, sharedCfg()); hostSync(); } }
+// 大会の出題範囲の絞り込み：部屋があればその設定（ロビーで変えられる）、無ければ一人用と共通の設定
+const partyNarrow = () => narrowOf(host ? host.cfg : quizCfg);
 /* 大会の形式。kabu・five・nsen はお題（makeTheme）に合うカード名を答える形式で、回答方式は自由入力だけ */
 // ファイブボンバーの共有の制限時間（1人あたりの秒数。お題開始時のオンライン人数を掛ける。30人で1350秒）、お題ごとに残す回答の行数、同じ人が続けて答えるときの最短の間隔（ミリ秒。ファイブボンバー・n選で共通）
 const FIVE_SEC = 45, FIVE_LOG_MAX = 100, ANSWER_GAP_MS = 1500;
@@ -2134,7 +2203,7 @@ const EVICT_OFF_MS = 60000, EVICT_GAP_MS = 10000, EVICT_MAX = 5;  // 満員の�
 let partyNotice = '', noticeTimer = 0;
 function setNotice(msg){
   partyNotice = msg; clearTimeout(noticeTimer);
-  noticeTimer = msg ? setTimeout(() => { partyNotice = ''; if(tab === 'party') render(); }, 8000) : 0;
+  noticeTimer = msg ? setTimeout(() => { partyNotice = ''; if(partyOn()) render(); }, 8000) : 0;
 }
 const nextSec = rem => Math.max(0, Math.ceil(rem / 1000));
 function nextCountHTML(id, rem, last){ return `<p class="nextcount" id="${id}">${last ? '最終結果' : '次の問題'}まで<b>${esc(nextSec(rem))}</b>秒</p>`; }
@@ -2144,7 +2213,7 @@ function updNext(sel, rem){
   if(el){ const b = el.querySelector('b'); if(b && b.textContent !== String(sec)) b.textContent = sec; }
   const box = $('#countdown'), span = box && box.querySelector('span');
   if(!span) return;  // #countdown が無いとき（iframe の中で開いて中身を消したときなど）
-  const show = tab === 'party' && rem != null && sec > 0 && sec <= NEXT_SHORT_MS / 1000;
+  const show = partyOn() && rem != null && sec > 0 && sec <= NEXT_SHORT_MS / 1000;
   if(!show){ if(!box.hidden){ box.hidden = true; span.textContent = ''; } return; }
   box.hidden = false;
   if(span.textContent !== String(sec)){ span.textContent = sec; span.classList.remove('pop'); void span.offsetWidth; span.classList.add('pop'); }
@@ -2608,12 +2677,14 @@ function partyPools(){
   return pools;
 }
 function createRoom(){
+  if(host || player) return;  // 部屋があるあいだは作らない（念のため。画面ではボタンを出さない）
   if(CF_API && !cfMeta) return;  // CF 版は /api/meta を読めてから（設定画面のボタンも読めるまで押せない）
   partyError = ''; setNotice('');
   if(typeof Peer === 'undefined'){ partyError = '通信用の部品を読み込めませんでした。ネットワークを確認して、ページを開き直してください。'; render(); return; }
   const code = genCode();
   const peer = new Peer(PEER_PREFIX + code, {debug:0});
-  host = {peer, code, players:new Map(), phase:'opening', cfg:{...partyCfg}, idx:0, total:partyCfg.count, used:new Set(), q:null, pub:null, answers:new Map(), results:null, startedAt:0, endsAt:0, evictCount:0, evictAt:0, nextAt:0, nextTimer:0, banned:new Set(), teamMemo:new Map(), share:false, sending:0, dataCount:0, dataStarts:new Map(), dataActive:new Set(), dataDone:new Set(), dataBytes:0, locked:false, pending:new Set()};
+  quizMode = 'host';
+  host = {peer, code, players:new Map(), phase:'opening', cfg:{...partyCfg, ...sharedCfg()}, idx:0, total:partyCfg.count, used:new Set(), q:null, pub:null, answers:new Map(), results:null, startedAt:0, endsAt:0, evictCount:0, evictAt:0, nextAt:0, nextTimer:0, banned:new Set(), teamMemo:new Map(), share:false, sending:0, dataCount:0, dataStarts:new Map(), dataActive:new Set(), dataDone:new Set(), dataBytes:0, locked:false, pending:new Set()};
   if(CF_API) cfHostInit(host);  // CF 版：初心者モード（候補）は使わない・API の状態（host.cf）
   const me = host;
   peer.on('open', () => { if(host !== me) return; host.phase = 'lobby'; render(); });
@@ -3116,21 +3187,22 @@ function hostSync(){
   for(const p of host.players.values()){
     if(p.online && p.conn && p.conn.open){ try{ p.conn.send(stateFor(p, rk)); }catch(e){} }
   }
-  if(tab === 'party') render();
+  if(partyOn()) render();
 }
 function hostStart(){
   if(![...host.players.values()].some(p => p.online)){ partyError = '参加者がいないため開始できません。'; render(); return; }
+  Object.assign(host.cfg, sharedCfg());  // 一人用と共通の設定（重み・絞り込み・お題の出題範囲）は開始時の値に固める
   const game = gameOf(host.cfg);
   if(CF_API){ if(!cfHostStartPrep(game)) return; }  // CF 版：カードデータを持たないので、出題の設定だけを固める（出せるかは API が決める）
   else if(THEME_GAMES.includes(game)){
     const range = rangeCards(partyNarrow());
-    if(!range.length){ partyError = '出題範囲にカードがありません。クイズタブで範囲を見直してください。'; render(); return; }
+    if(!range.length){ partyError = '出題範囲にカードがありません。大会の設定で範囲を見直してください。'; render(); return; }
     host.range = range; host.rangeIds = new Set(range.map(c => c.id)); host.usedThemes = new Set(); host.themeKinds = {}; host.nsenHist = [];
     themeAtoms(range);  // お題の索引は開始時に作っておく（最初の問題で画面が止まらないように）
     host.nameIndex = themeNameIndex();  // 正規化した名前・読み・別名 → カード（お題の回答の照合用）
   } else {
     const pools = partyPools();
-    if(!Object.keys(pools).length){ partyError = '出題できる問題がありません。クイズタブで形式や範囲を見直してください。'; render(); return; }
+    if(!Object.keys(pools).length){ partyError = '出題できる問題がありません。大会の設定で形式や範囲を見直してください。'; render(); return; }
     host.pools = pools;
   }
   partyError = ''; setNotice('');
@@ -3177,7 +3249,7 @@ function hostNextQ(){
       host.phase = 'question'; hostSync(); return;
     }
   } else {
-    const q = makeQ(host.pools, host.used, host.cfg.mode, false, host.cfg.fw);  // 形式の重みは大会の設定（partyCfg.fw）
+    const q = makeQ(host.pools, host.used, host.cfg.mode, false, host.cfg.fw);  // 形式の重みは部屋の設定（host.cfg.fw。一人用と共通の重みの写し）
     host.q = q; host.pub = publicQ(q, quizCfg.customFields);
   }
   host.startedAt = Date.now(); host.endsAt = host.startedAt + host.cfg.time * 1000;
@@ -3261,7 +3333,7 @@ function fiveAnswer(p, a){
   fiveLog(t, {pid:p.pid, name:p.name, input:a.text, g:res.g, pts:0, msg:res.msg, ...(res.valid ? {} : {miss:true})});
   // 誤答はほかの参加者の画面を変えないので、答えた本人にだけ送り、主催者の画面だけ描き直す（nsenAnswer と同じ。ほかの人に誤答の有無・回数が伝わらないように）
   // チーム戦の持ち時間は、参加者側が受け取った relay.teams と受け取った時刻からタイマーで減らして出すので、ほかの人に送り直さなくてよい
-  if(!res.valid){ t.mine = t.mine || new Map(); t.mine.set(p.pid, (t.mine.get(p.pid) || 0) + 1); hostSendTo(p); if(tab === 'party') render(); return; }
+  if(!res.valid){ t.mine = t.mine || new Map(); t.mine.set(p.pid, (t.mine.get(p.pid) || 0) + 1); hostSendTo(p); if(partyOn()) render(); return; }
   t.used.add(res.card._sk); p.valid = (p.valid || 0) + 1;
   // 正解済みの答え（全員に公開。何個目か・誰が答えたか）。card は既出の表示用（参加者には送らない）
   (t.found = t.found || []).push({grp:res.card._sk, label:skLabel(res.card), name:p.name, pid:p.pid, card:res.card});
@@ -3354,7 +3426,7 @@ function closeRoom(){
   if(!host) return;
   for(const p of host.players.values()){ if(p.conn && p.conn.open){ try{ p.conn.send({t:'closed'}); }catch(e){} } }
   hostStopNext();
-  const peer = host.peer; host = null;
+  const peer = host.peer; host = null; lobbyCfgOpen = false;  // 次に作った部屋のロビーでは大会の設定を閉じて出す
   setTimeout(() => { try{ peer.destroy(); }catch(e){} }, 300);
   render();
 }
@@ -3372,7 +3444,8 @@ const lockBtnHTML = h => `<button class="btn ghost" data-act="host-lock" aria-pr
 const begToggleHTML = p => !begAllowed() ? '' : `<label style="margin-left:6px;font-size:13px;font-weight:400"><input type="checkbox" data-pbeg="${esc(p.pid)}" ${p.beginner ? 'checked' : ''} aria-label="${esc(p.name)}の初心者モード">初心者</label>`;
 function hostHTML(){
   const h = host;
-  if(h.phase === 'opening') return waitingHTML('部屋を準備しています…');
+  // 準備中もやめられるようにする（押すと closeRoom で Peer を捨てる。遅れて届いた open・error は createRoom の host !== me で捨てる）
+  if(h.phase === 'opening') return `${waitingHTML('部屋を準備しています…')}<div class="row"><button class="btn" data-act="host-cancel">やめる</button></div>`;
   const players = [...h.players.values()], online = players.filter(p => p.online);
   const head = `<div class="qbar"><span>部屋コード <b>${h.code}</b>　参加 ${online.length}人</span><span>${lockBtnHTML(h)}<button class="btn ghost" data-act="host-close">部屋を閉じる</button></span></div>`;
   if(h.phase === 'lobby') return `
@@ -3384,7 +3457,7 @@ function hostHTML(){
       <p class="bigcode">${h.code}</p>
       <div class="qrbox" id="qr" aria-label="参加用のQRコード"></div>
       <p class="joinurl">${esc(joinURL(h.code))}</p>
-      ${location.protocol === 'file:' ? '<p class="note ng">ファイルを直接開いているため、このURLは参加者には使えません。参加者には同じファイルを開いて、大会タブからコードを入力してもらってください。</p>' : ''}
+      ${location.protocol === 'file:' ? '<p class="note ng">ファイルを直接開いているため、このURLは参加者には使えません。参加者には同じファイルを開いて、クイズタブの「部屋に参加」からコードを入力してもらってください。</p>' : ''}
       <p><button class="btn" data-act="copy-url">参加URLをコピー</button></p>
       <p class="note">参加できない人は、主催者と同じ Wi‑Fi につなぐか、別の回線（携帯回線と Wi‑Fi を切り替えるなど）で試してもらってください。端末どうしの通信が通らないネットワークがあります。</p>
     </div>
@@ -3392,10 +3465,10 @@ function hostHTML(){
     <div class="plist">${players.length ? players.map(p => `<span class="pchip ${p.online ? '' : 'off'}">${esc(p.name)}${levelMark(p)}${hostTeamN() ? teamSelectHTML(p) : ''}${begToggleHTML(p)}${kickBtn(p)}</span>`).join('') : '<span class="note">まだ誰も参加していません</span>'}</div>
     ${hostTeamN() && players.length ? '<div class="row" style="margin-bottom:16px"><button class="btn" data-act="team-free">未所属をランダムに振り分け</button><button class="btn" data-act="team-all">全員をランダムに振り分け（人数をそろえる）</button></div>' : ''}
     ${players.length ? '<p><button class="btn" data-act="host-reset">メンバーをリセット</button></p>' : ''}
-    <p>${lockBtnHTML(h)}</p>
+    <p>${lockBtnHTML(h)}<button class="btn ghost" data-act="host-close">部屋を閉じる</button></p>
     ${h.locked ? '<p class="note">部屋をロックしています。新しい人は参加できません（参加済みの人のつなぎ直しはできます）。</p>' : ''}
     ${ruleHTML(gameOf(h.cfg))}
-    <details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? (hostTeamN() ? `チームごとに1人あたり${FIVE_SEC}秒` : `1人あたり${FIVE_SEC}秒の共有`) : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}${CF_API ? cfRangeShort(h.cfg) : narrowOf(h.cfg) ? '・範囲を絞る' : ''}）</summary><div style="margin-top:12px">${partyCfgHTML(h.cfg)}</div></details>
+    <details class="panel" id="lobbycfg" style="margin-bottom:16px" ${lobbyCfgOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">大会の設定（${esc(GAMES[gameOf(h.cfg)].label)}・${h.cfg.count}問・${gameOf(h.cfg) === 'five' ? (hostTeamN() ? `チームごとに1人あたり${FIVE_SEC}秒` : `1人あたり${FIVE_SEC}秒の共有`) : gameOf(h.cfg) === 'nsen' ? '時間制限なし' : `1問${h.cfg.time}秒`}・${THEME_GAMES.includes(gameOf(h.cfg)) || h.cfg.mode !== 'choice' ? '自由入力' : '4択'}・${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}${CF_API ? cfRangeShort(h.cfg) : narrowOf(h.cfg) ? '・範囲を絞る' : ''}）</summary><div style="margin-top:12px">${hostCfgHTML(h.cfg)}</div></details>
     ${CF_API ? '' : `<div class="panel" style="margin-bottom:16px">
       <label class="check" style="border-top:0;padding-top:0"><input type="checkbox" data-pshare ${h.share && dataSource === 'csv' ? 'checked' : ''} ${dataSource === 'csv' ? '' : 'disabled'}>参加者にカードデータを渡す</label>
       <p class="note" style="margin:0">${dataSource === 'csv' ? 'オンにすると、ロビーにいる参加者が「カードデータを受け取る」を押したときに、この端末のカードデータを端末間の通信で直接送ります。受け取ったデータは参加者のブラウザに保存されます。' : (PUB_AUTO ? 'いまはサンプルデータなので渡せません。データタブでカードデータを取り込むと選べます。' : 'いまはサンプルデータなので渡せません。データタブでCSVを読み込むと選べます。')}</p>
@@ -3468,11 +3541,13 @@ function hostHTML(){
 /* --- 参加者 --- */
 // level は上級者 'adv'・プロ 'pro'（それ以外は通常。初心者と同時には選べないので、beginner が true なら使わない）
 function joinRoom(code, name, beginner = false, level = ''){
+  if(host) return;  // 主催者の部屋があるあいだは参加しない（念のため。参加者の部屋があるときは rejoin で呼ぶので止めない）
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   name = cleanName(name || '');  // 主催者と同じく制御文字・書式文字を除く
   if(code.length !== 5 || !name){ partyError = '部屋コード（5文字）と表示名を入力してください。'; render(); return; }
   partyError = '';
   try{ localStorage.setItem(nsKey('dmpq-name'), name); }catch(e){}
+  quizMode = 'join';
   if(player && player.peer){ try{ player.peer.destroy(); }catch(e){} }
   if(player && player.dl) dlStop(player.dl);
   player = {code, name, pid:getPid(), status:'connecting', state:null, fbQ:null, err:'', lastKey:'', deadline:0, dl:null, beginner:beginner === true, level:beginner !== true && (level === 'adv' || level === 'pro') ? level : '', sugSeq:0, tries:0, retrying:false, stage:''};
@@ -3583,7 +3658,7 @@ function playerOnData(m){
   player.nextDeadline = m.phase === 'reveal' ? Date.now() + m.remainNext : null;
   if(player.cardOpen != null && (m.phase !== 'reveal' || m.idx !== player.cardOpen)){ player.cardOpen = null; closeDetail(); }  // 次の問題に移ったら正解カードの表示を閉じる
   const key = playerKey(m);
-  if(tab !== 'party') return;
+  if(!partyOn()) return;
   if(key === player.lastKey && $('#p-live')){ $('#p-live').innerHTML = playerLiveHTML(); return; }
   // 描き直しても、入力中の回答は残す
   const inp = $('#p-answer'), keep = inp ? inp.value : '';
@@ -3625,7 +3700,7 @@ const ABORT_TEXT = {
   timeout:'送信に時間がかかりすぎたため、主催者が送信を中止しました。', limit:'この部屋でカードデータを受け取れる回数を超えたため、送信されませんでした。'
 };
 const ABORT_RETRY = ['start', 'off', 'reset', 'timeout'];
-function dlShow(){ const el = $('#p-dl'); if(tab === 'party' && el) el.innerHTML = dlHTML(); }
+function dlShow(){ const el = $('#p-dl'); if(partyOn() && el) el.innerHTML = dlHTML(); }
 function playerOnDataMsg(m){
   const P = player, d = P.dl;
   if(!d || (d.status !== 'wait' && d.status !== 'recv')) return;  // data-req を送っていないときは無視
@@ -3699,7 +3774,8 @@ function playerLiveHTML(){
 function playerHTML(){
   const P = player;
   const leave = `<button class="btn ghost" data-act="leave">退出する</button>`;
-  if(P.status === 'connecting') return waitingHTML(P.retrying ? `部屋「${esc(P.code)}」につなぎ直しています…` : `部屋「${esc(P.code)}」につないでいます…`);
+  // 接続中もやめられるようにする（leaveRoom で Peer を捨てる。遅れて届いたイベントは playerConnect の live() で捨てる）
+  if(P.status === 'connecting') return `${waitingHTML(P.retrying ? `部屋「${esc(P.code)}」につなぎ直しています…` : `部屋「${esc(P.code)}」につないでいます…`)}<div class="row">${leave}</div>`;
   if(P.status === 'error') return `<p class="ng">${esc(P.err)}</p><div class="row"><button class="btn primary" data-act="rejoin">もう一度つなぐ</button>${leave}</div>`;
   if(P.status === 'closed') return `${waitingHTML('主催者との接続が切れました。点数は主催者側に残っているので、つなぎ直せば続きから参加できます。')}<div class="row"><button class="btn primary" data-act="rejoin">つなぎ直す</button>${leave}</div>`;
   if(P.status === 'kicked') return `${waitingHTML('主催者によって退出させられました。')}<div class="row"><button class="btn" data-act="leave">戻る</button></div>`;
@@ -3815,7 +3891,7 @@ function playerBeginner(on){
   try{ P.conn.send({t:'beginner', on}); }catch(e){}
 }
 
-/* --- 大会タブの入口 --- */
+/* --- クイズタブの「部屋を作る」「部屋に参加」 --- */
 // チームの数の欄：< 数 > のボタンと数字の入力（TEAM_MIN〜TEAM_MAX）と「なし（個人戦）」。< > は pcfg のボタンで、data-v は動かした先の値
 // （TEAM_MIN から < で「なし」、「なし」から > で TEAM_MIN）。値の確かめは pcfg・入力欄（data-pteams）とも TEAM_COUNTS の許可リスト
 function teamCountHTML(cfg){
@@ -3826,12 +3902,17 @@ function teamCountHTML(cfg){
     <button class="btn" data-act="pcfg" data-k="teams" data-v="${esc(up)}" aria-label="チームの数を増やす" ${n >= TEAM_MAX ? 'disabled' : ''}>&gt;</button></div>
     <div class="seg"><button class="${n ? '' : 'on'}" data-act="pcfg" data-k="teams" data-v="0">なし（個人戦）</button></div></div>`;
 }
-function partyCfgHTML(cfg){
+// 大会の形式（部屋を作る画面とロビーの「大会の設定」）
+function partyGameHTML(cfg){
+  const g = gameOf(cfg);
+  return `<section class="block"><h3>大会の形式</h3><div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${Object.entries(GAMES).map(([k, x]) => `<button class="${g === k ? 'on' : ''}" data-act="pcfg" data-k="game" data-v="${k}">${esc(x.label)}</button>`).join('')}</div>
+      ${tipHTML('pgame', esc(GAMES[g].rule.split('。')[0] + '。'), `${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? (CF_API ? 'お題は下の出題範囲（2つから選ぶ）から作り、回答方式は自由入力だけです。' : 'お題は下の出題範囲（文明と、詳しい設定の収録弾・範囲の絞り込み）から作り、回答方式は自由入力だけです。') : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}`, 'margin-top:8px')}</section>`;
+}
+// 大会だけの設定（問題数・制限時間・回答方式・チーム分け・早押しボーナス・初心者モードの許可。partyCfg、ロビーでは host.cfg）
+function partyOptsHTML(cfg){
   const seg = (k, items) => `<div class="seg">${items.map(([v, l]) => `<button class="${cfg[k] === v ? 'on' : ''}" data-act="pcfg" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const g = gameOf(cfg);
-  return `<div style="margin-bottom:12px"><h3>大会の形式</h3><div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${Object.entries(GAMES).map(([k, x]) => `<button class="${g === k ? 'on' : ''}" data-act="pcfg" data-k="game" data-v="${k}">${esc(x.label)}</button>`).join('')}</div>
-      ${tipHTML('pgame', esc(GAMES[g].rule.split('。')[0] + '。'), `${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? (CF_API ? 'お題は下の出題範囲（2つから選ぶ）から作り、回答方式は自由入力だけです。' : 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。') : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}`, 'margin-top:8px')}</div>
-    <div class="grid2 pg" style="margin-bottom:12px">
+  return `<section class="block"><div class="grid2 pg" style="margin-bottom:12px">
       <div><h3>問題数</h3>${seg('count', PARTY_COUNTS.map(v => [v, `${v}問`]))}</div>
       <div><h3>制限時間${g === 'five' ? `<small>（ファイブボンバーは1人あたり${FIVE_SEC}秒の共有）</small>` : g === 'nsen' ? '<small>（n選は時間制限なし）</small>' : ''}</h3>${seg('time', PARTY_TIMES.map(v => [v, `${v}秒`]))}</div>
       <div><h3>回答方式</h3>${seg('mode', [['free','自由入力'],['choice','4択']])}</div>
@@ -3839,33 +3920,42 @@ function partyCfgHTML(cfg){
     </div>
     <label class="check"><input type="checkbox" data-pbonus ${cfg.bonus ? 'checked' : ''}>早押しボーナス（速く正解するほど最大50点加算）</label>
     ${CF_API ? '' : `<label class="check"><input type="checkbox" data-pbegok ${cfg.beg !== false ? 'checked' : ''}>初心者モードを許可する（参加者の回答欄にカード名の候補を出します）</label>`}
-    <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p>
-    ${THEME_GAMES.includes(g) || quizCfg.formats.length < 2 ? '' : fwHTML(cfg.fw, FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), 'p', '出題形式はクイズタブで選んだものです。重みは大会用に別に保存します。')}
-    ${CF_API ? cfPartyRangeHTML(cfg) : `<h3 style="margin-top:12px">出題範囲</h3>${tipHTML('prange', 'クイズタブの出題範囲に加えて、ここで絞り込めます。', 'クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。', 'margin-bottom:4px')}
-    ${narrowHTML(cfg, 'p')}`}`;
+    <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p></section>`;
 }
-function partySetupHTML(){
-  const range = CF_API ? [] : rangeCards(partyNarrow());  // CF 版はカードデータを持たない（出題できる数は数えない。cfPartySetupHTML）
-  const total = CF_API ? 0 : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
-  const fmtNames = quizCfg.formats.map(f => FMT_LABEL[f]).join('、') || '未選択';
-  const chosen = quizCfg.sets.filter(x => x !== SETS_NONE);
-  const setText = !quizCfg.sets.length ? '全収録弾' : !chosen.length ? '収録弾の選択なし' : chosen.length <= 3 ? chosen.join('・') : `収録弾${chosen.length}つ`;
-  const rangeText = (searchRange ? `検索結果の${searchRange.size}枚` : [quizCfg.civs.length ? quizCfg.civs.join('・') : '全文明', setText].join('、')) + (partyNarrow() ? `、${narrowText(partyNarrow())}` : '');
-  const join = `<section class="block panel"><h3>部屋に参加する</h3>
+/* 部屋を作る画面とロビーの「大会の設定」の中身。大会の形式と大会だけの設定（cfg）に、一人用と共通の設定（quizCfg の出題形式・カスタムの項目・文明・
+   収録弾・出題の重み・出題範囲の絞り込み、CF 版のお題の出題範囲）を足す。お題の形式（kabu・five・nsen）は出題形式と重みを使わない。cfg は部屋を作る画面では
+   {...partyCfg, ...sharedCfg()}、ロビーでは host.cfg（共通の設定はロビーで変えると hostShareCfg で写す） */
+function hostCfgHTML(cfg){
+  const theme = THEME_GAMES.includes(gameOf(cfg));
+  if(CF_API){
+    if(!cfMeta) return partyGameHTML(cfg) + partyOptsHTML(cfg);
+    return `${partyGameHTML(cfg)}${theme ? cfThemeRangeHTML('お題') : cfFmtPickHTML(null) + cfCivHTML()}${partyOptsHTML(cfg)}${theme ? '' : cfMoreHTML(cfFws())}`;
+  }
+  const range = rangeCards(), counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
+  const fwFmts = theme ? [] : FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f));
+  return `${partyGameHTML(cfg)}${theme ? '' : fmtPickHTML(counts, null)}${civRangeHTML()}${partyOptsHTML(cfg)}${moreHTML(`${fwFmts.length > 1 ? fwHTML(quizCfg.fw, fwFmts, 'q') : ''}
+    ${setPickHTML(setsNewestFirst(), 'data-qset')}
+    ${narrowHTML(quizCfg, 'q')}`, moreParts(fwFmts))}`;
+}
+// 部屋に参加する欄（クイズタブの「部屋に参加」と、参加リンク（?room=）で開いた画面）
+const joinHTML = () => `<section class="block panel"><h3>部屋に参加する</h3>
       <div class="grid2"><label class="field">部屋コード<input type="text" id="j-code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(roomParam)}" placeholder="例：K7PQ2"></label><label class="field">表示名<input type="text" id="j-name" maxlength="16" autocomplete="nickname" value="${esc(savedName())}" placeholder="例：たろう"></label></div>
       <div style="margin-top:12px">${levelSegHTML('normal', !CF_API, {normal:'id="j-normal"', beg:'id="j-beg"', adv:'id="j-adv"', pro:'id="j-pro"'}, 'jlevel', 'jlevel', JOIN_LEVEL_DESC)}</div>
       <button class="btn primary" data-act="join" style="margin-top:12px;width:100%">参加する</button></section>`;
-  if(playerMode) return `<h2>クイズ大会に参加</h2><p class="lead">表示名を入れて参加してください。ほかの参加者にも表示されます。</p>${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}${join}`;
-  if(CF_API) return cfPartySetupHTML(join);  // CF 版の「部屋を作る」（出題範囲の枚数は数えない。出せるかは開始時に API が決める）
-  return `
-  <h2>クイズ大会</h2>${tipHTML('party', '主催者が部屋を作り、参加者は自分のスマホから回答します。', '主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。', 'margin-bottom:20px')}
-  ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
-  <section class="block panel"><h3>部屋を作る（主催者）</h3>
-    <p style="font-size:14px">出題形式：${esc(fmtNames)}<br>出題範囲：${esc(rangeText)}（${total}枚）　<button class="btn ghost" data-act="goto-quiz" style="min-height:32px">クイズタブで変更</button></p>
-    ${partyCfgHTML(partyCfg)}
-    <button class="btn primary big" data-act="host-create" ${total || (THEME_GAMES.includes(partyCfg.game) && range.length) ? '' : 'disabled'}>部屋を作る</button>
-  </section>
-  ${join}`;
+// 部屋が無いときの画面（quizMode が join なら参加する欄、host なら部屋を作る画面）
+function partySetupHTML(){
+  const err = partyError ? `<p class="ng">${esc(partyError)}</p>` : '';
+  if(playerMode) return `<h2>クイズ大会に参加</h2><p class="lead">表示名を入れて参加してください。ほかの参加者にも表示されます。</p>${err}${joinHTML()}`;
+  const head = `<h2>クイズ大会</h2>${tipHTML('party', '主催者が部屋を作り、参加者は自分のスマホから回答します。', '主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。', 'margin-bottom:20px')}
+  ${err}`;
+  if(quizMode === 'join') return `${head}${joinHTML()}`;
+  if(CF_API) return cfPartySetupHTML(head);  // CF 版の「部屋を作る」（出せるかは開始時に API が決める）
+  const theme = THEME_GAMES.includes(gameOf(partyCfg)), range = rangeCards();
+  const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
+  return `${head}${hostCfgHTML({...partyCfg, ...sharedCfg()})}
+  <p class="note">参加者にカードデータを渡すかは、部屋を作ったあとのロビーで選びます。</p>
+  ${startBarHTML(`<button class="btn primary big" data-act="host-create" ${total ? '' : 'disabled'}>部屋を作る</button>
+  ${total ? '' : `<p class="note">${theme ? '出題範囲を広げてください。' : '形式を選ぶか、出題範囲を広げてください。'}</p>`}`)}`;
 }
 function partyHTML(){ if(host) return hostHTML(); if(player) return playerHTML(); return partySetupHTML(); }
 function afterPartyRender(){
@@ -3911,8 +4001,8 @@ function tickNext(){
 }
 window.addEventListener('beforeunload', e => { if(host && host.players.size){ e.preventDefault(); e.returnValue = ''; } });
 
-/* ===== あそぶ（1人用の道具。通信なし）：ティア表のお題・カードアキネイター ===== */
-// 画面の状態はここにまとめる（保存しない）。view は 'tier'（ティア表のお題）か 'ak'（アキネイター）
+/* ===== ほかの遊び（クイズタブの quizMode が tier・ak。1人用の道具。通信なし）：ティア表のお題・カードアキネイター ===== */
+// 画面の状態はここにまとめる（保存しない）。view は 'tier'（ティア表のお題）か 'ak'（アキネイター）で、クイズタブの quizMode と同じ値にする
 let play = {view:'tier', tier:null, tierShort:false, copyText:'', akMode:'app', ak:null, notice:''};
 const PLAY_VIEWS = ['tier', 'ak'], AK_MODES = ['app', 'human'], TIER_N = 5;
 // 出題範囲のカードを、同一カードキー（_grp）ごとに1つにまとめる（再録・ツインパクトは1枚）。faces は範囲にあるその面
@@ -3935,9 +4025,9 @@ async function tierCopy(){
 }
 function tierHTML(){
   const n = rangeGroups().length, t = play.tier;
-  return `<p class="lead">みんなでティア表！ゲーム用のお題です。出題範囲（クイズタブで変更）の${esc(n)}枚から、異なるカードを${TIER_N}枚ランダムに出します（再録・ツインパクトは1枚）。ゲーム本体はありません。</p>
+  return `<p class="lead">みんなでティア表！ゲーム用のお題です。出題範囲（「ひとりで」の設定で変更）の${esc(n)}枚から、異なるカードを${TIER_N}枚ランダムに出します（再録・ツインパクトは1枚）。ゲーム本体はありません。</p>
   <button class="btn primary big" data-act="tier-draw" ${n ? '' : 'disabled'}>${t ? '引き直す' : `${TIER_N}枚引く`}</button>
-  ${n ? '' : '<p class="note">出題範囲にカードがありません。クイズタブで範囲を広げてください。</p>'}
+  ${n ? '' : '<p class="note">出題範囲にカードがありません。「ひとりで」の設定で範囲を広げてください。</p>'}
   ${t ? `${play.tierShort ? `<p class="ng">出題範囲のカードが${TIER_N}枚より少ないため、${esc(t.length)}枚だけ出しました。</p>` : ''}
     <ul class="cardlist" style="margin:16px 0 12px">${t.map((c, i) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(i + 1)}</span><span class="nm"><b>${esc(grpLabel(c))}</b><small>コスト${esc(c.cost)}／${esc(c.type || 'タイプなし')}</small></span>${pips(c.civ)}<span class="pw">${c.power == null ? '—' : esc(c.power)}</span></button></li>`).join('')}</ul>
     <button class="btn" data-act="tier-copy">テキストをコピー</button>
@@ -4080,15 +4170,14 @@ function akHumanHTML(ak){
 function akHTML(){
   const n = rangeGroups().length;
   return `<div class="seg" style="margin-bottom:12px">${[['app','アプリが当てる'],['human','人が当てる']].map(([v, l]) => `<button class="${play.akMode === v ? 'on' : ''}" data-act="ak-mode" data-v="${v}">${l}</button>`).join('')}</div>
-    <p class="lead">${play.akMode === 'app' ? 'カードを1枚思い浮かべてください。アプリが「はい／いいえ／わからない」で答えられる質問をして当てます。' : 'アプリが秘密のカードを1枚選びます。質問を選んで「はい／いいえ」を聞き、カード名で当ててください。'}質問は文明・コスト・パワー・タイプ・種族・テキストの言葉・レアリティ・ツインパクトかで、収録弾は使いません。ツインパクトは、どちらかの面が当てはまれば「はい」です。対象は出題範囲（クイズタブで変更）の${esc(n)}枚です（再録・ツインパクトは1枚）。</p>
+    <p class="lead">${play.akMode === 'app' ? 'カードを1枚思い浮かべてください。アプリが「はい／いいえ／わからない」で答えられる質問をして当てます。' : 'アプリが秘密のカードを1枚選びます。質問を選んで「はい／いいえ」を聞き、カード名で当ててください。'}質問は文明・コスト・パワー・タイプ・種族・テキストの言葉・レアリティ・ツインパクトかで、収録弾は使いません。ツインパクトは、どちらかの面が当てはまれば「はい」です。対象は出題範囲（「ひとりで」の設定で変更）の${esc(n)}枚です（再録・ツインパクトは1枚）。</p>
     ${play.ak && play.ak.mode === play.akMode ? (play.akMode === 'app' ? akAppHTML(play.ak) : akHumanHTML(play.ak))
-      : `<button class="btn primary big" data-act="ak-start" ${n ? '' : 'disabled'}>はじめる</button>${n ? '' : '<p class="note">出題範囲にカードがありません。クイズタブで範囲を広げてください。</p>'}`}`;
+      : `<button class="btn primary big" data-act="ak-start" ${n ? '' : 'disabled'}>はじめる</button>${n ? '' : '<p class="note">出題範囲にカードがありません。「ひとりで」の設定で範囲を広げてください。</p>'}`}`;
 }
 function playHTML(){
   const body = play.view === 'ak' ? akHTML() : tierHTML();  // 範囲の確認（akCheckRange）は render で描画の前に行う
   const note = play.notice; play.notice = '';
-  return `<h2>あそぶ</h2>
-  <div class="seg" style="margin:8px 0 14px">${[['tier','ティア表のお題'],['ak','アキネイター']].map(([v, l]) => `<button class="${play.view === v ? 'on' : ''}" data-act="pv" data-v="${v}">${l}</button>`).join('')}</div>
+  return `<h2>${play.view === 'ak' ? 'アキネイター' : 'ティア表のお題'}</h2>
   ${note ? `<p class="note">${esc(note)}</p>` : ''}${body}`;
 }
 
@@ -4177,7 +4266,9 @@ const cfThemeRange = () => { const l = cfThemeRanges(); return l.some(([v]) => v
 const CF_COUNT_DELAY_MS = 300;
 let cfCountTimer = 0;
 function cfCountsFetch(){
-  if(!cfMeta || tab !== 'quiz' || quizView !== 'setup' || quizCfg.play !== 'normal') return;
+  if(!cfMeta || tab !== 'quiz' || quizView !== 'setup') return;
+  // 一人用は通常の遊び方のとき。大会は部屋を作る画面とロビーで、お題でない形式のとき（出題形式・範囲は一人用と共通なので、数え方も同じ）
+  if(partyOn() ? !!player || (host ? host.phase !== 'lobby' : quizMode !== 'host') || THEME_GAMES.includes(gameOf(host ? host.cfg : partyCfg)) : quizCfg.play !== 'normal') return;
   const f = cfFormats();
   const range = cfRange(), key = JSON.stringify([range, f]);
   if(cfCount.key === key) return;
@@ -4196,6 +4287,32 @@ function cfCountsFetch(){
   }, CF_COUNT_DELAY_MS);
 }
 
+// 出題できる数（形式ごと。項目0個のカスタムは0問、数えている途中は「…」）
+const cfCnt = k => k === 'custom' && cfNoCustom() ? '0問' : cfCount.busy ? '…' : cfCount.counts && Number.isInteger(cfCount.counts[k]) ? `${cfCount.counts[k]}問` : '';
+// 出題の重みの欄は、出題に使う形式（項目0個のカスタムを除く）が2つ以上のときだけ
+const cfFws = () => cfMeta.formats.map(f => f.k).filter(k => quizCfg.formats.includes(k) && !(k === 'custom' && cfNoCustom()));
+// 「どの問題で遊ぶ？」・文明・お題の出題範囲（2択）・詳しい設定。一人用と大会の「部屋を作る」・ロビーの「大会の設定」で共通（acc は一人用の正答率。大会では null）
+function cfFmtPickHTML(acc){
+  return `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
+    <div class="opts">${cfMeta.formats.map(({k, label, desc}) => `
+      <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${esc(k)}" aria-pressed="${quizCfg.formats.includes(k)}">
+        <span><b>${esc(label)}</b><small>${esc(desc)}</small></span><span class="cnt">${esc(cfCnt(k))}</span></button>`).join('')}
+    </div>
+    ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
+      <div class="chips">${cfMeta.fields.map(({k, label}) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${esc(k)}" aria-pressed="${quizCfg.customFields.includes(k)}">${esc(label)}</button>`).join('')}</div>
+      <p class="note">この組み合わせで答えが1枚に決まるカードは${cfNoCustom() ? '0枚' : cfCount.counts && Number.isInteger(cfCount.counts.custom) ? `${cfCount.counts.custom}枚` : '…'}です。</p></div>` : ''}
+  </section>`;
+}
+const cfCivHTML = () => `<section class="block"><h3>出題範囲</h3>
+    <div class="chips">${cfMeta.civs.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${esc(v)}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${esc(v)}</button>`).join('')}</div>
+  </section>`;
+const cfThemeRangeHTML = (what = 'お題練習・n選練習') => `<section class="block"><h3>出題範囲</h3>
+    <div class="seg">${cfThemeRanges().map(([v, l]) => `<button class="${cfThemeRange() === v ? 'on' : ''}" data-act="cf-trange" data-v="${v}">${l}</button>`).join('')}</div>
+    ${tipHTML('cftrange', '文明・収録弾・コスト・パワーでは絞れません。', `${what}の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません。`, 'margin-top:8px')}
+  </section>`;
+const cfMoreHTML = fws => moreHTML(`${fws.length > 1 ? fwHTML(quizCfg.fw, fws, 'q') : ''}
+    ${setPickHTML(cfMeta.sets, 'data-cfset')}
+    ${narrowHTML(quizCfg, 'q')}`, moreParts(fws));
 /* 設定画面（遊び方・形式・項目・文明・問題数・回答方式・モード（通常・上級者・プロ）・詳しい設定（重み・収録弾・絞り込み））。初心者モード（カード名の候補）はカードデータが要るので出さない
    お題練習・n選練習は形式を使わず、出題範囲は CF_THEME_RANGES の2つから選ぶ（文明・収録弾・コスト・パワーでは絞れない） */
 function cfSetupHTML(){
@@ -4203,32 +4320,15 @@ function cfSetupHTML(){
     : `<p class="ng">${esc(cfErrText(cfMetaErr))}</p><button class="btn primary" data-act="cf-meta-retry">もう一度読み込む</button>`;
   const theme = quizCfg.play !== 'normal';  // theme はお題練習・n選練習のどちらも
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : null;
-  const cnt = k => k === 'custom' && cfNoCustom() ? '0問' : cfCount.busy ? '…' : cfCount.counts && Number.isInteger(cfCount.counts[k]) ? `${cfCount.counts[k]}問` : '';
   const total = !cfCount.busy && !cfCount.err && cfCount.counts ? cfCount.total : 0;
-  // 出題の重みの欄は、出題に使う形式（項目0個のカスタムを除く）が2つ以上のときだけ
-  const fws = cfMeta.formats.map(f => f.k).filter(k => quizCfg.formats.includes(k) && !(k === 'custom' && cfNoCustom()));
+  const fws = cfFws();
   return `
   ${playSegHTML()}
-  ${theme ? '' : `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
-    <div class="opts">${cfMeta.formats.map(({k, label, desc}) => `
-      <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${esc(k)}" aria-pressed="${quizCfg.formats.includes(k)}">
-        <span><b>${esc(label)}</b><small>${esc(desc)}</small></span><span class="cnt">${esc(cnt(k))}</span></button>`).join('')}
-    </div>
-    ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
-      <div class="chips">${cfMeta.fields.map(({k, label}) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${esc(k)}" aria-pressed="${quizCfg.customFields.includes(k)}">${esc(label)}</button>`).join('')}</div>
-      <p class="note">この組み合わせで答えが1枚に決まるカードは${cfNoCustom() ? '0枚' : cfCount.counts && Number.isInteger(cfCount.counts.custom) ? `${cfCount.counts.custom}枚` : '…'}です。</p></div>` : ''}
-  </section>`}
-  ${theme ? `<section class="block"><h3>出題範囲</h3>
-    <div class="seg">${cfThemeRanges().map(([v, l]) => `<button class="${cfThemeRange() === v ? 'on' : ''}" data-act="cf-trange" data-v="${v}">${l}</button>`).join('')}</div>
-    ${tipHTML('cftrange', '文明・収録弾・コスト・パワーでは絞れません。', `お題練習・n選練習の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません。`, 'margin-top:8px')}
-  </section>` : `<section class="block"><h3>出題範囲</h3>
-    <div class="chips">${cfMeta.civs.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${esc(v)}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${esc(v)}</button>`).join('')}</div>
-  </section>`}
+  ${theme ? '' : cfFmtPickHTML(acc)}
+  ${theme ? cfThemeRangeHTML() : cfCivHTML()}
   ${countGridHTML()}
   ${levelChecksHTML()}
-  ${theme ? '' : moreHTML(`${fws.length > 1 ? fwHTML(quizCfg.fw, fws, 'q') : ''}
-    ${setPickHTML(cfMeta.sets, 'data-cfset')}
-    ${narrowHTML(quizCfg, 'q')}`, moreParts(fws))}
+  ${theme ? '' : cfMoreHTML(fws)}
   ${startBarHTML(theme ? `${practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
   <button class="btn primary big" data-act="cf-start">お題を作る</button>`
   : `${cfCount.err ? `<p class="ng">${esc(cfErrText(cfCount.err))}</p><button class="btn" data-act="cf-count-retry">数え直す</button>` : ''}
@@ -4502,7 +4602,7 @@ function cfAct(act, t){
     case 'cf-meta-retry': cfLoadMeta(); return true;
     case 'cf-count-retry': cfCount.key = ''; render(); return true;
     case 'cf-start': case 'pr-again': cfStart(); window.scrollTo(0, 0); return true;
-    case 'cf-trange': if(t.dataset.v === 'all' || t.dataset.v === 'nexcl'){ quizCfg.themeRange = t.dataset.v; practiceError = ''; saveCfg(); render(); } return true;
+    case 'cf-trange': if(t.dataset.v === 'all' || t.dataset.v === 'nexcl'){ quizCfg.themeRange = t.dataset.v; practiceError = ''; saveCfg(); hostShareCfg(); render(); } return true;  // お題練習・n選練習と大会のお題の形式で共通
     case 'cf-submit': cfSubmit($('#cf-answer') ? $('#cf-answer').value : ''); return true;
     case 'cf-choose': { const i = Number(t.dataset.i); if(qs && qs.q && Array.isArray(qs.q.choices) && Number.isInteger(i) && i >= 0 && i < qs.q.choices.length) cfSubmit(qs.q.choices[i]); } return true;
     case 'cf-skip': cfSubmit(''); return true;
@@ -4524,14 +4624,13 @@ function cfAct(act, t){
     case 'pr-finish': if(th){ closePracticeTheme(); th.ended = true; quizView = th.themes.length ? 'tsummary' : 'setup'; render(); window.scrollTo(0, 0); } return true;
     case 'cf-tretry': if(th && !th.busy && quizView === 'tload') cfThemeNext(); return true;
     case 'cf-trv-retry': if(th && th.cur && th.cur.rv && th.cur.rv.err){ th.cur.rv = null; render(); } return true;
-    // 大会（主催者）：再試行・正解なしで進める・大会を終える・正解のカード・お題の出題範囲（2択）
+    // 大会（主催者）：再試行・正解なしで進める・大会を終える・正解のカード（お題の出題範囲の2択は一人用と共通の cf-trange）
     case 'cf-hretry': cfHostRetry(); return true;
     case 'cf-hskip': cfHostSkipReveal(); return true;
     case 'cf-hjskip': cfHostSkipJudge(); return true;
     case 'cf-hrejudge': cfHostRejudge(); return true;
     case 'cf-hend': cfHostEnd(); return true;
     case 'cf-hcard': if(host && host.phase === 'reveal' && host.q && host.q.rv && host.q.rv.card) showSheet(cardBodyHTML(host.q.rv.card)); return true;
-    case 'cf-ptrange': if(t.dataset.v === 'all' || t.dataset.v === 'nexcl'){ partyCfg.themeRange = t.dataset.v; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby') host.cfg.themeRange = t.dataset.v; render(); if(host && $('details.panel')) $('details.panel').open = true; } return true;
   }
   return false;
 }
@@ -4562,38 +4661,19 @@ function cfHostInit(h){
 }
 // 回答を受け付けない間（出題し直し中・出題の失敗の再試行待ち・締め切って判定中・判定中の回答を待って閉じる途中）
 const cfHostLocked = () => !!(host && host.cf && (host.cf.closing || host.cf.busy || host.cf.retry === 'q' || (host.nsen && host.nsen.cfClose) || (host.turn && host.turn.cfClose)));
-// お題の出題範囲（all・nexcl。cfThemeRanges の共通部分から。保存は partyCfg.themeRange（dmpq-party@CF））
+// お題の出題範囲（all・nexcl。cfThemeRanges の共通部分から。一人用と共通の quizCfg.themeRange（dmpq-quiz@CF）を部屋の設定 host.cfg.themeRange に写したもの）
 const cfPartyThemeRange = cfg => { const l = cfThemeRanges(); return l.some(([v]) => v === cfg.themeRange) ? cfg.themeRange : l[0][0]; };
 const cfHostRangeText = game => THEME_GAMES.includes(game) ? (host.cfg.themeRange === 'nexcl' ? '出題範囲：特殊なカードを除く' : '') : rangeLabel(partyNarrow());
 const cfRangeShort = cfg => THEME_GAMES.includes(gameOf(cfg)) ? (cfPartyThemeRange(cfg) === 'nexcl' ? '・特殊なカードを除く' : '') : narrowOf(cfg) ? '・範囲を絞る' : '';
-// 大会の設定の出題範囲：お題の形式は2択、normal・dobon はクイズタブの文明・収録弾に加えて絞り込み（通常版と同じ narrowHTML）
-function cfPartyRangeHTML(cfg){
-  if(!THEME_GAMES.includes(gameOf(cfg))){
-    return `<h3 style="margin-top:12px">出題範囲</h3>${tipHTML('prange', 'クイズタブの出題範囲に加えて、ここで絞り込めます。', 'クイズタブの出題範囲（文明・収録弾）に加えて、ここで絞り込めます（一人用の設定とは別です）。', 'margin-bottom:4px')}
-    ${narrowHTML(cfg, 'p')}`;
-  }
-  const v = cfPartyThemeRange(cfg);
-  return `<h3 style="margin-top:12px">出題範囲</h3><div class="seg">${cfThemeRanges().map(([k, l]) => `<button class="${v === k ? 'on' : ''}" data-act="cf-ptrange" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>
-    ${tipHTML('prange', '文明・収録弾・コスト・パワーでは絞れません。', `お題の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません（一人用の設定とは別です）。`, 'margin-top:8px')}`;
-}
-// 部屋を作る画面（通常版の partySetupHTML の主催者の部分。出題範囲の枚数は数えない。カードデータの受け渡しは無い）
-function cfPartySetupHTML(join){
-  const g = gameOf(partyCfg), theme = THEME_GAMES.includes(g), f = cfFormats().formats;
+// 部屋を作る画面（通常版の partySetupHTML の主催者の部分。カードデータの受け渡しは無い。head は見出しと説明・エラー）
+function cfPartySetupHTML(head){
+  const theme = THEME_GAMES.includes(gameOf(partyCfg)), f = cfFormats().formats;
   const meta = cfMeta ? '' : cfMetaBusy || !cfMetaErr ? '<p class="lead">問題の設定を読み込んでいます…</p>'
     : `<p class="ng">${esc(cfErrText(cfMetaErr))}</p><button class="btn primary" data-act="cf-meta-retry">もう一度読み込む</button>`;
-  const range = theme ? (cfPartyThemeRange(partyCfg) === 'nexcl' ? '特殊なカードを除く' : 'すべてのカード') : rangeLabel(partyNarrow()).replace(/^出題範囲：/, '') || 'すべてのカード';
   const ok = !!cfMeta && (theme || f.length > 0);
-  return `
-  <h2>クイズ大会</h2>${tipHTML('party', '主催者が部屋を作り、参加者は自分のスマホから回答します。', '主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。', 'margin-bottom:20px')}
-  ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
-  <section class="block panel"><h3>部屋を作る（主催者）</h3>
-    ${meta}
-    <p style="font-size:14px">${theme ? '' : `出題形式：${esc(f.map(k => FMT_LABEL[k]).join('、') || '未選択')}<br>`}出題範囲：${esc(range)}${theme ? '' : '　<button class="btn ghost" data-act="goto-quiz" style="min-height:32px">クイズタブで変更</button>'}</p>
-    ${partyCfgHTML(partyCfg)}
-    <button class="btn primary big" data-act="host-create" ${ok ? '' : 'disabled'}>部屋を作る</button>
-    ${cfMeta && !ok ? '<p class="note">クイズタブで出題形式を選んでください。</p>' : ''}
-  </section>
-  ${join}`;
+  return `${head}${meta}${hostCfgHTML({...partyCfg, ...sharedCfg()})}
+  ${startBarHTML(`<button class="btn primary big" data-act="host-create" ${ok ? '' : 'disabled'}>部屋を作る</button>
+  ${cfMeta && !ok ? '<p class="note">出題形式を選んでください。</p>' : ''}`)}`;
 }
 // 開始の準備（hostStart から）。normal・dobon は形式・重み・範囲を固め、出題済み・出したお題の一覧を空にする。出せないときは false
 function cfHostStartPrep(game){
@@ -4601,7 +4681,7 @@ function cfHostStartPrep(game){
   if(c.busy || c.closing) return false;
   if(!THEME_GAMES.includes(game)){
     const f = cfFormats();
-    if(!f.formats.length){ partyError = '出題できる問題がありません。クイズタブで形式や範囲を見直してください。'; render(); return false; }
+    if(!f.formats.length){ partyError = '出題できる問題がありません。大会の設定で形式や範囲を見直してください。'; render(); return false; }
     c.req = {...f, fw:cleanFw(host.cfg.fw), range:{...cfRange(), narrow:partyNarrow()}};
   }
   host.cfg.themeRange = cfPartyThemeRange(host.cfg);
@@ -4631,7 +4711,7 @@ async function cfHostNextQ(reissue = false){
   hostStopNext();
   c.busy = 'q'; c.err = ''; c.retry = ''; c.reissue = reissue; c.closing = false; c.close = null;
   if(!reissue) c.notice = '';
-  if(tab === 'party') render();
+  if(partyOn()) render();
   const live = () => host === me && c.gen === gen;
   const n = me.idx + 1, online = [...me.players.values()].filter(p => p.online).length;
   let r;
@@ -4659,10 +4739,10 @@ async function cfHostNextQ(reissue = false){
   }
   if(!th && !q){
     if(r.err === 'empty'){
-      if(!me.idx){ me.phase = 'lobby'; c.notice = ''; partyError = !theme ? '出題できる問題がありません。クイズタブで形式や範囲を見直してください。' : game === 'nsen' ? `答えが${NSEN_LO}〜${NSEN_HI}種類のお題を作れませんでした。出題範囲を見直してください。` : '人数に対して答えが十分にあるお題を作れませんでした。出題範囲を広げてください。'; hostSync(); return; }
+      if(!me.idx){ me.phase = 'lobby'; c.notice = ''; partyError = !theme ? '出題できる問題がありません。大会の設定で形式や範囲を見直してください。' : game === 'nsen' ? `答えが${NSEN_LO}〜${NSEN_HI}種類のお題を作れませんでした。出題範囲を見直してください。` : '人数に対して答えが十分にあるお題を作れませんでした。出題範囲を広げてください。'; hostSync(); return; }
       me.themeOut = true; me.phase = 'final'; partyError = theme ? 'これ以上お題を作れなかったため、大会を終えました。' : 'これ以上問題を出せなかったため、大会を終えました。'; hostSync(); return;
     }
-    c.err = r.err || 'net'; c.retry = 'q'; if(tab === 'party') render(); return;
+    c.err = r.err || 'net'; c.retry = 'q'; if(partyOn()) render(); return;
   }
   me.idx = n; if(reissue) me.total++;
   c.dropped = 0;
@@ -4742,7 +4822,7 @@ async function cfHostCloseRun(){
   k.jobs = k.jobs.filter(j => me.players.has(j.pid));  // 判定の間に除外された人は送り直さない（結果にも入れない）
   const todo = k.jobs.filter(j => j.a && !j.res);
   if(todo.length){
-    k.step = 'judge'; if(tab === 'party') render();
+    k.step = 'judge'; if(partyOn()) render();
     const size = theme ? CF_THEME_JUDGE_MAX : CF_PARTY_JUDGE_MAX, chunks = [];
     for(let i = 0; i < todo.length; i += size) chunks.push(todo.slice(i, i + size));
     const token = me.q.token;
@@ -4758,13 +4838,13 @@ async function cfHostCloseRun(){
       else if(!err || r.err === 'expired' || r.err === 'bad_token') err = r.err || 'net';
     });
     if(err === 'expired' || err === 'bad_token'){ cfHostReissue(); return; }
-    if(err){ c.err = err; c.retry = 'close'; if(tab === 'party') render(); return; }  // 判定できた分は残し、再試行では残りだけを送る
+    if(err){ c.err = err; c.retry = 'close'; if(partyOn()) render(); return; }  // 判定できた分は残し、再試行では残りだけを送る
   }
   if(!k.rvDone){
-    k.step = 'reveal'; if(tab === 'party') render();
+    k.step = 'reveal'; if(partyOn()) render();
     const r = await cfRevealLoop(theme ? {room:me.code, token:me.q.token, kind:'theme'} : {room:me.code, token:me.q.token}, live, k.rvSt, theme ? o => Array.isArray(o.examples) : o => typeof o.answer === 'string');
     if(!r) return;
-    if(r.err){ c.err = r.err; c.retry = 'reveal'; if(tab === 'party') render(); return; }  // 再試行か、正解なしで進める（cf-hskip）
+    if(r.err){ c.err = r.err; c.retry = 'reveal'; if(partyOn()) render(); return; }  // 再試行か、正解なしで進める（cf-hskip）
     k.rv = theme ? cfExamples(r.ok.examples) : {answer:str(r.ok.answer, 200), sub:str(r.ok.sub, 200), card:cleanCard(r.ok.card)};  // 正解のカードは cleanCard を通してから参加者へ
     k.rvDone = true;
   }
@@ -4855,7 +4935,7 @@ async function cfFiveAnswer(p, a){
   if(t.cfBusy){ p.notice = CF_BUSY_NOTICE; hostSendTo(p); p.notice = ''; return; }
   if(fiveTeamTimeUp()) return;  // チーム戦：持ち時間を使い切ったあとに届いた回答は数えない
   t.cfBusy = true; t.cfFail = null;
-  if(tab === 'party') render();
+  if(partyOn()) render();
   const gen = c.gen, live = () => host === me && c.gen === gen && me.turn === t && me.phase === 'question';
   const body = {room:me.code, token:me.q.token, answers:[{text:a.text, lv:levelOf(p)}], track:true, pts:false};
   const r = await cfPost('/api/theme/judge', t.ua ? {...body, used:t.ua} : body, live);
@@ -4867,7 +4947,7 @@ async function cfFiveAnswer(p, a){
     if(r.err === 'expired' || r.err === 'bad_token'){ cfHostReissue(); return; }
     if(!kicked){ t.cfFail = {pid:p.pid, a, err:r.err || 'net'}; if(!t.cfClose){ p.notice = CF_RETRY_NOTICE; hostSendTo(p); p.notice = ''; } }  // 締め切りを待って閉じる途中なら、答え直しを頼まない
     if(t.cfClose){ t.cfClose = false; closeQuestion(); return; }
-    if(tab === 'party') render();
+    if(partyOn()) render();
     return;
   }
   t.ua = o.used;
@@ -4876,7 +4956,7 @@ async function cfFiveAnswer(p, a){
   if(!x.valid){
     if(!kicked){ t.mine = t.mine || new Map(); t.mine.set(p.pid, (t.mine.get(p.pid) || 0) + 1); hostSendTo(p); }
     if(t.cfClose){ t.cfClose = false; closeQuestion(); return; }
-    if(tab === 'party') render();
+    if(partyOn()) render();
     return;
   }
   t.used.add(x.skId); p.valid = (p.valid || 0) + 1;
@@ -4918,7 +4998,7 @@ async function cfNsenSend(me, n, items){
     n.cfErr = r.err || 'net'; n.cfFails.push(...items);
     // 本人が答え直せるように、送った回答の一覧から外す（同じ人・同じ回答が判定を待っているときは外さない。発見は skId で1回だけ数える）
     for(const it of items){ const s = n.cfSent.get(it.pid); if(s && !n.cfQ.some(q => q.pid === it.pid && q.key === it.key)) s.delete(it.key); const p = me.players.get(it.pid); if(p){ p.notice = CF_RETRY_NOTICE; hostSendTo(p); p.notice = ''; } }
-    if(tab === 'party') render();
+    if(partyOn()) render();
   }
   if(host !== me || me.nsen !== n || c.closing) return;
   cfNsenPump();
@@ -4936,7 +5016,7 @@ function cfNsenResult(me, n, it, x){
   if(n.found.length >= nsenTotal()){ closeQuestion(); return; }
   hostSyncSoon();
 }
-// 主催者の画面（大会タブ）。出題中・出題の失敗は専用の画面、それ以外は通常版の hostHTML の上に、判定中・失敗・出し直しの知らせを出す
+// 主催者の画面（クイズタブの部屋の画面）。出題中・出題の失敗は専用の画面、それ以外は通常版の hostHTML の上に、判定中・失敗・出し直しの知らせを出す
 function cfHostHTML(){
   const h = host, c = h.cf;
   if(!c || h.phase === 'opening') return hostHTML();
@@ -4970,12 +5050,12 @@ function cfHostNoteHTML(h){
 }
 // 正解発表の正解（/api/reveal の応答。取れなかったときは決まった文）
 const cfHostAnswerHTML = h => { const rv = h.q.rv; return `<div class="correct-big"><div class="k">正解</div><div class="v">${esc(rv ? rv.answer : CF_NO_REVEAL)}</div><small>${esc(rv ? rv.sub : '')}</small></div>`; };
-// 大会タブ（主催者は cfHostHTML、参加者・部屋を作る画面は通常版と同じ関数）
+// クイズタブの部屋の画面（主催者は cfHostHTML、参加者・部屋を作る・部屋に参加の画面は通常版と同じ関数）
 const cfPartyHTML = () => host ? cfHostHTML() : player ? playerHTML() : partySetupHTML();
-// CF 版の起動：検索・あそぶ・データのタブを外し、使えない設定（初心者モード）を外してから /api/meta を読む（IndexedDB・サンプル・公開データは読まない）
+// CF 版の起動：検索・データのタブを外し（クイズタブの「ほかの遊び」も出さない）、使えない設定（初心者モード）を外してから /api/meta を読む（IndexedDB・サンプル・公開データは読まない）
 function cfInit(){
   document.body.classList.add('cf');
-  document.querySelectorAll('nav.tabs button').forEach(b => { if(b.dataset.tab !== 'quiz' && b.dataset.tab !== 'party') b.remove(); });
+  document.querySelectorAll('nav.tabs button').forEach(b => { if(b.dataset.tab !== 'quiz') b.remove(); });
   quizCfg.mode = quizCfg.mode === 'choice' ? 'choice' : 'free'; quizCfg.beginner = false; quizCfg.themeRange = cfThemeRange();  // 遊び方・上級者・プロは読み込みのときに確かめている
   searchRange = null; pubState = 'off'; dataSource = null;  // カードデータを持たない（サンプルでも読み込んだCSVでもない）
   if(!playerMode) $('#meta').textContent = 'CF 版';
@@ -5268,39 +5348,64 @@ async function fbSavedSend(id){
 }
 
 /* ===== 描画とイベント ===== */
+/* クイズタブの一番上の切り替え（ひとりで／部屋を作る／部屋に参加）と、その下の「ほかの遊び」（ティア表のお題・アキネイター。CF 版と参加リンクの画面では出さない）。
+   大会の部屋がある間（主催者はロビーも含む。参加者は部屋にいる間）・ひとりのクイズや練習の途中・参加リンク（?room=）で開いたときは、選んでいるもの以外を押せなくする
+   （確認を出すのでなく止める。部屋の画面と設定の写し（host.cfg）をそのまま保ち、参加リンクの画面はカードデータを読み込まないので、ひとりで遊ぶ画面を出さない） */
+const TABS = ['quiz', 'search', 'data'];
+const QUIZ_MODES = [['solo', 'ひとりで'], ['host', '部屋を作る'], ['join', '部屋に参加']], OTHER_PLAYS = [['tier', 'ティア表のお題'], ['ak', 'アキネイター']];
+const curQuizMode = () => host ? 'host' : player ? 'join' : quizMode;
+// 部屋の画面（主催者・参加者・部屋を作る・部屋に参加）を出しているか
+function partyOn(){ return tab === 'quiz' && (!!host || !!player || quizMode === 'host' || quizMode === 'join'); }
+// ほかの遊び（ティア表のお題・アキネイター）を出しているか
+function playOn(){ return !CF_API && tab === 'quiz' && !host && !player && (quizMode === 'tier' || quizMode === 'ak'); }
+const quizModeLocked = () => !!host || !!player || playerMode || (!!session && quizView !== 'setup');
+// 切り替えを出す画面（ひとりの設定画面・ほかの遊び・部屋を作る・部屋に参加・主催者の部屋の準備とロビー・参加者の接続中とロビー）
+function quizModeShown(){
+  if(host) return host.phase === 'opening' || host.phase === 'lobby';
+  if(player) return !(player.status === 'joined' && player.state && player.state.phase !== 'lobby');
+  return quizMode !== 'solo' || quizView === 'setup';
+}
+function quizModeHTML(){
+  const cur = curQuizMode(), lock = quizModeLocked(), b = ([k, l], cls) => `<button class="${cls}${cur === k ? ' on' : ''}" data-act="qmode" data-v="${k}" aria-pressed="${cur === k}"${lock && cur !== k ? ' disabled' : ''}>${l}</button>`;
+  const note = playerMode ? 'ひとりで遊ぶ・部屋を作るときは、このページを ?room なしで開いてください。' : host ? '部屋を閉じると切り替えられます。' : player ? '退出すると切り替えられます。' : '';
+  return `<section class="block"><div class="seg qmode" role="group" aria-label="遊び方の切り替え">${QUIZ_MODES.map(m => b(m, '')).join('')}</div>
+    ${CF_API || playerMode ? '' : `<div class="qother"><span>ほかの遊び：</span>${OTHER_PLAYS.map(m => b(m, 'chip')).join('')}</div>`}
+    ${note ? `<p class="note">${note}</p>` : ''}</section>`;
+}
 function render(){
-  if(CF_API && tab !== 'quiz' && tab !== 'party') tab = 'quiz';  // CF 版は検索・あそぶ・データを出さない
+  if(!TABS.includes(tab) || (CF_API && tab !== 'quiz')) tab = 'quiz';  // CF 版はクイズタブだけ。以前のタブ（大会・あそぶ）の値もクイズタブに読み替える
   document.querySelectorAll('nav.tabs button').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
-  const m = $('#main');
+  const m = $('#main'), party = partyOn(), other = playOn(), solo = tab === 'quiz' && !party && !other;
   // お題練習の回答中は、描き直しても入力中の内容を残す（回答した直後は practiceAnswer が先に空にしている）
-  const prIn = tab === 'quiz' && quizView === 'tquestion' ? $('#pr-answer') : null, prVal = prIn ? prIn.value : null;
-  if(CF_API && tab === 'quiz'){ cfCountsFetch(); m.innerHTML = cfQuizHTML(); }
-  else if(CF_API && tab === 'party'){ m.innerHTML = cfPartyHTML(); afterPartyRender(); }
-  else if(tab === 'quiz') m.innerHTML = quizView === 'setup' ? setupHTML() : quizView === 'question' ? questionHTML() : quizView === 'result' ? resultHTML()
-    : quizView === 'tquestion' ? practiceQuestionHTML() : quizView === 'tresult' ? practiceResultHTML() : quizView === 'tsummary' ? practiceSummaryHTML() : summaryHTML();
+  const prIn = solo && quizView === 'tquestion' ? $('#pr-answer') : null, prVal = prIn ? prIn.value : null;
+  const top = tab === 'quiz' && quizModeShown() ? quizModeHTML() : '';  // クイズタブの一番上の切り替え
+  if(party){ if(CF_API) cfCountsFetch(); m.innerHTML = top + (CF_API ? cfPartyHTML() : partyHTML()); afterPartyRender(); }
+  else if(other){ akCheckRange(); m.innerHTML = top + playHTML(); }
+  else if(CF_API && solo){ cfCountsFetch(); m.innerHTML = top + cfQuizHTML(); }
+  else if(solo) m.innerHTML = top + (quizView === 'setup' ? setupHTML() : quizView === 'question' ? questionHTML() : quizView === 'result' ? resultHTML()
+    : quizView === 'tquestion' ? practiceQuestionHTML() : quizView === 'tresult' ? practiceResultHTML() : quizView === 'tsummary' ? practiceSummaryHTML() : summaryHTML());
   else if(tab === 'search'){ m.innerHTML = searchHTML(); updateResults(); }
-  else if(tab === 'party'){ m.innerHTML = partyHTML(); afterPartyRender(); }
-  else if(tab === 'play'){ akCheckRange(); m.innerHTML = playHTML(); }
   else m.innerHTML = dataHTML();
-  if(tab === 'quiz' && quizView === 'question'){ const i = $('#answer'); if(i) i.focus({preventScroll:true}); }
-  if(CF_API && tab === 'quiz' && quizView === 'question'){ const i = $('#cf-answer'); if(i) i.focus({preventScroll:true}); }
-  if(tab === 'quiz' && quizView === 'result'){ const b = $('#nextbtn'); if(b) b.focus({preventScroll:true}); }  // お題練習の結果（tresult）は時間切れで切り替わるので、打ち続けた Enter で次へ進まないようにフォーカスしない
-  if(tab === 'quiz' && quizView === 'tquestion'){
+  if(solo && quizView === 'question'){ const i = $('#answer'); if(i) i.focus({preventScroll:true}); }
+  if(CF_API && solo && quizView === 'question'){ const i = $('#cf-answer'); if(i) i.focus({preventScroll:true}); }
+  if(solo && quizView === 'result'){ const b = $('#nextbtn'); if(b) b.focus({preventScroll:true}); }  // お題練習の結果（tresult）は時間切れで切り替わるので、打ち続けた Enter で次へ進まないようにフォーカスしない
+  if(solo && quizView === 'tquestion'){
     const i = $('#pr-answer'); if(i){ if(prVal != null) i.value = prVal; i.focus({preventScroll:true}); }
     updTimer('#pr-timer', session.cur.endsAt - Date.now(), session.time * 1000);
   }
   rangeBarShow();
   tickNext();
   pubRetry();
-  if(CF_API && tab === 'quiz' && quizView === 'tresult' && session && session.cf && session.kind === 'theme' && session.cur) cfThemeReveal(session.cur);  // CF 版：お題の結果を描いたら有効な答えを取り始める（1回だけ）
+  if(CF_API && solo && quizView === 'tresult' && session && session.cf && session.kind === 'theme' && session.cur) cfThemeReveal(session.cur);  // CF 版：お題の結果を描いたら有効な答えを取り始める（1回だけ）
 }
 // クイズ中（一人用の問題・結果、お題練習のお題・結果、大会の問題中・正解発表）に、出題範囲を絞っていれば画面の上（ヘッダーの中）に出す。文は textContent で入れる
 function rangeBarShow(){
   const el = $('#rangebar'); if(!el) return;
   let text = '';
-  if(tab === 'quiz' && session && ['question', 'result', 'tquestion', 'tresult'].includes(quizView)) text = session.rangeText || '';
-  else if(tab === 'party' && host && (host.phase === 'question' || host.phase === 'reveal')) text = host.rangeText || '';
-  else if(tab === 'party' && !host && player && player.status === 'joined' && player.state && (player.state.phase === 'question' || player.state.phase === 'reveal')) text = player.state.range || '';
+  if(partyOn()){
+    if(host && (host.phase === 'question' || host.phase === 'reveal')) text = host.rangeText || '';
+    else if(!host && player && player.status === 'joined' && player.state && (player.state.phase === 'question' || player.state.phase === 'reveal')) text = player.state.range || '';
+  } else if(tab === 'quiz' && !playOn() && session && ['question', 'result', 'tquestion', 'tresult'].includes(quizView)) text = session.rangeText || '';
   if(el.textContent !== text) el.textContent = text;
   el.hidden = !text;
 }
@@ -5338,6 +5443,9 @@ document.addEventListener('click', e => {
     case 'fmt': toggle(quizCfg.formats, v); saveCfg(); render(); break;
     case 'cfield': toggle(quizCfg.customFields, v); saveCfg(); render(); break;
     case 'qciv': toggle(quizCfg.civs, v); saveCfg(); render(); break;
+    // クイズタブの切り替え（値は許可リスト。止めている間・選んでいるものは何もしない）
+    case 'qmode': if(!QUIZ_MODES.some(([k]) => k === v) && !(!CF_API && PLAY_VIEWS.includes(v))) break; if(quizModeLocked() || v === curQuizMode()) break;
+      quizMode = v; if(PLAY_VIEWS.includes(v)) play.view = v; partyError = ''; render(); window.scrollTo(0, 0); break;
     case 'count': quizCfg.count = Number(v); saveCfg(); render(); break;
     case 'mode': quizCfg.mode = v; saveCfg(); render(); break;
     case 'play': if(v === 'normal' || v === 'theme' || v === 'nsen'){ quizCfg.play = v; practiceError = ''; saveCfg(); render(); } break;
@@ -5367,7 +5475,7 @@ document.addEventListener('click', e => {
     case 'more': search.limit += 100; updateResults(); break;
     case 'qsets-all': quizCfg.sets = []; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;  // すべて選ぶのは「すべて」（空の配列）と同じ
     case 'qsets-none': quizCfg.sets = [SETS_NONE]; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;
-    case 'search-to-quiz': searchRange = new Set(lastResults.map(c => c.id)); quizCfg.civs = []; quizCfg.sets = []; saveCfg(); tab = 'quiz'; quizView = 'setup'; render(); window.scrollTo(0, 0); break;
+    case 'search-to-quiz': searchRange = new Set(lastResults.map(c => c.id)); quizCfg.civs = []; quizCfg.sets = []; saveCfg(); tab = 'quiz'; quizView = 'setup'; if(quizMode === 'join' && !player) quizMode = 'solo'; render(); window.scrollTo(0, 0); break;  // 検索結果の範囲はひとり・部屋を作る・ほかの遊びで使う
     case 'reset-data':
       if(CF_API) break;  // CF 版はサンプルも入れない（cards は空のまま）
       if(host && host.phase !== 'lobby'){ importReport = {fatal:'大会の進行中はカードデータを入れ替えられません。大会が終わってから元に戻してください。'}; render(); break; }
@@ -5377,17 +5485,13 @@ document.addEventListener('click', e => {
     case 'pub-make': if(PUB_AUTO) makePub(); break;  // 本番などではボタンを出さず、押されても何もしない
     case 'pub-refetch': pubRun(); break;
     case 'copy-tpl': (async () => { try{ await navigator.clipboard.writeText(TEMPLATE); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした。上の枠から選択してください'; } })(); break;
-    case 'goto-quiz': tab = 'quiz'; quizView = 'setup'; render(); window.scrollTo(0, 0); break;
-    case 'pcfg': { if(v === '' || v === undefined) break; const k = t.dataset.k, val = k === 'mode' || k === 'game' ? v : Number(v); if(k === 'game' && !own(GAMES, val)) break; if(k === 'teams' && !TEAM_COUNTS.includes(val)) break; if(k === 'count' && !PARTY_COUNTS.includes(val)) break; if(k === 'time' && !PARTY_TIMES.includes(val)) break; if(k === 'mode' && val !== 'free' && val !== 'choice') break; if(!['game', 'teams', 'count', 'time', 'mode'].includes(k)) break; partyCfg[k] = val; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby'){ host.cfg[k] = val; if(k === 'teams'){ teamClamp(); hostSync(); } } render(); if(host && $('details.panel')) $('details.panel').open = true; } break;
-    // 出題範囲を絞る：< > のボタン（キーと向きは許可リストで確かめる）。一人用は quizCfg、大会は partyCfg（ロビー中なら部屋の設定にも入れて参加者に送る）
-    case 'qnarrow': { const k = t.dataset.k; if(NARROW_KEYS.includes(k) && (v === '1' || v === '-1')){ quizCfg[k] = narrowStep(k, quizCfg[k], Number(v)); saveCfg(); keepScroll('.setlist', render); } } break;
-    case 'pnarrow': { const k = t.dataset.k; if(!NARROW_KEYS.includes(k) || (v !== '1' && v !== '-1')) break; partyCfg[k] = narrowStep(k, partyCfg[k], Number(v)); saveJSON('dmpq-party', partyCfg);
-      if(host && host.phase === 'lobby'){ host.cfg[k] = partyCfg[k]; hostSync(); } keepScroll('.setlist', render); if(host && $('details.panel')) $('details.panel').open = true; } break;
-    // 形式ごとの出題の重み：< > のボタン（形式と向きは fwStep の許可リストで確かめる）。一人用は quizCfg、大会は partyCfg（ロビー中なら部屋の設定にも入れる）
-    case 'qfw': if(fwStep(quizCfg, t.dataset.k, v)){ saveCfg(); keepScroll('.setlist', render); } break;
-    case 'pfw': if(fwStep(partyCfg, t.dataset.k, v)){ saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby') host.cfg.fw = {...partyCfg.fw}; keepScroll('.setlist', render); if(host && $('details.panel')) $('details.panel').open = true; } break;
+    case 'pcfg': { if(v === '' || v === undefined) break; const k = t.dataset.k, val = k === 'mode' || k === 'game' ? v : Number(v); if(k === 'game' && !own(GAMES, val)) break; if(k === 'teams' && !TEAM_COUNTS.includes(val)) break; if(k === 'count' && !PARTY_COUNTS.includes(val)) break; if(k === 'time' && !PARTY_TIMES.includes(val)) break; if(k === 'mode' && val !== 'free' && val !== 'choice') break; if(!['game', 'teams', 'count', 'time', 'mode'].includes(k)) break; partyCfg[k] = val; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby'){ host.cfg[k] = val; if(k === 'teams'){ teamClamp(); hostSync(); } } render(); } break;
+    // 出題範囲を絞る：< > のボタン（キーと向きは許可リストで確かめる）。一人用と大会で共通（quizCfg。ロビー中なら部屋の設定にも入れて参加者に送る）
+    case 'qnarrow': { const k = t.dataset.k; if(NARROW_KEYS.includes(k) && (v === '1' || v === '-1')){ quizCfg[k] = narrowStep(k, quizCfg[k], Number(v)); saveCfg(); hostShareCfg(); keepScroll('.setlist', render); } } break;
+    // 形式ごとの出題の重み：< > のボタン（形式と向きは fwStep の許可リストで確かめる）。一人用と大会で共通（quizCfg。ロビー中なら部屋の設定にも入れる）
+    case 'qfw': if(fwStep(quizCfg, t.dataset.k, v)){ saveCfg(); hostShareCfg(); keepScroll('.setlist', render); } break;
     case 'sug-pick': sugPick(Number(t.dataset.i)); break;
-    case 'host-create': createRoom(); break;
+    case 'host-create': if(host || player) break; createRoom(); break;
     case 'host-start': partyError = ''; setNotice(''); hostStart(); window.scrollTo(0, 0); break;
     case 'host-close-q': closeQuestion(); break;
     case 'host-next': hostHurry(); break;
@@ -5395,7 +5499,6 @@ document.addEventListener('click', e => {
     case 'host-kick': { const p = host && host.players.get(t.dataset.pid); if(p && confirm(`「${p.name}」を除外しますか？この識別子ではこの部屋に参加できなくなります（${host.locked ? 'ロック中のため、ロックを解除するまで別のブラウザなどからも入り直せません' : '別のブラウザなどからは入り直せます'}）。`)) hostKick(p.pid); } break;
     case 'host-reset': if(host && (host.phase === 'lobby' || host.phase === 'final') && host.players.size && confirm(`参加者${host.players.size}人との接続を切って、メンバーを空にしますか？${host.locked ? 'ロック中のため、ロックを解除するまで入り直せません。' : '参加者はもう一度参加し直せます。'}`)) hostResetPlayers(); break;
     case 'p-card': playerCardDetail(); break;
-    case 'pv': if(PLAY_VIEWS.includes(v)){ play.view = v; render(); } break;
     case 'tier-draw': tierDraw(); render(); break;
     case 'tier-copy': tierCopy(); break;
     case 'ak-mode': if(AK_MODES.includes(v)){ play.akMode = v; render(); } break;
@@ -5411,9 +5514,10 @@ document.addEventListener('click', e => {
     case 'team-free': if(host && host.phase === 'lobby'){ teamAssignFree(); hostSync(); } break;
     case 'team-all': if(host && host.phase === 'lobby'){ teamAssignAll(); hostSync(); } break;
     case 'host-close': if(confirm('部屋を閉じますか？参加者との接続が切れます。')) closeRoom(); break;
+    case 'host-cancel': if(host && host.phase === 'opening') closeRoom(); break;  // 部屋の準備中にやめる（参加者はまだいないので確認しない）
     case 'host-lock': if(host && host.phase !== 'opening'){ host.locked = !host.locked; render(); } break;
     case 'copy-url': (async () => { try{ await navigator.clipboard.writeText(joinURL(host.code)); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした'; } })(); break;
-    case 'join': joinRoom($('#j-code').value, $('#j-name').value, !!($('#j-beg') && $('#j-beg').checked), joinLevel()); break;
+    case 'join': if(host || player) break; joinRoom($('#j-code').value, $('#j-name').value, !!($('#j-beg') && $('#j-beg').checked), joinLevel()); break;
     case 'rejoin': joinRoom(player.code, player.name, player.beginner, player.level); break;
     case 'leave': if(player && player.status === 'joined' && !confirm('大会から退出しますか？')) break; leaveRoom(); break;
     case 'p-submit': playerSubmit($('#p-answer').value); break;
@@ -5472,9 +5576,8 @@ document.addEventListener('change', e => {
   if(el.id === 'csvfile' && el.files[0]){ handleFile(el.files[0]); return; }
   if(el.hasAttribute && el.hasAttribute('data-pshare')){ if(host && host.phase === 'lobby'){ host.share = el.checked && dataSource === 'csv'; hostSync(); } return; }
   // 出題範囲を絞る（チェックボックス。キーは許可リストで確かめる）
-  if(el.dataset.qnarrow !== undefined){ const k = el.dataset.qnarrow; if(k === 'narrow' || k === 'nexcl'){ quizCfg[k] = el.checked; saveCfg(); keepScroll('.setlist', render); } return; }
-  if(el.dataset.pnarrow !== undefined){ const k = el.dataset.pnarrow; if(k !== 'narrow' && k !== 'nexcl') return; partyCfg[k] = el.checked; saveJSON('dmpq-party', partyCfg);
-    if(host && host.phase === 'lobby'){ host.cfg[k] = el.checked; hostSync(); } keepScroll('.setlist', render); if(host && $('details.panel')) $('details.panel').open = true; return; }
+  // 一人用と大会で共通（ロビー中なら部屋の設定にも入れて参加者に送る）
+  if(el.dataset.qnarrow !== undefined){ const k = el.dataset.qnarrow; if(k === 'narrow' || k === 'nexcl'){ quizCfg[k] = el.checked; saveCfg(); hostShareCfg(); keepScroll('.setlist', render); } return; }
   // 初心者モード：一人用の設定・参加者がロビーで自分の分・主催者がロビーで各人の分
   // 初心者・上級者・プロモードはどれか1つ（付けたらほかを外し、描き直してチェックボックスにも反映する）
   if(el.hasAttribute && el.hasAttribute('data-qnormal')){ if(el.checked){ quizCfg.beginner = false; quizCfg.advanced = false; quizCfg.pro = false; saveCfg(); keepScroll('.setlist', render); } return; }  // モードの「通常」
@@ -5494,12 +5597,12 @@ document.addEventListener('change', e => {
       partyCfg.teams = val; saveJSON('dmpq-party', partyCfg);
       if(host && host.phase === 'lobby'){ host.cfg.teams = val; teamClamp(); hostSync(); }
     }
-    render(); if(host && $('details.panel')) $('details.panel').open = true; return;
+    render(); return;
   }
   if(el.hasAttribute && el.hasAttribute('data-pbonus')){ partyCfg.bonus = el.checked; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby') host.cfg.bonus = el.checked; return; }
   // 初心者モードを許可するか。ロビー中にオフにしたら、参加者の初心者モードも外す
   if(el.hasAttribute && el.hasAttribute('data-pbegok')){ partyCfg.beg = el.checked; saveJSON('dmpq-party', partyCfg);
-    if(host && host.phase === 'lobby'){ host.cfg.beg = el.checked; if(!el.checked) for(const p of host.players.values()) p.beginner = false; hostSync(); if($('details.panel')) $('details.panel').open = true; } return; }
+    if(host && host.phase === 'lobby'){ host.cfg.beg = el.checked; if(!el.checked) for(const p of host.players.values()) p.beginner = false; hostSync(); } return; }
   if(el.dataset.set){
     const k = el.dataset.set;
     if(k === 'article') settings.article = el.checked;
@@ -5507,8 +5610,8 @@ document.addEventListener('change', e => {
     saveJSON('dmpq-settings', settings); cards.forEach(buildKeys); buildPartIndex();
   }
 });
-// 収録弾の一覧・除外・公開用ファイル作成・詳しい設定・「？」の説明の開閉を覚えておく（toggle は伝わらないので capture で受ける）
-document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'pubmake') pubMakeOpen = e.target.open; if(e.target && e.target.id === 'qmore') moreOpen = e.target.open;
+// 収録弾の一覧・除外・ロビーの大会の設定・公開用ファイル作成・更新履歴・詳しい設定・「？」の説明の開閉を覚えておく（toggle は伝わらないので capture で受ける）
+document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'lobbycfg') lobbyCfgOpen = e.target.open; if(e.target && e.target.id === 'pubmake') pubMakeOpen = e.target.open; if(e.target && e.target.id === 'updates') updOpen = e.target.open; if(e.target && e.target.id === 'qmore') moreOpen = e.target.open;
   const k = e.target && e.target.dataset ? e.target.dataset.tip : undefined; if(k !== undefined){ if(e.target.open) tipOpen.add(k); else tipOpen.delete(k); } }, true);
 document.addEventListener('keydown', e => {
   if(FRAMED) return;
@@ -5531,7 +5634,7 @@ document.addEventListener('keydown', e => {
   if(FRAMED){ document.body.innerHTML = '<main><p class="ng">このページはほかのページの中では使えません。ブラウザでこのページを直接開いてください。</p></main>'; return; }
   copyrightShow();  // 著作権表記はすべての環境で出す
   if(playerMode){
-    document.body.classList.add('player-mode'); tab = 'party';
+    document.body.classList.add('player-mode'); tab = 'quiz'; quizMode = 'join';  // クイズタブの「部屋に参加」
     document.querySelector('header.top h1').textContent = 'デュエプレ クイズ大会';
   }
   // CF 版：カードデータを持たない（IndexedDB を開かず、保存したカード・サンプル・公開データを読まない。cards は空のまま）
