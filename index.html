@@ -104,6 +104,53 @@ label.field > *{margin-top:4px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .rangebox{display:flex;align-items:center;gap:8px}
 .rangebox span{color:var(--sub)}
+/* 問題数などのセグメントの文字を折り返さない。クイズの問題数の欄（.cg）は問題数の列を広めにし、狭い画面では縦に並べる（大会の設定の問題数・制限時間・回答方式の欄（.pg）も狭い画面では縦に並べる） */
+.grid2 .seg button{white-space:nowrap;padding:0 4px}
+.grid2.cg{grid-template-columns:3fr 2fr}
+@media (max-width:520px){.grid2.cg,.grid2.pg{grid-template-columns:1fr}}
+.grid2 > .full{grid-column:1 / -1}
+/* 大会のチーム分け：< 数 > と「なし（個人戦）」を1行に並べる */
+.teambox{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.teamstep{display:flex;gap:6px;align-items:center;flex:none}
+.teamstep .btn{width:44px;padding:0;flex:none}
+.teamstep input{width:4.5em;text-align:center;padding:0 4px;-moz-appearance:textfield;appearance:textfield}
+.teamstep input::-webkit-inner-spin-button,.teamstep input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.teambox .seg{flex:1 1 140px}
+/* モードの切り替え（ラジオボタンをセグメントの見た目にする。入力はボタン全体を覆う透明な input） */
+.seg.lv label{position:relative;display:flex;border-left:1px solid var(--line);cursor:pointer}
+.seg.lv label:first-child{border-left:0}
+.seg.lv input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg.lv span{flex:1;display:grid;place-items:center;min-height:42px;padding:0 4px;font-weight:700;white-space:nowrap}
+.seg.lv input:checked + span{background:var(--primary);color:var(--on-primary)}
+.seg.lv input:focus-visible + span{box-shadow:inset 0 0 0 3px var(--ink)}
+/* 「？」で開く説明（灰色の長い説明を、要点1行と詳細に分ける） */
+details.tip{font-size:13px;color:var(--sub);margin:4px 0 0}
+details.tip > summary{list-style:none;display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+details.tip > summary::-webkit-details-marker{display:none}
+details.tip > summary > span:first-child{flex:1}
+details.tip > summary:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.tipq{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--primary);font-weight:700;font-size:13px;line-height:1}
+details.tip[open] .tipq{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.tipbody{margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--surface2);line-height:1.6}
+.setitem{border-top:1px solid var(--line)}
+.setitem:first-of-type{border-top:0}
+.setitem .setrow{border-top:0}
+/* クイズタブの「詳しい設定」（重み・収録弾・範囲） */
+details.more{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.more > summary{cursor:pointer;font-weight:700;padding:12px 14px}
+details.more .morechg{margin-left:4px;font-size:13px;color:var(--target)}
+details.more .morebody{padding:0 14px 14px}
+/* 出題範囲を絞る（コスト・パワー）の < 値 > （一人用の詳しい設定と大会の設定。.nr は narrowHTML の欄） */
+.grid2.nr .rangebox .btn{flex:none;padding:0 12px}
+.grid2.nr .rangebox b{flex:1;min-width:0 !important}
+/* 前回の設定 */
+.lastcfg .lastsum{font-weight:700;margin:0 0 10px;overflow-wrap:anywhere}
+.lastcfg .lastsum small{display:block;font-weight:400;font-size:12px;color:var(--sub)}
+/* 出題ボタンを画面の下のタブのすぐ上に固定する（--tabbar-h はタブのバーの高さ。セーフエリアの分は足す。nav.tabs の高さを変えたら --tabbar-h も直す） */
+:root{--tabbar-h:53px}
+.startbar{position:sticky;bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px));z-index:4;margin:0 -16px;padding:10px 16px;background:var(--bg);border-top:1px solid var(--line)}
+.startbar > .ng{margin:0 0 8px}
+.startbar > .note{margin:8px 0 0}
 
 /* civ pips */
 .pips{display:inline-flex;gap:3px;vertical-align:middle}
@@ -439,16 +486,21 @@ quizCfg.pro = quizCfg.pro === true && !quizCfg.beginner && !quizCfg.advanced;
 /* @core-begin */
 const SETS_NONE = '\u0000none';
 let cards = [], byId = new Map(), dataSource = 'sample';
-// 手元のカードデータの出所（IndexedDB の origin）。pub＝公開データ（cards.csv.gz）、csv＝CSVの読み込み、recv＝大会での受け取り、enc＝合言葉で受け取り。null は出所不明かサンプル
+// 手元のカードデータの出所（IndexedDB の origin）。pub＝公開データ（cards.csv.gz）、csv＝CSVの読み込み、recv＝大会での受け取り、enc＝廃止した合言葉での受け取り（過去のデータの表示用）。null は出所不明かサンプル
 let dataOrigin = null, pubHash = null, importGen = 0;
 let UNIQ = {}, customCache = null, NAME_SET = new Set();
 /* @core-end */
 // 「すべて解除」の状態か（画面だけ。quizCfg を見るので core の区間の外）
 const setsNone = () => quizCfg.sets.length > 0 && quizCfg.sets.every(x => x === SETS_NONE);
 let tab = 'quiz', quizView = 'setup', session = null, searchRange = null, importReport = null, setPickOpen = false, kickPickOpen = false;
+// クイズタブの「詳しい設定」の開閉（ページを開いている間だけ覚える。初期は閉じる）と、開いている「？」の説明（data-tip のキー）
+let moreOpen = false;
+const tipOpen = new Set();
+// 灰色の説明を、要点1行＋「？」（押すとその場で詳細が開く）にする。lead・detail は固定の文言か、esc 済みの HTML だけを渡す
+const tipHTML = (k, lead, detail, style = '') => `<details class="tip" data-tip="${esc(k)}" ${tipOpen.has(k) ? 'open' : ''}${style ? ` style="${style}"` : ''}><summary><span>${lead}</span><span class="tipq" aria-hidden="true">？</span><span class="visually-hidden">（詳しく）</span></summary><div class="tipbody">${detail}</div></details>`;
 let search = {name:'', text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:'cost', limit:100};
 
-// 本番など（PUB_AUTO でない）は、カードデータの受け渡しを 7e1356f のときのままにするので、表示も以前の文言にする
+// 本番など（PUB_AUTO でない）は公開データを読まず、CSV の読み込みと大会での受け取りだけなので、「読み込んだCSV」と表示する
 const SOURCE_LABEL = {sample:'架空カードのサンプル', csv:PUB_AUTO ? '取り込んだカードデータ' : '読み込んだCSV'};
 /* @core-begin */
 const CIVS = ['光','水','闇','火','自然'];
@@ -1158,7 +1210,7 @@ function decode(buf){
 }
 /* @core-end */
 async function handleFile(file){ if(CF_API) return; await importCsvText(decode(await file.arrayBuffer()), file.name); }
-// CSV 文字列の取り込み（ファイル選択と、合言葉で受け取ったデータと、公開データで共通）
+// CSV 文字列の取り込み（ファイル選択と、公開データで共通）
 // origin はデータの出所（ORIGIN_LABEL のキー）。quiet のときは、取り込めなかった理由を importReport に出さずに返す（公開データの自動読み込み用）
 // 戻り値：取り込めたら {ok:枚数}、取り込めなければ {fatal:理由}
 async function importCsvText(text, label, origin = 'csv', quiet = false, hash = null){
@@ -1173,11 +1225,11 @@ async function importCsvText(text, label, origin = 'csv', quiet = false, hash = 
   if(!out.length && quiet) return fail('取り込めるカードがありませんでした。');
   importReport = {file:label, ok:out.length, errs};
   if(out.length){
-    // 出所はメモリ上ですぐに切り替える（保存を待つ間に公開データの自動読み込みが終わっても、利用者のデータを上書きしない）
+    // 出所はメモリ上ですぐに切り替える（保存を待つ間に公開データの取得が終わっても、下で importGen を進めるので、その取得結果では上書きしない）
     cards = out.map(prepCard); dataSource = 'csv'; dataOrigin = origin; pubHash = hash; searchRange = null; session = null; quizView = 'setup';
-    if(origin !== 'pub' && (pubState === 'loaded' || pubState === 'same')) pubState = 'held';  // 公開データは見つかっているが、手元のデータを優先する
+    if(origin !== 'pub' && (pubState === 'loaded' || pubState === 'same')) pubState = 'local';  // 公開データとは別のデータに入れ替えた（次にページを開いたとき、中身が違えば公開データで上書きする）
     rebuild();
-    // 出所は cards より先に消しておき、cards を保存できてから書く（途中で止まっても「出所不明」＝自動では上書きしない側に倒れる）
+    // 出所は cards より先に消しておき、cards を保存できてから書く（途中で止まったら出所不明になる。公開データは出所に関係なく hash が違えば上書きするので、次に開いたときに公開データで上書きされうる）
     // 保存の途中で別の取り込みが始まったら、古いほうは以降を書かない（cards と出所の組み合わせが食い違わないように）
     const gen = ++importGen, cur = () => gen === importGen;
     await store.del('origin'); await store.del('pubHash');
@@ -1189,22 +1241,10 @@ async function importCsvText(text, label, origin = 'csv', quiet = false, hash = 
   return out.length ? {ok:out.length} : {fatal:''};
 }
 
-/* ===== 合言葉で暗号化したカードデータ（cards.enc） =====
-   形式は JSON：{"v":1,"kdf":"PBKDF2-SHA256","iter":600000,"salt":base64(16B),"iv":base64(12B),"data":base64(AES-256-GCM 暗号文)}
-   平文は CSV 文字列を UTF-8 にして gzip 圧縮したもの。WebCrypto だけを使う */
-const ENC_FILE = 'cards.enc', ENC_KDF = 'PBKDF2-SHA256', ENC_ITER = 600000, ENC_ITER_MAX = 5000000, ENC_MIN_PASS = 20;
-const ENC_MAX_DL = 20 * 1024 * 1024, ENC_MAX_PLAIN = 50 * 1024 * 1024;  // ダウンロードと展開後のサイズ上限（MiB）
+/* ===== 公開データ（cards.csv.gz）の大きさの上限と、カードデータを CSV に戻す処理 ===== */
+const PUB_MAX_DL = 20 * 1024 * 1024, PUB_MAX_PLAIN = 50 * 1024 * 1024;  // ダウンロードと展開後のサイズ上限（MiB）
 const CSV_COLS = ['id','name','reading','type','civ','cost','power','text','rarity','set','flavor','twin_id','aliases','race'];
-let encOpen = false, encBusy = false, encMaking = false, encMakeOpen = false;
-const encErr = msg => Object.assign(new Error(msg), {user:true});  // 利用者に見せてよいメッセージだけ user を付ける
-const encCanReceive = () => !!(window.crypto && crypto.subtle && window.DecompressionStream);
-const encCanMake = () => !!(window.crypto && crypto.subtle && crypto.getRandomValues && window.CompressionStream);
-const encPass = s => String(s ?? '').normalize('NFC').trim();  // 作るときと受け取るときで同じ正規化をする
-function b64(u){ let s = ''; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
-function unb64(s){
-  if(typeof s !== 'string' || s.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null;
-  try{ const t = atob(s), u = new Uint8Array(t.length); for(let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; }catch(e){ return null; }
-}
+const pubErr = msg => Object.assign(new Error(msg), {user:true});  // 利用者に見せてよいメッセージだけ user を付ける
 // ストリームを max バイトまで読む。超えたら読むのをやめて null
 async function readLimited(stream, max){
   const reader = stream.getReader(), parts = []; let n = 0;
@@ -1216,126 +1256,32 @@ async function readLimited(stream, max){
   const out = new Uint8Array(n); let o = 0; for(const p of parts){ out.set(p, o); o += p.length; }
   return out;
 }
-async function encKey(pass, salt, iter, use){
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt, iterations:iter}, base, {name:'AES-GCM', length:256}, false, [use]);
-}
-async function encryptCsv(csv, pass){
-  const plain = new TextEncoder().encode(csv);
-  if(plain.length > ENC_MAX_PLAIN) throw encErr('データが大きすぎて作れません（50MiBまで）。');
-  const gz = await readLimited(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')), Infinity);
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await encKey(pass, salt, ENC_ITER, 'encrypt'), gz));
-  const json = JSON.stringify({v:1, kdf:ENC_KDF, iter:ENC_ITER, salt:b64(salt), iv:b64(iv), data:b64(data)});
-  if(json.length > ENC_MAX_DL) throw encErr('暗号化したファイルが大きすぎて受け取れなくなるため、作れません（20MiBまで）。');
-  return json;
-}
-// 形式とサイズを確かめてから鍵を作る（鍵の計算が重いので先に弾く）
-async function decryptEnc(text, pass){
-  const bad = 'ファイルの形式が正しくありません。';
-  let o; try{ o = JSON.parse(text); }catch(e){ throw encErr(bad); }
-  if(!isObj(o) || Array.isArray(o) || own(o, 'v') !== 1 || own(o, 'kdf') !== ENC_KDF) throw encErr(bad);
-  const iter = own(o, 'iter'), salt = unb64(own(o, 'salt')), iv = unb64(own(o, 'iv')), data = unb64(own(o, 'data'));
-  if(!Number.isInteger(iter) || iter < ENC_ITER || iter > ENC_ITER_MAX || !salt || salt.length !== 16 || !iv || iv.length !== 12 || !data || data.length < 16) throw encErr(bad);
-  let gz;
-  try{ gz = await crypto.subtle.decrypt({name:'AES-GCM', iv}, await encKey(pass, salt, iter, 'decrypt'), data); }
-  catch(e){ throw encErr('合言葉が違うか、ファイルが壊れています。'); }
-  let plain;
-  try{ plain = await readLimited(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip')), ENC_MAX_PLAIN); }
-  catch(e){ throw encErr('合言葉が違うか、ファイルが壊れています。'); }
-  if(!plain) throw encErr('展開したデータが大きすぎます（50MiBまで）。');
-  return new TextDecoder('utf-8').decode(plain).replace(/^\uFEFF/, '');
-}
-async function fetchEnc(){
-  const none = 'データが置かれていません。';
-  let res;
-  try{ res = await fetch(ENC_FILE, {cache:'no-cache', mode:'same-origin', credentials:'same-origin'}); }catch(e){ throw encErr(none); }
-  if(!res.ok || !res.body) throw encErr(none);
-  const big = 'ファイルが大きすぎます（20MiBまで）。', len = Number(res.headers.get('Content-Length'));
-  if(len > ENC_MAX_DL){ try{ await res.body.cancel(); }catch(e){} throw encErr(big); }
-  const buf = await readLimited(res.body, ENC_MAX_DL);
-  if(!buf) throw encErr(big);
-  return new TextDecoder('utf-8').decode(buf);
-}
-async function receiveEnc(){
-  if(encBusy || CF_API) return;  // CF 版はカードデータを受け取らない
-  const inp = $('#enc-pass'), pass = encPass(inp ? inp.value : '');
-  if(inp) inp.value = '';
-  if(!pass){ importReport = {fatal:'合言葉を入れてください。'}; render(); return; }
-  if(host && host.phase !== 'lobby'){ importReport = {fatal:'大会の進行中はカードデータを入れ替えられません。大会が終わってから受け取ってください。'}; render(); return; }
-  if(!encCanReceive()){ importReport = {fatal:'このブラウザでは受け取れません。新しいブラウザで、https のページを開いてください。'}; render(); return; }
-  encBusy = true; render();
-  let csv = null;
-  try{ csv = await decryptEnc(await fetchEnc(), pass); }
-  catch(e){ importReport = {fatal:e && e.user ? e.message : 'データを受け取れませんでした。'}; }
-  encBusy = false;
-  if(csv === null){ render(); return; }
-  const res = await importCsvText(csv, '合言葉で受け取ったデータ', 'enc');
-  if(res && res.ok){ encOpen = false; render(); }  // 取り込めたときだけ受け取り欄を閉じる
-}
 // 読み込んだデータを CSV に戻す（importRows・prepCard に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function cardsToCsv(list){
   const cell = (c, k) => Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
   return [CSV_COLS.join(','), ...list.map(c => CSV_COLS.map(k => csvCell(cell(c, k))).join(','))].join('\r\n') + '\r\n';
 }
-// 合言葉の候補：紛らわしい文字（0 O o 1 I l）を除いた英数字24文字を4文字ごとにハイフンで区切る（偏りが出ないよう棄却法で選ぶ）
-const PASS_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-// 弱い合言葉：異なる文字が10種類未満、または同じ文字が4つ以上続く
-const weakPass = p => new Set(chars(p)).size < 10 || /(.)\1{3}/u.test(p);
-function makePass(n = 24){
-  const p = randChars(PASS_CHARS, n).match(/.{1,4}/g).join('-');
-  return weakPass(p) ? makePass(n) : p;  // 生成した合言葉は必ず検査を通るようにする
-}
-// 作成欄は描き直すと入力と生成した合言葉が消えるので、render せずにその場で書き換える
-function encMakeShow(text, ng){ const m = $('#enc-make-msg'); if(m) m.innerHTML = `<span class="${ng ? 'ng' : 'ok'}">${esc(text)}</span>`; }
-function genPass(){
-  if(!(window.crypto && crypto.getRandomValues)) return;
-  const p = makePass(), a = $('#enc-new1'), b = $('#enc-new2'), g = $('#enc-gen');
-  if(a) a.value = p; if(b) b.value = p;
-  if(g) g.innerHTML = `作った合言葉：<b style="font-family:monospace;user-select:all">${esc(p)}</b><br>控えてから「cards.enc を作る」を押してください。`;
-}
-async function makeEnc(){
-  if(encMaking) return;
-  const a = $('#enc-new1'), b = $('#enc-new2');
-  if(dataSource !== 'csv') return encMakeShow(PUB_AUTO ? 'いまはサンプルデータなので作れません。' : 'いまのデータは読み込んだCSVではないので作れません。', true);
-  const pass = encPass(a ? a.value : '');
-  if(chars(pass).length < ENC_MIN_PASS) return encMakeShow(`合言葉は${ENC_MIN_PASS}文字以上にしてください。`, true);
-  if(weakPass(pass)) return encMakeShow('合言葉が単純すぎます。10種類以上の文字を使い、同じ文字を4つ以上続けないでください（「合言葉を作る」を使うと確実です）。', true);
-  if(pass !== encPass(b ? b.value : '')) return encMakeShow('2回入れた合言葉が一致しません。', true);
-  if(!encCanMake()) return encMakeShow('このブラウザでは作れません。新しいブラウザを使ってください。', true);
-  const btn = () => $('[data-act=enc-make]');
-  encMaking = true; if(btn()){ btn().disabled = true; btn().textContent = '作成中…'; } encMakeShow('作成中…');
-  try{
-    const src = cards;  // 元のCSVではなく、取り込んだカードから作り直したCSVを暗号化する（使わない列や取り込めなかった行は含めない）
-    const url = URL.createObjectURL(new Blob([await encryptCsv(cardsToCsv(src), pass)], {type:'application/json'}));
-    const link = document.createElement('a'); link.href = url; link.download = ENC_FILE; document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    encMakeShow(`${src.length}枚分の cards.enc を作りました。`);
-  }catch(e){ encMakeShow(e && e.user ? e.message : 'cards.enc を作れませんでした。', true); }
-  for(const id of ['#enc-new1', '#enc-new2']) if($(id)) $(id).value = '';  // 作り終えたら（失敗しても）合言葉を画面に残さない
-  if($('#enc-gen')) $('#enc-gen').textContent = '';
-  encMaking = false; if(btn()){ btn().disabled = false; btn().textContent = 'cards.enc を作る'; }
-}
 
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
-   中身は取り込んだカードから作り直した14列の CSV（cardsToCsv。cards.enc の平文と同じ）を gzip したもの。
-   index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開いたときに取得し、手元がサンプルか前回の公開データのときだけ取り込む。
+   中身は取り込んだカードから作り直した14列の CSV（cardsToCsv）を gzip したもの。
+   index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開くたびに取得し、手元のデータと中身（hash）が違えば、手元のデータの出所に関係なく取り込んで上書きする。
    取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
-   合言葉での受け取り（cards.enc）は、置いてあってもいつでも使える。
-   上限は cards.enc と同じ（gzip のままならダウンロード20MiB・展開後50MiB。ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
+   上限は gzip のままならダウンロード20MiB・展開後50MiB（ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
 const PUB_FILE = 'cards.csv.gz', PUB_MAKE_LABEL = '公開用ファイル（暗号化なし）cards.csv.gz を作る';
+// enc は廃止した「合言葉でデータを受け取る」の出所。過去に取り込んだ端末の表示のために残す
 const ORIGIN_LABEL = {pub:'公開データ', csv:'CSVの読み込み', recv:'大会での受け取り', enc:'合言葉で受け取り'};
 // 取得の状態（データタブに出すだけ。失敗しても画面は変えない）
 const PUB_TEXT = {
   idle:'まだ確かめていません。', busy:'取得しています…', none:'置かれていないか、取得できませんでした。',
   big:'ファイルが大きすぎるため読み込みませんでした（ダウンロード20MiB・展開後50MiBまで）。', bad:'ファイルの形式が正しくないため読み込みませんでした。',
   same:'手元のデータは最新の公開データです。', loaded:'公開データを取り込みました。',
-  held:'公開データがありますが、手元のデータ（CSVの読み込み・受け取りなど、または出所が分からないデータ）を優先して、自動では上書きしていません。',
+  local:'手元のデータを入れ替えました。次にこのページを開いたとき、公開データと中身が違えば公開データで上書きします。',
+  changed:'取得の間に手元のデータが変わったため、今回は読み込みませんでした。次にこのページを開いたときに確かめます。',
   blocked:'大会の進行中は読み込みません。', unsupported:'このブラウザ（またはこの開き方）では読み込めません。https のページを新しいブラウザで開いてください。',
   waiting:'クイズ中のため、終わってから読み込みます。', noparser:'CSVの読み込み部品を取得できませんでした。通信状況を確認して、ページを開き直してください。'
 };
-let pubState = 'idle', pubBusy = false, pubMaking = false, pubPending = false;
+let pubState = 'idle', pubBusy = false, pubMaking = false, pubPending = false, pubMakeOpen = false;
 // アキネイターの進行中：遊びタブのアキネイターの画面で、1問以上答えていて、まだ終わっていない（当て終わり・ギブアップ・候補切れでない）とき。
 // 別のタブ・ティア表に移る、「最初から」を押す、終わる、のいずれかで進行中でなくなり、render の pubRetry で保留していた取り込みを試し直す
 const akBusy = () => { const ak = play.ak; if(tab !== 'play' || play.view !== 'ak' || !ak) return false;
@@ -1343,7 +1289,7 @@ const akBusy = () => { const ak = play.ak; if(tab !== 'play' || play.view !== 'a
                            : (ak.hist.length + ak.guesses.length) > 0 && !ak.done && !ak.gaveUp; };
 const quizBusy = () => (!!session && quizView !== 'setup') || akBusy();  // 一人用クイズ・お題練習の進行中（設定画面に戻れば終わり）か、アキネイターの進行中
 const pubCanLoad = () => !!(window.crypto && crypto.subtle && window.DecompressionStream) && /^https?:$/.test(location.protocol);
-const pubBlocked = () => playerMode || !!(host && host.phase !== 'lobby');  // 受け取りを禁止している条件に合わせる（参加者の画面でも読み込まない）
+const pubBlocked = () => playerMode || !!(host && host.phase !== 'lobby');  // 大会中（参加者の画面、または主催者がロビー以外）は公開データで上書きしない
 const hexOf = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
 // 先頭2バイトで gzip かどうかを見てから読む上限を決める（gzip ならダウンロードの上限20MiB、ブラウザが展開済みの CSV なら展開後の上限50MiB）
 // 超えたら読むのをやめて null。2バイトそろうまでは小さいほう（20MiB）を上限にする
@@ -1353,7 +1299,7 @@ async function readPubBody(stream){
     const {done, value} = await reader.read(); if(done) break;
     for(let i = 0; i < value.length && b1 < 0; i++){ if(b0 < 0) b0 = value[i]; else b1 = value[i]; }
     n += value.length;
-    const max = b1 < 0 || (b0 === 0x1F && b1 === 0x8B) ? ENC_MAX_DL : ENC_MAX_PLAIN;
+    const max = b1 < 0 || (b0 === 0x1F && b1 === 0x8B) ? PUB_MAX_DL : PUB_MAX_PLAIN;
     if(n > max){ try{ await reader.cancel(); }catch(e){} return null; }
     parts.push(value);
   }
@@ -1367,65 +1313,57 @@ async function fetchPub(){
   try{ res = await fetch(PUB_FILE, {cache:'no-cache', mode:'same-origin', credentials:'same-origin'}); }catch(e){ return {state:'none'}; }
   if(!res.ok || !res.body){ try{ if(res.body) await res.body.cancel(); }catch(e){} return {state:'none'}; }
   const len = Number(res.headers.get('Content-Length'));
-  if(len > ENC_MAX_DL){ try{ await res.body.cancel(); }catch(e){} return {state:'big'}; }
+  if(len > PUB_MAX_DL){ try{ await res.body.cancel(); }catch(e){} return {state:'big'}; }
   // サーバーが Content-Encoding: gzip で配信すると、ブラウザが先に展開した CSV が届く（Content-Length は圧縮後の大きさなので、上の確認はそのまま使える）
   const body = await readPubBody(res.body);
   if(!body) return {state:'big'};
   let plain;
   if(body.gz){
-    try{ plain = await readLimited(new Blob([body.buf]).stream().pipeThrough(new DecompressionStream('gzip')), ENC_MAX_PLAIN); }catch(e){ return {state:'bad'}; }
+    try{ plain = await readLimited(new Blob([body.buf]).stream().pipeThrough(new DecompressionStream('gzip')), PUB_MAX_PLAIN); }catch(e){ return {state:'bad'}; }
     if(!plain) return {state:'big'};
   }
   else plain = body.buf;  // 展開済みの CSV として扱う（中身は importCsvText で検証する。ハッシュはどちらも展開後のバイト列で取る）
   const hash = hexOf(await crypto.subtle.digest('SHA-256', plain));
   return {csv:new TextDecoder('utf-8').decode(plain).replace(/^\uFEFF/, ''), hash};
 }
-// 公開データの取得と取り込み。force でないときは、手元にデータが無いか、前回この公開データから取り込んで中身が違うときだけ取り込む
-// force（「公開データを読み込む」）は、利用者が確かめたうえで手元のデータを上書きする
-async function loadPub(force = false){
+// 公開データの取得と取り込み。手元のデータと中身（hash）が違えば、手元のデータの出所（CSVの読み込み・大会での受け取り・出所不明など）に関係なく取り込んで上書きする
+// 大会の進行中は取り込まない。クイズ中・アキネイター中は終わってから取り込む。取得の間に利用者がデータを入れた・消したときは取り込まない
+async function loadPub(){
   if(CF_API) return;  // CF 版はカードデータを取りに行かない（PUB_AUTO も false だが、念のため）
   if(!PUB_AUTO){ pubState = 'off'; pubPending = false; return; }  // 本番などでは取りに行かない（ボタン・保留からの呼び出しも止める）
   if(pubBusy) return;
   if(pubBlocked()){ pubState = 'blocked'; pubShow(); return; }
   if(!pubCanLoad()){ pubState = 'unsupported'; pubShow(); return; }
-  if(!force && quizBusy()){ pubPending = true; pubState = 'waiting'; pubShow(); return; }  // クイズを打ち切らない（終わったら1回だけ読み直す）
-  // 手元がサンプルでも、別のタブで保存したデータがある（held になった）ときは確かめる
-  if(force && (dataSource !== 'sample' || pubState === 'held') && !confirm(dataSource !== 'sample' ? `この端末のカードデータ（${cards.length}枚）を公開データで上書きしますか？上書きすると元に戻せません。` : 'この端末に保存されているカードデータを公開データで上書きしますか？上書きすると元に戻せません。')) return;
+  if(quizBusy()){ pubPending = true; pubState = 'waiting'; pubShow(); return; }  // クイズを打ち切らない（終わったら1回だけ読み直す）
   pubPending = false;
-  const gen = importGen;  // 取得の間にほかの取り込み・リセットがあったら、取り込まない（強制読み込みも同じ）
+  const gen = importGen;  // 取得の間にほかの取り込み・リセットがあったら、取り込まない
   pubBusy = true; pubState = 'busy'; pubShow();
   let r;
   try{ r = await fetchPub(); }catch(e){ r = {state:'none'}; }
   if(typeof r.csv !== 'string' || !r.csv.trim()){ pubBusy = false; pubState = r.state || 'bad'; pubShow(); return; }  // 空のファイルも形式不正として状態を出す
-  // 自動の経路では、取り込む直前に保存されているデータと出所を読み直す（別のタブで入れたデータも上書きしない）
-  let saved = null, so = null, sh = null;
-  if(!force){ saved = await store.get('cards'); so = await store.get('origin'); sh = await store.get('pubHash'); }
+  // 取り込む直前に保存されているデータと公開データの hash を読み直す（別のタブで同じ公開データを取り込み済みなら取り込み直さない）
+  const saved = await store.get('cards'), sh = await store.get('pubHash');
   pubBusy = false;
   if(pubBlocked()){ pubState = 'blocked'; pubShow(); return; }  // 取得の間に大会が始まったとき
-  if(importGen !== gen){ pubState = 'held'; pubShow(); return; }  // 取得の間に利用者がデータを入れた・消した
-  if(!force){
-    if(quizBusy()){ pubPending = true; pubState = 'waiting'; pubShow(); return; }  // 取得の間にクイズが始まったとき
-    const has = dataSource !== 'sample' || (Array.isArray(saved) && saved.length > 0);
-    if(has){
-      if(dataOrigin !== 'pub' || so !== 'pub'){ pubState = 'held'; pubShow(); return; }  // 利用者自身のデータ・出所不明のデータは自動では上書きしない
-      if(pubHash === r.hash || sh === r.hash){ pubState = 'same'; pubShow(); return; }  // 同じ中身なら取り込み直さない（クイズの範囲などを保つ）
-    }
-  }
+  if(importGen !== gen){ pubState = 'changed'; pubShow(); return; }  // 取得の間に利用者がデータを入れた・消した
+  if(quizBusy()){ pubPending = true; pubState = 'waiting'; pubShow(); return; }  // 取得の間にクイズが始まったとき
+  const has = dataSource !== 'sample' || (Array.isArray(saved) && saved.length > 0);
+  if(has && (pubHash === r.hash || sh === r.hash)){ pubState = 'same'; pubShow(); return; }  // 同じ中身なら取り込み直さない（クイズの範囲などを保つ）
   const res = await importCsvText(r.csv, `${ORIGIN_LABEL.pub}（${PUB_FILE}）`, 'pub', true, r.hash);
   pubState = res.ok ? 'loaded' : pubBlocked() ? 'blocked' : typeof Papa === 'undefined' ? 'noparser' : 'bad';
   pubShow();
 }
 // 失敗しても画面を壊さない（状態の欄に出すだけ）
-const pubRun = (force = false) => loadPub(force).catch(() => { pubBusy = false; pubState = 'bad'; pubShow(); });
+const pubRun = () => loadPub().catch(() => { pubBusy = false; pubState = 'bad'; pubShow(); });
 // 保留した自動読み込みを、クイズが終わって（設定画面に戻って）から1回だけ試す（render の最後で呼ぶ）
 function pubRetry(){ if(pubPending && !pubBusy && !quizBusy()){ pubPending = false; setTimeout(() => pubRun(), 0); } }
 function pubHTML(){
   if(!PUB_AUTO) return '';  // 本番などでは公開データの状態を出さない
   const org = dataSource === 'sample' ? '' : `いまのデータの出所：${esc(own(ORIGIN_LABEL, dataOrigin) || '不明')}。`;
   return `<p class="note">${org}公開データ（${esc(PUB_FILE)}）：${esc(own(PUB_TEXT, pubState) || PUB_TEXT.idle)}</p>
-    <div class="row"><button class="btn" data-act="pub-refetch" ${pubBusy ? 'disabled' : ''}>公開データを取得し直す</button>${pubState === 'held' ? `<button class="btn" data-act="pub-load" ${pubBusy ? 'disabled' : ''}>公開データを読み込む</button>` : ''}</div>`;
+    <div class="row"><button class="btn" data-act="pub-refetch" ${pubBusy ? 'disabled' : ''}>公開データを取得し直す</button></div>`;
 }
-// 状態の欄だけを書き換える（描き直すと合言葉の入力などが消えるので render しない）
+// 状態の欄だけを書き換える（描き直すと入力中の内容などが消えるので render しない）
 function pubShow(){ const el = $('#pub-status'); if(el) el.innerHTML = pubHTML(); }
 function pubMakeShow(text, ng){ const m = $('#pub-make-msg'); if(m) m.innerHTML = `<span class="${ng ? 'ng' : 'ok'}">${esc(text)}</span>`; }
 async function makePub(){
@@ -1436,11 +1374,11 @@ async function makePub(){
   const btn = () => $('[data-act=pub-make]');
   pubMaking = true; if(btn()){ btn().disabled = true; btn().textContent = '作成中…'; } pubMakeShow('作成中…');
   try{
-    const src = cards;  // cards.enc と同じく、取り込んだカードから作り直した CSV を使う
+    const src = cards;  // 元のCSVではなく、取り込んだカードから作り直した CSV を使う（使わない列や取り込めなかった行は含めない）
     const plain = new TextEncoder().encode(cardsToCsv(src));
-    if(plain.length > ENC_MAX_PLAIN) throw encErr('データが大きすぎて作れません（50MiBまで）。');
-    const gz = await readLimited(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')), ENC_MAX_DL);
-    if(!gz) throw encErr('圧縮したファイルが大きすぎて読み込めなくなるため、作れません（20MiBまで）。');
+    if(plain.length > PUB_MAX_PLAIN) throw pubErr('データが大きすぎて作れません（50MiBまで）。');
+    const gz = await readLimited(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')), PUB_MAX_DL);
+    if(!gz) throw pubErr('圧縮したファイルが大きすぎて読み込めなくなるため、作れません（20MiBまで）。');
     const url = URL.createObjectURL(new Blob([gz], {type:'application/gzip'}));
     const link = document.createElement('a'); link.href = url; link.download = PUB_FILE; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -1470,11 +1408,11 @@ quizCfg.fw = cleanFw(quizCfg.fw);
 const fwOf = (fw, f) => { const v = own(fw, f); return Number.isInteger(v) && v >= FW_MIN && v <= FW_MAX ? v : FW_DEF; };
 /* @core-end */
 // 重みの欄と < > ボタン（画面だけ。esc を使うので core の区間の外。Worker では呼ばない）
-// 重みの欄（scope は一人用 'q'、大会 'p'）。fmts は重みを出す形式（選んでいる形式）
-function fwHTML(fw, fmts, scope){
+// 重みの欄（scope は一人用 'q'、大会 'p'）。fmts は重みを出す形式（選んでいる形式）。extra は「？」の中に足す説明（固定の文言）
+function fwHTML(fw, fmts, scope, extra = ''){
   if(!fmts.length) return '';
   return `<div class="panel" style="margin-top:10px"><h3>出題の重み（0〜${FW_MAX}。大きいほど出やすい）</h3>${fmts.map(f => `<div class="setrow"><span>${esc(own(FMT_LABEL, f) || '')}</span><span class="rangebox"><button class="btn" data-act="${scope}fw" data-k="${esc(f)}" data-v="-1" aria-label="${esc(own(FMT_LABEL, f) || '')}の重みを下げる" style="padding:0 10px">&lt;</button><b>${esc(fwOf(fw, f))}</b><button class="btn" data-act="${scope}fw" data-k="${esc(f)}" data-v="1" aria-label="${esc(own(FMT_LABEL, f) || '')}の重みを上げる" style="padding:0 10px">&gt;</button></span></div>`).join('')}
-    <p class="note">重み0の形式は、ほかの形式を出し尽くしたときだけ出ます。</p></div>`;
+    ${tipHTML(scope + 'fw', '重み0の形式は、ふだんは出ません。', `重み0の形式は、ほかの形式を出し尽くしたときだけ出ます。${extra}`, 'margin-top:8px')}</div>`;
 }
 // 重みの < > ボタン（形式は許可リスト、向きは 1・-1 だけ）。cfg の fw を1つ動かして true、受け付けなければ false
 function fwStep(cfg, k, v){
@@ -1504,15 +1442,105 @@ function saveCfg(){ saveJSON('dmpq-quiz', quizCfg); }
 function narrowHTML(cfg, scope){
   const step = (k, label) => `<div><h3>${label}</h3><div class="rangebox"><button class="btn" data-act="${scope}narrow" data-k="${k}" data-v="-1" aria-label="${label}を下げる">&lt;</button><b style="min-width:4.5em;text-align:center">${esc(cfg[k])}</b><button class="btn" data-act="${scope}narrow" data-k="${k}" data-v="1" aria-label="${label}を上げる">&gt;</button></div></div>`;
   return `<label class="check"><input type="checkbox" data-${scope}narrow="narrow" ${cfg.narrow ? 'checked' : ''}>出題範囲を絞る</label>
-    ${cfg.narrow ? `<div class="grid2" style="margin-bottom:4px">${step('ncost', 'コスト（以下）')}${step('npower', 'パワー（以下）')}</div>
+    ${cfg.narrow ? `<div class="grid2 nr" style="margin-bottom:4px">${step('ncost', 'コスト（以下）')}${step('npower', 'パワー（以下）')}</div>
     <label class="check"><input type="checkbox" data-${scope}narrow="nexcl" ${cfg.nexcl ? 'checked' : ''}>特殊なカードを除外する（リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）</label>
-    <p class="note" style="margin-top:0">指定したコスト以下・パワー以下のカードだけを出題します（パワーの無いカードは、パワーでは除きません）。</p>` : ''}`;
+    ${tipHTML(scope + 'narrow', '指定したコスト以下・パワー以下のカードだけを出題します。', '指定したコスト以下・パワー以下のカードだけを出題します（パワーの無いカードは、パワーでは除きません）。', 'margin-bottom:8px')}` : ''}`;
 }
 // 遊び方（お題練習・n選練習）の説明（通常版と CF 版で共通）
 const playNoteHTML = play => play === 'nsen' ? '<p class="note">○○のカードn選の練習です。お題に合うカード（3〜10種類）を、時間制限なしで全部答えます（同じカードは1回だけ）。「ギブアップ」で残りの答えを見て終えられます。点数は付けず、成績にも記録しません。</p>' : play === 'theme' ? '<p class="note">かぶっちゃやーよ・ファイブボンバーの練習です。お題に合うカードを、制限時間内にできるだけ多く答えます（同じカードは1回だけ）。判定と点数はかぶっちゃやーよと同じです（スピードボーナスなし。ファイブボンバーの大会では点数を付けません）。成績には記録しません。</p>' : '';
-// 上級者・プロモードの選択（通常版と CF 版で共通。初心者モードの行は通常版だけが前に足す）
-const levelChecksHTML = first => `<label class="check"${first ? ' style="border-top:0"' : ''}><input type="checkbox" data-qlevel="advanced" ${quizCfg.advanced ? 'checked' : ''}>上級者モード（正解でも、カード名の文字を表記どおりに答えた「完答」でなければ点数が半分）</label>
-    <label class="check"><input type="checkbox" data-qlevel="pro" ${quizCfg.pro ? 'checked' : ''}>プロモード（完答でなければ不正解）</label>`;
+/* モードの切り替え（通常・初心者・上級者・プロのどれか1つ。通常版と CF 版、クイズタブと大会の「部屋に参加する」で共通）。
+   中身は同じ name のラジオボタンで、選んだものだけを保存・送信する（quizCfg の beginner・advanced・pro と、join の beginner・level は今までどおり）。
+   attr はモードごとの属性（一人用は data-qbeginner・data-qlevel・data-qnormal、参加は id）。初心者は withBeg のときだけ出す（CF 版はカードデータが要るので出さない）
+   説明は選んでいるモードの分だけ1行で出し、完答の説明は「？」に入れる */
+const LEVELS = [['normal','通常'],['beg','初心者'],['adv','上級者'],['pro','プロ']];
+const LEVEL_DESC = {normal:'ふつうの判定です。', beg:'回答欄に入力すると、カード名の候補を出します（4択・数値当てでは出しません）。',
+  adv:'正解でも、カード名の文字を表記どおりに答えた「完答」でなければ点数が半分。', pro:'完答でなければ不正解。'};
+const JOIN_LEVEL_DESC = {...LEVEL_DESC, beg:'回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます。'};
+const levelKey = o => o && o.beginner === true ? 'beg' : o && o.pro === true ? 'pro' : o && o.advanced === true ? 'adv' : 'normal';
+function levelSegHTML(cur, withBeg, attr, name, tip, desc = LEVEL_DESC){
+  if(!withBeg && cur === 'beg') cur = 'normal';
+  return `<h3>モード</h3><div class="seg lv">${LEVELS.filter(([k]) => withBeg || k !== 'beg').map(([k, l]) => `<label><input type="radio" name="${name}" ${attr[k]} ${cur === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    ${tipHTML(tip, `<span data-lvdesc>${desc[cur]}</span>`, `モードはどれか1つです（ふだんは通常）。${FULL_RULE_TEXT}`, 'margin-top:6px')}`;
+}
+// クイズタブのモード（通常版と CF 版で共通。CF 版は初心者を出さない）
+const QUIZ_LEVEL_ATTR = {normal:'data-qnormal', beg:'data-qbeginner', adv:'data-qlevel="advanced"', pro:'data-qlevel="pro"'};
+const levelChecksHTML = () => `<section class="block">${levelSegHTML(levelKey(quizCfg), !CF_API, QUIZ_LEVEL_ATTR, 'qlevel', 'qlevel')}</section>`;
+/* 「詳しい設定」（出題の重み・収録弾・範囲の絞り込み）の折りたたみ（通常版と CF 版で共通）。初期は閉じて、開閉はページを開いている間だけ覚える（moreOpen）。
+   閉じていても、既定から変えている項目があれば見出しに出す */
+function moreParts(fwFmts, cfg = quizCfg){
+  const parts = [];
+  if(fwFmts.length > 1 && fwFmts.some(f => fwOf(cfg.fw, f) !== FW_DEF)) parts.push('重み');
+  if(cfg.sets.length) parts.push('収録弾');
+  if(cfg.narrow) parts.push('範囲');
+  return parts;
+}
+const moreHTML = (inner, parts) => `<section class="block"><details class="more" id="qmore" ${moreOpen ? 'open' : ''}><summary>詳しい設定${parts.length ? `<span class="morechg">（${parts.join('・')}を変更中）</span>` : ''}${setsNone() ? '<span class="ng">　収録弾が選ばれていません</span>' : ''}</summary><div class="morebody">${inner}</div></details></section>`;
+// 収録弾の選択と範囲の説明（「詳しい設定」の中。通常版は data-qset、CF 版は data-cfset）
+function setPickHTML(sets, attr){
+  const known = new Set(sets), allSets = !quizCfg.sets.length;
+  const picked = quizCfg.sets.filter(s => known.has(s)), gone = quizCfg.sets.filter(s => s !== SETS_NONE).length - picked.length;
+  return `<h3 style="margin-top:12px">収録弾</h3><details class="setpick" id="setpick" ${setPickOpen ? 'open' : ''}><summary>収録弾：<b>${allSets ? 'すべて' : setsNone() ? '選択なし' : `${picked.length}弾を選択中`}</b>${gone ? `（いまのデータに無い${gone}弾を含む）` : ''}</summary>
+      <div class="row" style="margin-top:4px"><button class="btn" data-act="qsets-all">すべて選択</button><button class="btn" data-act="qsets-none">すべて解除</button></div>
+      ${!allSets && !picked.length ? '<p class="ng" style="margin:8px 0 0">収録弾を1つ以上選んでください</p>' : ''}
+      <div class="setlist">${sets.map(s => `<label class="check"><input type="checkbox" ${attr} value="${esc(s)}" ${allSets || quizCfg.sets.includes(s) ? 'checked' : ''}>${esc(s)}</label>`).join('') || '<p class="note">収録弾のデータがありません</p>'}</div>
+    </details>
+    ${tipHTML('qrange', '収録弾は最初はすべて選ばれています。', '文明を選ばなければ全文明から出題します。収録弾は最初はすべて選ばれています（新しい弾から並べています。順は推定です）。', 'margin:4px 0 8px')}`;
+}
+// 出題ボタン（と、出せないときの理由）を、画面の下のタブのすぐ上に固定して出す（通常版と CF 版で共通）
+const startBarHTML = inner => `<div class="startbar">${inner}</div>`;
+/* 前回の設定（この端末で一度でもクイズ・練習を始めたことがあるときだけ、設定画面の一番上に出す）。実際に出題が始まったとき（markStarted）の quizCfg の写しを
+   nsKey('dmpq-last') に保存し、要約・「この設定ですぐ始める」はその写しを使う（設定画面で値を変えても前回の設定は変わらない）。
+   写しが無い端末（写しを保存する前から dmpq-started や成績がある端末）は、いまの quizCfg を写しの代わりに使う */
+const STARTED_KEY = 'dmpq-started', LAST_KEY = 'dmpq-last';
+function playedBefore(){ if(stats.total > 0) return true; try{ return localStorage.getItem(nsKey(STARTED_KEY)) === '1'; }catch(e){ return false; } }
+function markStarted(){ try{ localStorage.setItem(nsKey(STARTED_KEY), '1'); }catch(e){} saveJSON(LAST_KEY, quizCfg); }
+/* 写しを読む。写しは改ざんされうるので、起動時の dmpq-quiz と同じ確かめ方（収録弾・遊び方・制限時間・モード・cleanNarrow・cleanFw）に、
+   形式・カスタムの項目・文明・問題数・回答方式の許可リストを足し、許可したキーだけの新しいオブジェクトに作り直す（__proto__ などは持ち込まない）。
+   写しが無ければ undefined、JSON として読めない・オブジェクトでない（配列・null を含む）なら null（壊れた写し。前回の設定を出さない） */
+function loadLastCfg(){
+  let raw;
+  try{ raw = localStorage.getItem(nsKey(LAST_KEY)); }catch(e){ return null; }
+  if(raw === null) return undefined;
+  let o;
+  try{ o = JSON.parse(raw); }catch(e){ return null; }
+  if(!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const g = k => own(o, k), strs = (v, ok, d) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && ok(x)))] : d;
+  const c = {formats:strs(g('formats'), x => !!own(FMT_LABEL, x), ['ft','text','spec']), customFields:strs(g('customFields'), x => !!own(FIELD, x), ['civ','cost','power']),
+    civs:strs(g('civs'), x => CIVS.includes(x), []), sets:strs(g('sets'), x => !!x, []), count:[10, 20, 0].includes(g('count')) ? g('count') : 10, mode:g('mode') === 'choice' ? 'choice' : 'free',
+    play:['theme', 'nsen'].includes(g('play')) ? g('play') : 'normal', time:PRACTICE_TIMES.includes(g('time')) ? g('time') : 60,
+    narrow:g('narrow'), ncost:g('ncost'), npower:g('npower'), nexcl:g('nexcl'), beginner:g('beginner') === true, fw:cleanFw(g('fw'))};
+  c.advanced = g('advanced') === true && !c.beginner; c.pro = g('pro') === true && !c.beginner && !c.advanced;
+  return cleanNarrow(c);
+}
+function lastCfgText(cfg){
+  const theme = cfg.play !== 'normal';
+  const what = cfg.play === 'theme' ? 'お題練習' : cfg.play === 'nsen' ? 'n選練習' : cfg.formats.map(f => own(FMT_LABEL, f) || '').filter(Boolean).join('・') || '形式なし';
+  const count = cfg.count ? `${cfg.count}${theme ? '個' : '問'}` : 'エンドレス';
+  const how = cfg.play === 'nsen' ? '時間制限なし' : theme ? `${cfg.time}秒` : cfg.mode === 'choice' ? '4択' : '自由入力';
+  const lv = own(Object.fromEntries(LEVELS), levelKey(cfg)) || '通常';
+  return [what, cfg.civs.length ? cfg.civs.join('・') : '全文明', count, how, lv].join('／');
+}
+// 写しの設定で出題できる数（setupHTML の total と同じ数え方。写しが無ければ setupHTML の total をそのまま使う）
+function lastCfgTotal(cfg){
+  const range = rangeCards(narrowOf(cfg), cfg);
+  return cfg.play !== 'normal' ? range.length : new Set(cfg.formats.flatMap(f => eligible(f, range, cfg.customFields).map(c => c.id))).size;
+}
+// total・parts は写しが無いとき（いまの quizCfg を使うとき）の出題できる数と「変更中」の項目
+function lastCfgHTML(total, parts){
+  const snap = loadLastCfg();
+  if(snap === null || (snap === undefined && !playedBefore())) return '';
+  const cfg = snap || quizCfg;
+  if(snap){ total = lastCfgTotal(snap); parts = moreParts(snap.play !== 'normal' ? [] : FORMATS.map(f => f[0]).filter(f => snap.formats.includes(f)), snap); }
+  return `<section class="block panel lastcfg"><h3>前回の設定</h3><p class="lastsum">${esc(lastCfgText(cfg))}${parts.length ? `<small>（${esc(parts.join('・'))}を変更中）</small>` : ''}</p>
+    <button class="btn primary" data-act="start-last" style="width:100%" ${total ? '' : 'disabled'}>この設定ですぐ始める</button></section>`;
+}
+// 「この設定ですぐ始める」：写しを quizCfg に入れて保存する（設定画面にもその値が出る）。写しが壊れていれば false（始めない）、写しが無ければいまの quizCfg のまま true
+function applyLastCfg(){
+  const snap = loadLastCfg();
+  if(snap === null) return false;
+  if(snap){ Object.assign(quizCfg, snap); saveCfg(); }
+  return true;
+}
 // 遊び方の切り替え（通常・お題練習・n選練習）と説明（通常版と CF 版で共通）
 const playSegHTML = () => `<section class="block"><h3>遊び方</h3><div class="seg">${[['normal','通常'],['theme','お題練習'],['nsen','n選練習']].map(([v, l]) => `<button class="${quizCfg.play === v ? 'on' : ''}" data-act="play" data-v="${v}">${l}</button>`).join('')}</div>
     ${playNoteHTML(quizCfg.play)}
@@ -1520,7 +1548,7 @@ const playSegHTML = () => `<section class="block"><h3>遊び方</h3><div class="
 // 問題数（お題の数）と、回答方式（お題練習は1つのお題の制限時間、n選練習は時間制限なし）の欄（通常版と CF 版で共通）
 function countGridHTML(){
   const theme = quizCfg.play !== 'normal', nsen = quizCfg.play === 'nsen';
-  return `<section class="block"><div class="grid2">
+  return `<section class="block"><div class="grid2 cg">
     <div><h3>${theme ? 'お題の数' : '問題数'}</h3><div class="seg">${[[10, theme ? '10個' : '10問'],[20, theme ? '20個' : '20問'],[0,'エンドレス']].map(([v, l]) => `<button class="${quizCfg.count === v ? 'on' : ''}" data-act="count" data-v="${v}">${l}</button>`).join('')}</div></div>
     ${nsen ? '<div><h3>制限時間</h3><p class="note" style="margin:0">時間制限なし</p></div>' : theme
       ? `<div><h3>制限時間（1つのお題）</h3><div class="seg">${PRACTICE_TIMES.map(v => `<button class="${quizCfg.time === v ? 'on' : ''}" data-act="ptime" data-v="${v}">${v}秒</button>`).join('')}</div></div>`
@@ -1532,11 +1560,10 @@ function setupHTML(){
   const counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
   // お題練習は形式を使わず、出題範囲にカードがあれば始められる（大会のお題の形式と同じ）
   const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
-  const sets = setsNewestFirst(), known = new Set(sets);
-  const picked = quizCfg.sets.filter(s => known.has(s)), gone = quizCfg.sets.filter(s => s !== SETS_NONE).length - picked.length;
-  const allSets = !quizCfg.sets.length;
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : null;
+  const fwFmts = theme ? [] : FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), parts = moreParts(fwFmts);
   return `
+  ${lastCfgHTML(total, parts)}
   ${playSegHTML()}
   ${theme ? '' : `<section class="block"><h2>どの問題で遊ぶ？</h2><p class="lead">答えが1枚に決まる問題だけを出題します。${acc !== null ? `これまで${stats.total}問、正答率${acc}%。` : ''}</p>
     <div class="opts">${FORMATS.map(([k, name, desc]) => `
@@ -1546,26 +1573,19 @@ function setupHTML(){
     ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
       <div class="chips">${Object.entries(FIELD).map(([k, f]) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${k}" aria-pressed="${quizCfg.customFields.includes(k)}">${f.label}</button>`).join('')}</div>
       <p class="note">この組み合わせで答えが1枚に決まるカードは${counts.custom}枚です。</p></div>` : ''}
-    ${quizCfg.formats.length > 1 ? fwHTML(quizCfg.fw, FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), 'q') : ''}
   </section>`}
   <section class="block"><h3>出題範囲</h3>
     ${searchRange ? `<div class="banner"><span>検索結果の${searchRange.size}枚から出題します</span><button class="btn ghost" data-act="clear-range">解除</button></div>` : ''}
-    <div class="chips" style="margin-bottom:10px">${CIVS.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${v}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}</div>
-    <details class="setpick" id="setpick" ${setPickOpen ? 'open' : ''}><summary>収録弾：<b>${allSets ? 'すべて' : setsNone() ? '選択なし' : `${picked.length}弾を選択中`}</b>${gone ? `（いまのデータに無い${gone}弾を含む）` : ''}</summary>
-      <div class="row" style="margin-top:4px"><button class="btn" data-act="qsets-all">すべて選択</button><button class="btn" data-act="qsets-none">すべて解除</button></div>
-      ${!allSets && !picked.length ? '<p class="ng" style="margin:8px 0 0">収録弾を1つ以上選んでください</p>' : ''}
-      <div class="setlist">${sets.map(s => `<label class="check"><input type="checkbox" data-qset value="${esc(s)}" ${allSets || quizCfg.sets.includes(s) ? 'checked' : ''}>${esc(s)}</label>`).join('') || '<p class="note">収録弾のデータがありません</p>'}</div>
-    </details>
-    <p class="note">文明を選ばなければ全文明から出題します。収録弾は最初はすべて選ばれています（新しい弾から並べています。順は推定です）。</p>
-    ${narrowHTML(quizCfg, 'q')}
+    <div class="chips">${CIVS.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${v}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}</div>
   </section>
   ${countGridHTML()}
-  <section class="block"><label class="check" style="border-top:0"><input type="checkbox" data-qbeginner ${quizCfg.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補を出します。4択・数値当てでは出しません）</label>
-    ${levelChecksHTML(false)}
-    <p class="note" style="margin-top:0">モードはどれか1つです（どれも選ばなければ通常）。${FULL_RULE_TEXT}</p></section>
-  ${theme && practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
+  ${levelChecksHTML()}
+  ${moreHTML(`${fwFmts.length > 1 ? fwHTML(quizCfg.fw, fwFmts, 'q') : ''}
+    ${setPickHTML(setsNewestFirst(), 'data-qset')}
+    ${narrowHTML(quizCfg, 'q')}`, parts)}
+  ${startBarHTML(`${theme && practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
   <button class="btn primary big" data-act="start" ${total ? '' : 'disabled'}>${total ? `${total}枚の中から${theme ? 'お題を作る' : '出題する'}` : theme ? 'お題を作れるカードがありません' : '出題できる問題がありません'}</button>
-  ${total ? '' : `<p class="note">${theme ? '出題範囲を広げてください。' : '形式を選ぶか、出題範囲を広げてください。'}</p>`}`;
+  ${total ? '' : `<p class="note">${theme ? '出題範囲を広げてください。' : '形式を選ぶか、出題範囲を広げてください。'}</p>`}`)}`;
 }
 function weightedPick(list){
   const w = list.map(c => 1 + 2 * ((stats.cards[c.id] || {}).w || 0));
@@ -1930,16 +1950,17 @@ const TEMPLATE = 'id,name,reading,type,civ,cost,power,text,rarity,set,flavor,twi
 function dataHTML(){
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : 0;
   const rep = importReport, csvOk = dataSource === 'csv', off = csvOk ? '' : 'disabled';
-  // 本番など（PUB_AUTO でない）は、カードデータの受け渡しの表示を 7e1356f のときと同じにする（公開データの状態・公開用ファイルを作る UI は出さない）
+  // 本番など（PUB_AUTO でない）は、公開データの状態・公開用ファイルを作る UI は出さない
+  const judgeItems = [['th2','△になる一致度','この値以上なら惜しい（△）','2文字以上違っても、この値以上なら惜しい',100],['th3','候補を出す一致度','この値未満なら不正解','正解との一致度がこの値未満なら、候補を出さずに不正解（1文字違いの○や、別カードとの完全一致はこの値に関係なく判定）',100],['margin','候補の差','別カードとの差がこれ未満なら△','2文字以上違う答えで、別カードとの差がこれ未満なら△（△の基準未満なら不正解）',100]];
   return `
   <h2>データと設定</h2><p class="lead">カードデータはこの端末のブラウザにだけ保存されます。</p>
   <section class="block panel">
     <h3>カードデータ</h3>
     <p>いまは<b>${cards.length}枚</b>（${own(SOURCE_LABEL, dataSource) || SOURCE_LABEL.sample}）です。</p>
-    <div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label><button class="btn" data-act="enc-open">合言葉でデータを受け取る</button>${dataSource === 'csv' ? `<button class="btn" data-act="reset-data">${PUB_AUTO ? 'カードデータを消す' : '読み込んだCSVを消す'}</button>` : ''}</div>
+    <div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label>${dataSource === 'csv' ? `<button class="btn" data-act="reset-data">${PUB_AUTO ? 'カードデータを消す' : '読み込んだCSVを消す'}</button>` : ''}</div>
     ${PUB_AUTO && dataSource === 'csv' && dataOrigin === 'pub' ? '<p class="note">いまのデータは公開データです。消しても、次にこのページを開くと公開データを読み込み直します。</p>' : ''}
-    ${encOpen || encBusy ? `<div class="row" style="margin-top:12px;flex-wrap:nowrap"><input type="password" id="enc-pass" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="合言葉" aria-label="合言葉" ${encBusy ? 'disabled' : ''}><button class="btn primary" data-act="enc-get" style="flex:none" ${encBusy ? 'disabled' : ''}>${encBusy ? '受け取り中…' : '受け取る'}</button></div>
-    <p class="note">このページと同じ場所に置かれた暗号化ファイル（${esc(ENC_FILE)}）を、合言葉で開いて読み込みます。合言葉は保存しません。</p>` : ''}
+    ${PUB_AUTO ? `<p class="note">このページでは、開くたびに公開データ（${esc(PUB_FILE)}）を確かめ、中身が手元のデータと違えば、CSVで読み込んだデータや大会で受け取ったデータも公開データで上書きします。</p>`
+      : '<p class="note">本番では、大会の開始前（ロビーにいる間）に、主催者からカードデータを受け取れます（参加者はCSVを用意しなくても参加できます）。</p>'}
     ${PUB_AUTO ? `<div id="pub-status" style="margin-top:12px">${pubHTML()}</div>` : ''}
     ${rep ? (rep.fatal ? `<p class="ng" style="margin-top:12px">${esc(rep.fatal)}</p>` : `
       <p style="margin-top:12px">「${esc(rep.file)}」から<span class="ok">${rep.ok}枚</span>を取り込みました。${rep.errs.length ? `<span class="ng">${rep.errs.length}行</span>は取り込めませんでした。` : ''}${rep.ok ? '' : 'いまのデータはそのままです。'}</p>
@@ -1948,14 +1969,14 @@ function dataHTML(){
   </section>
   <section class="block panel">
     <h3>CSVの形式</h3>
-    <p style="font-size:14px">1行目を見出し行にして、UTF-8で保存してください。見出しは英語名でも「カード名」「読み方」のような日本語でも読めます。多色・再録・複数の種族は「/」で区切り、テキストの改行は「\\n」と書きます。必須はカード名・読み方・コストです。</p>
+    ${tipHTML('csvfmt', '1行目を見出し行にして、UTF-8で保存してください。', '見出しは英語名でも「カード名」「読み方」のような日本語でも読めます。多色・再録・複数の種族は「/」で区切り、テキストの改行は「\\n」と書きます。必須はカード名・読み方・コストです。', 'margin:0 0 10px')}
     <pre class="tpl">${esc(TEMPLATE)}</pre>
     <button class="btn" data-act="copy-tpl">見出し行と記入例をコピー</button>
   </section>
   <section class="block panel">
     <h3>正誤判定の基準</h3>
-    ${[['th2','△になる一致度','2文字以上違っても、この値以上なら惜しい',100],['th3','候補を出す一致度','正解との一致度がこの値未満なら、候補を出さずに不正解（1文字違いの○や、別カードとの完全一致はこの値に関係なく判定）',100],['margin','候補の差','2文字以上違う答えで、別カードとの差がこれ未満なら△（△の基準未満なら不正解）',100]].map(([k, l, d, m]) => `
-      <label class="setrow"><span>${l}<small>${d}（%）</small></span><input type="number" min="0" max="100" step="5" data-set="${k}" value="${Math.round(settings[k] * m)}"></label>`).join('')}
+    ${judgeItems.map(([k, l, s, d, m]) => `
+      <div class="setitem"><label class="setrow"><span>${l}<small>（%）</small></span><input type="number" min="0" max="100" step="5" data-set="${k}" value="${Math.round(settings[k] * m)}"></label>${tipHTML('set-' + k, s, d, 'margin:-4px 0 8px')}</div>`).join('')}
     <label class="check"><input type="checkbox" data-set="article" ${settings.article ? 'checked' : ''}>先頭の「ザ・」「The」を省いても正解にする</label>
   </section>
   <section class="block panel">
@@ -1964,26 +1985,19 @@ function dataHTML(){
     <button class="btn" data-act="reset-stats">成績をリセット</button>
   </section>
   ${fbPageHTML()}
-  <section class="block panel">
-    <details id="encmake" ${encMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">${PUB_AUTO ? '管理者向け：公開用ファイル・暗号化ファイルを作る' : '管理者向け：暗号化ファイルを作る'}</summary><div style="margin-top:12px">
-      ${PUB_AUTO ? `<p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開いた人の手元がサンプルデータか、前回この公開データから取り込んだデータのときに、自動で読み込みます（ほかのデータがあるときは「公開データを読み込む」で選べます）。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会で参加者に渡すかを主催者が決めます。「合言葉でデータを受け取る」（${esc(ENC_FILE)}）は、どのページでもいつでも使えます。</p>
+  ${PUB_AUTO ? `<section class="block panel">
+    <details id="pubmake" ${pubMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">管理者向け：公開用ファイルを作る</summary><div style="margin-top:12px">
+      <p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開くたびに取得し、中身が手元のデータと違えば、手元のデータ（CSVの読み込み・大会での受け取り・出所が分からないデータを含む）を公開データで上書きします。大会の進行中は読み込まず、クイズ中は終わってから読み込みます。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会の開始前（ロビーにいる間）に参加者に渡せます。</p>
       <p class="ng" style="font-size:14px">${esc(PUB_FILE)} は暗号化していないので、公開リポジトリに置くと、ページが読み込まなくても URL を知っている人は誰でもダウンロードできます。本番のリポジトリには置かないでください（ここで作れても、置くのはテスト用ページのリポジトリだけにします）。</p>
-      <ul style="font-size:14px;margin:8px 0 0;padding-left:1.4em"><li>テスト用ページ：${esc(PUB_FILE)} を置くと、誰でも取得・自動読み込みできます。</li><li>本番ページ：${esc(PUB_FILE)} は置かず、必要なら合言葉で暗号化した ${esc(ENC_FILE)} を置きます。</li></ul>
+      <ul style="font-size:14px;margin:8px 0 0;padding-left:1.4em"><li>テスト用ページ：${esc(PUB_FILE)} を置くと、誰でも取得・自動読み込みできます。</li><li>本番ページ：${esc(PUB_FILE)} は置きません。</li></ul>
       <p class="note">公開リポジトリに置いたファイルは、消しても git の履歴に残ります。</p>
-      ${csvOk ? '' : '<p class="note">いまはサンプルデータなので作れません。CSVを読み込むか、合言葉でデータを受け取ると作れます。</p>'}
+      ${csvOk ? '' : '<p class="note">いまはサンプルデータなので作れません。CSVを読み込むと作れます。</p>'}
       <h4 style="margin:16px 0 0">暗号化しない（${esc(PUB_FILE)}）</h4>
       <p style="font-size:14px">いま読み込んでいるカードデータを、暗号化せずに gzip で圧縮して ${esc(PUB_FILE)} を作ります。誰でも中身を読めます。テスト用ページのリポジトリにだけ置いてください（本番のリポジトリには置きません）。中身を確かめるときは、展開した CSV を Excel などの表計算ソフトで開かず、テキストエディタで開いてください（セルの内容が数式として実行されるおそれがあるため）。</p>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="pub-make" ${off || (pubMaking ? 'disabled' : '')}>${pubMaking ? '作成中…' : esc(PUB_MAKE_LABEL)}</button></div>
       <p class="note" id="pub-make-msg"></p>
-      <h4 style="margin:16px 0 0">暗号化する（${esc(ENC_FILE)}）</h4>
-      <p style="font-size:14px">いま読み込んでいるカードデータを合言葉で暗号化して、${esc(ENC_FILE)} を作ります。${esc(ENC_FILE)} を index.html と同じ場所（公開リポジトリ）に置きます。合言葉は公開しないでください。合言葉を変えたいときは作り直して置き換えます（古いファイルは履歴に残ります）。ブラウザに合言葉を保存しないでください。</p>` : `<p style="font-size:14px">いま読み込んでいるカードデータを合言葉で暗号化して、${esc(ENC_FILE)} を作ります。${esc(ENC_FILE)} を index.html と同じ場所（公開リポジトリ）に置きます。合言葉は公開しないでください。合言葉を変えたいときは作り直して置き換えます（古いファイルは履歴に残ります）。ブラウザに合言葉を保存しないでください。</p>
-      ${csvOk ? '' : '<p class="note">いまはサンプルデータなので作れません。CSVを読み込むか、合言葉でデータを受け取ると作れます。</p>'}`}
-      <div class="grid2" style="margin-top:12px"><label class="field">合言葉（${ENC_MIN_PASS}文字以上）<input type="password" id="enc-new1" autocomplete="off" autocapitalize="off" spellcheck="false" ${off}></label><label class="field">合言葉（確認）<input type="password" id="enc-new2" autocomplete="off" autocapitalize="off" spellcheck="false" ${off}></label></div>
-      <p class="note" id="enc-gen"></p>
-      <div class="row" style="margin-top:12px"><button class="btn" data-act="enc-gen" ${off}>合言葉を作る</button><button class="btn primary" data-act="enc-make" ${off || (encMaking ? 'disabled' : '')}>${encMaking ? '作成中…' : 'cards.enc を作る'}</button></div>
-      <p class="note" id="enc-make-msg"></p>
     </div></details>
-  </section>`;
+  </section>` : ''}`;
 }
 
 
@@ -3671,7 +3685,7 @@ function playerLiveHTML(){
   if(s.phase === 'lobby') return `${pick}${s.begOff ? '' : `<label class="check" style="border-top:0"><input type="checkbox" data-pbeginner ${s.me.beginner ? 'checked' : ''}>初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>`}
     <label class="check"${s.begOff ? ' style="border-top:0"' : ''}><input type="checkbox" data-plevel="advanced" ${s.me.advanced ? 'checked' : ''}>上級者モード（正解でも「完答」でなければ点数が半分）</label>
     <label class="check"><input type="checkbox" data-plevel="pro" ${s.me.pro ? 'checked' : ''}>プロモード（完答でなければ不正解）</label>
-    <p class="note" style="margin-top:0">モードはどれか1つです。${FULL_RULE_TEXT}</p>
+    ${tipHTML('plevel', 'モードはどれか1つです。', `モードはどれか1つです。${FULL_RULE_TEXT}`, 'margin-bottom:12px')}
     <h3>参加者 ${esc(s.online)}人</h3><div class="plist">${s.board.map(r => `<span class="pchip ${r.online ? '' : 'off'}">${esc(r.name)}${levelMark(r)}${teamTag(r.team)}</span>`).join('')}</div>`;
   // n選：見つかったカード・自分の直近の結果・知らせ（入力欄を描き直さないように、ここだけを書き換える）
   if(s.phase === 'question' && s.nsen){
@@ -3807,27 +3821,27 @@ function playerBeginner(on){
 function teamCountHTML(cfg){
   const n = TEAM_COUNTS.includes(cfg.teams) ? cfg.teams : 0;
   const down = n > TEAM_MIN ? n - 1 : 0, up = n ? Math.min(TEAM_MAX, n + 1) : TEAM_MIN;
-  return `<div class="rangebox"><button class="btn" data-act="pcfg" data-k="teams" data-v="${esc(down)}" aria-label="チームの数を減らす" style="padding:0 12px" ${n ? '' : 'disabled'}>&lt;</button>
-    <input type="number" data-pteams min="${TEAM_MIN}" max="${TEAM_MAX}" step="1" inputmode="numeric" value="${n ? esc(n) : ''}" placeholder="なし" aria-label="チームの数（${TEAM_MIN}〜${TEAM_MAX}）" style="width:4.5em;text-align:center;padding:0 4px">
-    <button class="btn" data-act="pcfg" data-k="teams" data-v="${esc(up)}" aria-label="チームの数を増やす" style="padding:0 12px" ${n >= TEAM_MAX ? 'disabled' : ''}>&gt;</button></div>
-    <div class="seg" style="margin-top:6px"><button class="${n ? '' : 'on'}" data-act="pcfg" data-k="teams" data-v="0">なし（個人戦）</button></div>`;
+  return `<div class="teambox"><div class="teamstep"><button class="btn" data-act="pcfg" data-k="teams" data-v="${esc(down)}" aria-label="チームの数を減らす" ${n ? '' : 'disabled'}>&lt;</button>
+    <input type="number" data-pteams min="${TEAM_MIN}" max="${TEAM_MAX}" step="1" inputmode="numeric" value="${n ? esc(n) : ''}" placeholder="なし" aria-label="チームの数（${TEAM_MIN}〜${TEAM_MAX}）">
+    <button class="btn" data-act="pcfg" data-k="teams" data-v="${esc(up)}" aria-label="チームの数を増やす" ${n >= TEAM_MAX ? 'disabled' : ''}>&gt;</button></div>
+    <div class="seg"><button class="${n ? '' : 'on'}" data-act="pcfg" data-k="teams" data-v="0">なし（個人戦）</button></div></div>`;
 }
 function partyCfgHTML(cfg){
   const seg = (k, items) => `<div class="seg">${items.map(([v, l]) => `<button class="${cfg[k] === v ? 'on' : ''}" data-act="pcfg" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const g = gameOf(cfg);
   return `<div style="margin-bottom:12px"><h3>大会の形式</h3><div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${Object.entries(GAMES).map(([k, x]) => `<button class="${g === k ? 'on' : ''}" data-act="pcfg" data-k="game" data-v="${k}">${esc(x.label)}</button>`).join('')}</div>
-      <p class="note">${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? (CF_API ? 'お題は下の出題範囲（2つから選ぶ）から作り、回答方式は自由入力だけです。' : 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。') : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}</p></div>
-    <div class="grid2" style="margin-bottom:12px">
+      ${tipHTML('pgame', esc(GAMES[g].rule.split('。')[0] + '。'), `${esc(GAMES[g].rule)}${THEME_GAMES.includes(g) ? (CF_API ? 'お題は下の出題範囲（2つから選ぶ）から作り、回答方式は自由入力だけです。' : 'お題はクイズタブの出題範囲から作り、回答方式は自由入力だけです。') : ''}${g === 'five' ? `ファイブボンバーでは下の制限時間と早押しボーナスは使いません（1人あたり${FIVE_SEC}秒の共有。チーム戦では、チームごとに1人あたり${FIVE_SEC}秒の持ち時間）。` : ''}${g === 'nsen' ? '○○のカードn選は時間制限なしで、下の制限時間と早押しボーナスは使いません。' : ''}`, 'margin-top:8px')}</div>
+    <div class="grid2 pg" style="margin-bottom:12px">
       <div><h3>問題数</h3>${seg('count', PARTY_COUNTS.map(v => [v, `${v}問`]))}</div>
       <div><h3>制限時間${g === 'five' ? `<small>（ファイブボンバーは1人あたり${FIVE_SEC}秒の共有）</small>` : g === 'nsen' ? '<small>（n選は時間制限なし）</small>' : ''}</h3>${seg('time', PARTY_TIMES.map(v => [v, `${v}秒`]))}</div>
       <div><h3>回答方式</h3>${seg('mode', [['free','自由入力'],['choice','4択']])}</div>
-      <div><h3>チーム分け（${TEAM_MIN}〜${TEAM_MAX}チーム）</h3>${teamCountHTML(cfg)}</div>
+      <div class="full"><h3>チーム分け（${TEAM_MIN}〜${TEAM_MAX}チーム）</h3>${teamCountHTML(cfg)}</div>
     </div>
     <label class="check"><input type="checkbox" data-pbonus ${cfg.bonus ? 'checked' : ''}>早押しボーナス（速く正解するほど最大50点加算）</label>
     ${CF_API ? '' : `<label class="check"><input type="checkbox" data-pbegok ${cfg.beg !== false ? 'checked' : ''}>初心者モードを許可する（参加者の回答欄にカード名の候補を出します）</label>`}
     <p class="note">${g === 'five' ? 'ファイブボンバーは点数を付けません。' : g === 'nsen' ? '○○のカードn選は点数を付けません。' : '配点：◎100点、○70点、△30点、✖︎0点。'}</p>
-    ${THEME_GAMES.includes(g) || quizCfg.formats.length < 2 ? '' : `${fwHTML(cfg.fw, FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), 'p')}<p class="note">出題形式はクイズタブで選んだものです。重みは大会用に別に保存します。</p>`}
-    ${CF_API ? cfPartyRangeHTML(cfg) : `<h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
+    ${THEME_GAMES.includes(g) || quizCfg.formats.length < 2 ? '' : fwHTML(cfg.fw, FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), 'p', '出題形式はクイズタブで選んだものです。重みは大会用に別に保存します。')}
+    ${CF_API ? cfPartyRangeHTML(cfg) : `<h3 style="margin-top:12px">出題範囲</h3>${tipHTML('prange', 'クイズタブの出題範囲に加えて、ここで絞り込めます。', 'クイズタブの出題範囲（文明・収録弾・検索結果）に加えて、ここで絞り込めます（一人用の設定とは別です）。', 'margin-bottom:4px')}
     ${narrowHTML(cfg, 'p')}`}`;
 }
 function partySetupHTML(){
@@ -3839,15 +3853,12 @@ function partySetupHTML(){
   const rangeText = (searchRange ? `検索結果の${searchRange.size}枚` : [quizCfg.civs.length ? quizCfg.civs.join('・') : '全文明', setText].join('、')) + (partyNarrow() ? `、${narrowText(partyNarrow())}` : '');
   const join = `<section class="block panel"><h3>部屋に参加する</h3>
       <div class="grid2"><label class="field">部屋コード<input type="text" id="j-code" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(roomParam)}" placeholder="例：K7PQ2"></label><label class="field">表示名<input type="text" id="j-name" maxlength="16" autocomplete="nickname" value="${esc(savedName())}" placeholder="例：たろう"></label></div>
-      ${CF_API ? '' : '<label class="check"><input type="checkbox" id="j-beg">初心者モード（回答欄に入力すると、カード名の候補が出ます。ランキングなどに🔰が付きます）</label>'}
-      <label class="check"><input type="checkbox" id="j-adv">上級者モード（正解でも、カード名の文字を表記どおりに答えた「完答」でなければ点数が半分）</label>
-      <label class="check"><input type="checkbox" id="j-pro">プロモード（完答でなければ不正解）</label>
-      <p class="note" style="margin-top:0">モードはどれか1つです。${FULL_RULE_TEXT}</p>
+      <div style="margin-top:12px">${levelSegHTML('normal', !CF_API, {normal:'id="j-normal"', beg:'id="j-beg"', adv:'id="j-adv"', pro:'id="j-pro"'}, 'jlevel', 'jlevel', JOIN_LEVEL_DESC)}</div>
       <button class="btn primary" data-act="join" style="margin-top:12px;width:100%">参加する</button></section>`;
   if(playerMode) return `<h2>クイズ大会に参加</h2><p class="lead">表示名を入れて参加してください。ほかの参加者にも表示されます。</p>${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}${join}`;
   if(CF_API) return cfPartySetupHTML(join);  // CF 版の「部屋を作る」（出題範囲の枚数は数えない。出せるかは開始時に API が決める）
   return `
-  <h2>クイズ大会</h2><p class="lead">主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。</p>
+  <h2>クイズ大会</h2>${tipHTML('party', '主催者が部屋を作り、参加者は自分のスマホから回答します。', '主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。', 'margin-bottom:20px')}
   ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
   <section class="block panel"><h3>部屋を作る（主催者）</h3>
     <p style="font-size:14px">出題形式：${esc(fmtNames)}<br>出題範囲：${esc(rangeText)}（${total}枚）　<button class="btn ghost" data-act="goto-quiz" style="min-height:32px">クイズタブで変更</button></p>
@@ -4185,15 +4196,13 @@ function cfCountsFetch(){
   }, CF_COUNT_DELAY_MS);
 }
 
-/* 設定画面（遊び方・形式・項目・重み・文明・収録弾・絞り込み・問題数・回答方式・上級者／プロ）。初心者モード（カード名の候補）はカードデータが要るので出さない
+/* 設定画面（遊び方・形式・項目・文明・問題数・回答方式・モード（通常・上級者・プロ）・詳しい設定（重み・収録弾・絞り込み））。初心者モード（カード名の候補）はカードデータが要るので出さない
    お題練習・n選練習は形式を使わず、出題範囲は CF_THEME_RANGES の2つから選ぶ（文明・収録弾・コスト・パワーでは絞れない） */
 function cfSetupHTML(){
   if(!cfMeta) return cfMetaBusy || !cfMetaErr ? '<p class="lead">問題の設定を読み込んでいます…</p>'
     : `<p class="ng">${esc(cfErrText(cfMetaErr))}</p><button class="btn primary" data-act="cf-meta-retry">もう一度読み込む</button>`;
   const theme = quizCfg.play !== 'normal';  // theme はお題練習・n選練習のどちらも
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : null;
-  const sets = cfMeta.sets, known = new Set(sets), allSets = !quizCfg.sets.length;
-  const picked = quizCfg.sets.filter(s => known.has(s)), gone = quizCfg.sets.filter(s => s !== SETS_NONE).length - picked.length;
   const cnt = k => k === 'custom' && cfNoCustom() ? '0問' : cfCount.busy ? '…' : cfCount.counts && Number.isInteger(cfCount.counts[k]) ? `${cfCount.counts[k]}問` : '';
   const total = !cfCount.busy && !cfCount.err && cfCount.counts ? cfCount.total : 0;
   // 出題の重みの欄は、出題に使う形式（項目0個のカスタムを除く）が2つ以上のときだけ
@@ -4208,29 +4217,23 @@ function cfSetupHTML(){
     ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
       <div class="chips">${cfMeta.fields.map(({k, label}) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${esc(k)}" aria-pressed="${quizCfg.customFields.includes(k)}">${esc(label)}</button>`).join('')}</div>
       <p class="note">この組み合わせで答えが1枚に決まるカードは${cfNoCustom() ? '0枚' : cfCount.counts && Number.isInteger(cfCount.counts.custom) ? `${cfCount.counts.custom}枚` : '…'}です。</p></div>` : ''}
-    ${fws.length > 1 ? fwHTML(quizCfg.fw, fws, 'q') : ''}
   </section>`}
   ${theme ? `<section class="block"><h3>出題範囲</h3>
     <div class="seg">${cfThemeRanges().map(([v, l]) => `<button class="${cfThemeRange() === v ? 'on' : ''}" data-act="cf-trange" data-v="${v}">${l}</button>`).join('')}</div>
-    <p class="note">お題練習・n選練習の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません。</p>
+    ${tipHTML('cftrange', '文明・収録弾・コスト・パワーでは絞れません。', `お題練習・n選練習の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません。`, 'margin-top:8px')}
   </section>` : `<section class="block"><h3>出題範囲</h3>
-    <div class="chips" style="margin-bottom:10px">${cfMeta.civs.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${esc(v)}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${esc(v)}</button>`).join('')}</div>
-    <details class="setpick" id="setpick" ${setPickOpen ? 'open' : ''}><summary>収録弾：<b>${allSets ? 'すべて' : setsNone() ? '選択なし' : `${picked.length}弾を選択中`}</b>${gone ? `（いまのデータに無い${gone}弾を含む）` : ''}</summary>
-      <div class="row" style="margin-top:4px"><button class="btn" data-act="qsets-all">すべて選択</button><button class="btn" data-act="qsets-none">すべて解除</button></div>
-      ${!allSets && !picked.length ? '<p class="ng" style="margin:8px 0 0">収録弾を1つ以上選んでください</p>' : ''}
-      <div class="setlist">${sets.map(s => `<label class="check"><input type="checkbox" data-cfset value="${esc(s)}" ${allSets || quizCfg.sets.includes(s) ? 'checked' : ''}>${esc(s)}</label>`).join('') || '<p class="note">収録弾のデータがありません</p>'}</div>
-    </details>
-    <p class="note">文明を選ばなければ全文明から出題します。収録弾は最初はすべて選ばれています（新しい弾から並べています。順は推定です）。</p>
-    ${narrowHTML(quizCfg, 'q')}
+    <div class="chips">${cfMeta.civs.map(v => `<button class="chip ${quizCfg.civs.includes(v) ? 'on' : ''}" data-act="qciv" data-v="${esc(v)}" aria-pressed="${quizCfg.civs.includes(v)}">${pips([v])}${esc(v)}</button>`).join('')}</div>
   </section>`}
   ${countGridHTML()}
-  <section class="block">${levelChecksHTML(true)}
-    <p class="note" style="margin-top:0">モードはどれか1つです（どれも選ばなければ通常）。${FULL_RULE_TEXT}</p></section>
-  ${theme ? `${practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
+  ${levelChecksHTML()}
+  ${theme ? '' : moreHTML(`${fws.length > 1 ? fwHTML(quizCfg.fw, fws, 'q') : ''}
+    ${setPickHTML(cfMeta.sets, 'data-cfset')}
+    ${narrowHTML(quizCfg, 'q')}`, moreParts(fws))}
+  ${startBarHTML(theme ? `${practiceError ? `<p class="ng">${esc(practiceError)}</p>` : ''}
   <button class="btn primary big" data-act="cf-start">お題を作る</button>`
   : `${cfCount.err ? `<p class="ng">${esc(cfErrText(cfCount.err))}</p><button class="btn" data-act="cf-count-retry">数え直す</button>` : ''}
   <button class="btn primary big" data-act="cf-start" ${total ? '' : 'disabled'}>${cfCount.busy ? '出題できる問題を数えています…' : cfCount.err ? '問題の数を確かめられませんでした' : total ? `${total}枚の中から出題する` : '出題できる問題がありません'}</button>
-  ${total || cfCount.busy || cfCount.err ? '' : '<p class="note">形式を選ぶか、出題範囲を広げてください。</p>'}`}`;
+  ${total || cfCount.busy || cfCount.err ? '' : '<p class="note">形式を選ぶか、出題範囲を広げてください。</p>'}`)}`;
 }
 
 /* 一人用のクイズ（自由入力・4択）。session は CF 版の形（cf:true。お題練習・n選練習は kind:'theme'）。待っている間に別の session に替わったら、届いた応答は捨てる
@@ -4566,12 +4569,12 @@ const cfRangeShort = cfg => THEME_GAMES.includes(gameOf(cfg)) ? (cfPartyThemeRan
 // 大会の設定の出題範囲：お題の形式は2択、normal・dobon はクイズタブの文明・収録弾に加えて絞り込み（通常版と同じ narrowHTML）
 function cfPartyRangeHTML(cfg){
   if(!THEME_GAMES.includes(gameOf(cfg))){
-    return `<h3 style="margin-top:12px">出題範囲</h3><p class="note" style="margin-top:0">クイズタブの出題範囲（文明・収録弾）に加えて、ここで絞り込めます（一人用の設定とは別です）。</p>
+    return `<h3 style="margin-top:12px">出題範囲</h3>${tipHTML('prange', 'クイズタブの出題範囲に加えて、ここで絞り込めます。', 'クイズタブの出題範囲（文明・収録弾）に加えて、ここで絞り込めます（一人用の設定とは別です）。', 'margin-bottom:4px')}
     ${narrowHTML(cfg, 'p')}`;
   }
   const v = cfPartyThemeRange(cfg);
   return `<h3 style="margin-top:12px">出題範囲</h3><div class="seg">${cfThemeRanges().map(([k, l]) => `<button class="${v === k ? 'on' : ''}" data-act="cf-ptrange" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>
-    <p class="note">お題の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません（一人用の設定とは別です）。</p>`;
+    ${tipHTML('prange', '文明・収録弾・コスト・パワーでは絞れません。', `お題の出題範囲は「${cfThemeRanges().map(([, l]) => esc(l)).join('」か「')}」から選びます（特殊なカードは、リンク後のゴッド・サイキック・スーパー・クリーチャー・ゴッドカード（0コスト）・禁断・ドルマゲドン）。文明・収録弾・コスト・パワーでは絞れません（一人用の設定とは別です）。`, 'margin-top:8px')}`;
 }
 // 部屋を作る画面（通常版の partySetupHTML の主催者の部分。出題範囲の枚数は数えない。カードデータの受け渡しは無い）
 function cfPartySetupHTML(join){
@@ -4581,7 +4584,7 @@ function cfPartySetupHTML(join){
   const range = theme ? (cfPartyThemeRange(partyCfg) === 'nexcl' ? '特殊なカードを除く' : 'すべてのカード') : rangeLabel(partyNarrow()).replace(/^出題範囲：/, '') || 'すべてのカード';
   const ok = !!cfMeta && (theme || f.length > 0);
   return `
-  <h2>クイズ大会</h2><p class="lead">主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。</p>
+  <h2>クイズ大会</h2>${tipHTML('party', '主催者が部屋を作り、参加者は自分のスマホから回答します。', '主催者が部屋を作り、参加者は自分のスマホから回答します。参加者にアカウントやカードデータは要りません。', 'margin-bottom:20px')}
   ${partyError ? `<p class="ng">${esc(partyError)}</p>` : ''}
   <section class="block panel"><h3>部屋を作る（主催者）</h3>
     ${meta}
@@ -5340,7 +5343,9 @@ document.addEventListener('click', e => {
     case 'play': if(v === 'normal' || v === 'theme' || v === 'nsen'){ quizCfg.play = v; practiceError = ''; saveCfg(); render(); } break;
     case 'ptime': { const n = Number(v); if(PRACTICE_TIMES.includes(n)){ quizCfg.time = n; saveCfg(); render(); } } break;
     case 'clear-range': searchRange = null; render(); break;
-    case 'start': quizCfg.play !== 'normal' ? startPractice() : startQuiz(); window.scrollTo(0, 0); break;
+    case 'start': case 'start-last': if(act === 'start-last' && !applyLastCfg()) break;  // start-last は「前回の設定」のボタン（写しを quizCfg に入れてから、start と同じく始める）
+      quizCfg.play !== 'normal' ? startPractice() : startQuiz(); if(session && quizView !== 'setup') markStarted(); else if(act === 'start-last') render();  // 始められなかったときも、入れた写しの値を設定画面に出す
+      window.scrollTo(0, 0); break;
     case 'pr-submit': practiceAnswer($('#pr-answer') ? $('#pr-answer').value : ''); break;
     case 'pr-end': if(quizView === 'tquestion'){ closePracticeTheme(); render(); window.scrollTo(0, 0); } break;
     case 'pr-next': if(session && session.kind === 'theme'){ if(session.idx >= session.total){ quizView = 'tsummary'; render(); } else nextPracticeTheme(); window.scrollTo(0, 0); } break;
@@ -5369,13 +5374,8 @@ document.addEventListener('click', e => {
       // メモリは await の前にそろえる（消している途中に始まった取り込み・公開データの取得と食い違わないように）。保存の削除はそのあと
       importGen++; dataOrigin = null; pubHash = null; pubState = PUB_AUTO ? 'idle' : 'off'; pubPending = false; cards = SAMPLE.map(prepCard); dataSource = 'sample'; searchRange = null; session = null; quizView = 'setup'; importReport = null; rebuild(); if(host){ host.share = false; hostSync(); } render();
       (async () => { await store.del('cards'); await store.del('origin'); await store.del('pubHash'); })(); break;
-    case 'enc-open': encOpen = !encOpen; render(); if(encOpen && $('#enc-pass')) $('#enc-pass').focus(); break;
-    case 'enc-get': receiveEnc(); break;
-    case 'enc-gen': genPass(); break;
-    case 'enc-make': makeEnc(); break;
     case 'pub-make': if(PUB_AUTO) makePub(); break;  // 本番などではボタンを出さず、押されても何もしない
     case 'pub-refetch': pubRun(); break;
-    case 'pub-load': pubRun(true); break;
     case 'copy-tpl': (async () => { try{ await navigator.clipboard.writeText(TEMPLATE); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした。上の枠から選択してください'; } })(); break;
     case 'goto-quiz': tab = 'quiz'; quizView = 'setup'; render(); window.scrollTo(0, 0); break;
     case 'pcfg': { if(v === '' || v === undefined) break; const k = t.dataset.k, val = k === 'mode' || k === 'game' ? v : Number(v); if(k === 'game' && !own(GAMES, val)) break; if(k === 'teams' && !TEAM_COUNTS.includes(val)) break; if(k === 'count' && !PARTY_COUNTS.includes(val)) break; if(k === 'time' && !PARTY_TIMES.includes(val)) break; if(k === 'mode' && val !== 'free' && val !== 'choice') break; if(!['game', 'teams', 'count', 'time', 'mode'].includes(k)) break; partyCfg[k] = val; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby'){ host.cfg[k] = val; if(k === 'teams'){ teamClamp(); hostSync(); } } render(); if(host && $('details.panel')) $('details.panel').open = true; } break;
@@ -5477,12 +5477,14 @@ document.addEventListener('change', e => {
     if(host && host.phase === 'lobby'){ host.cfg[k] = el.checked; hostSync(); } keepScroll('.setlist', render); if(host && $('details.panel')) $('details.panel').open = true; return; }
   // 初心者モード：一人用の設定・参加者がロビーで自分の分・主催者がロビーで各人の分
   // 初心者・上級者・プロモードはどれか1つ（付けたらほかを外し、描き直してチェックボックスにも反映する）
+  if(el.hasAttribute && el.hasAttribute('data-qnormal')){ if(el.checked){ quizCfg.beginner = false; quizCfg.advanced = false; quizCfg.pro = false; saveCfg(); keepScroll('.setlist', render); } return; }  // モードの「通常」
   if(el.hasAttribute && el.hasAttribute('data-qbeginner')){ quizCfg.beginner = el.checked; if(el.checked){ quizCfg.advanced = false; quizCfg.pro = false; keepScroll('.setlist', render); } saveCfg(); return; }
   if(el.dataset.qlevel !== undefined){ const k = el.dataset.qlevel; if(k !== 'advanced' && k !== 'pro') return; quizCfg[k] = el.checked; if(el.checked){ quizCfg.beginner = false; quizCfg[k === 'pro' ? 'advanced' : 'pro'] = false; } saveCfg(); keepScroll('.setlist', render); return; }
   if(el.hasAttribute && el.hasAttribute('data-pbeginner')){ playerBeginner(el.checked); return; }
   if(el.dataset.plevel !== undefined){ playerLevel(el.dataset.plevel, el.checked); return; }
-  // 参加する画面のモードの選択も、どれか1つにする（参加する前なので画面の上だけ）
-  if(el.checked && (el.id === 'j-beg' || el.id === 'j-adv' || el.id === 'j-pro')){ for(const id of ['j-beg', 'j-adv', 'j-pro']) if(id !== el.id && $('#' + id)) $('#' + id).checked = false; return; }
+  // 参加する画面のモード（ラジオボタンなので、どれか1つはブラウザが保つ）。描き直すと部屋コード・表示名の入力が消えるので、説明の1行だけをその場で書き換える
+  if(el.checked && (el.id === 'j-normal' || el.id === 'j-beg' || el.id === 'j-adv' || el.id === 'j-pro')){
+    const k = {'j-normal':'normal', 'j-beg':'beg', 'j-adv':'adv', 'j-pro':'pro'}[el.id], s = el.closest('section'), t = s && s.querySelector('[data-lvdesc]'); if(t) t.textContent = JOIN_LEVEL_DESC[k]; return; }
   if(el.dataset.pbeg !== undefined){ const p = host && host.phase === 'lobby' && begAllowed() ? host.players.get(el.dataset.pbeg) : null; if(p){ p.beginner = el.checked; if(el.checked){ p.advanced = false; p.pro = false; } hostSync(); } return; }
   // チームの数の入力欄：TEAM_MIN〜TEAM_MAX の整数（数字だけ）のときだけ受け付ける。数値として読めない入力（「e」「-」だけなど。validity.badInput）・空欄・0・範囲外・小数は
   // 受け付けずに描き直して元の値に戻す（「なし」は「なし（個人戦）」のボタンで選ぶ）。保存の動きは pcfg のボタンと同じ（partyCfg に保存し、ロビー中なら部屋の設定にも入れる）
@@ -5505,8 +5507,9 @@ document.addEventListener('change', e => {
     saveJSON('dmpq-settings', settings); cards.forEach(buildKeys); buildPartIndex();
   }
 });
-// 収録弾の一覧・除外・暗号化ファイル作成の開閉を覚えておく（toggle は伝わらないので capture で受ける）
-document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'encmake') encMakeOpen = e.target.open; }, true);
+// 収録弾の一覧・除外・公開用ファイル作成・詳しい設定・「？」の説明の開閉を覚えておく（toggle は伝わらないので capture で受ける）
+document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'pubmake') pubMakeOpen = e.target.open; if(e.target && e.target.id === 'qmore') moreOpen = e.target.open;
+  const k = e.target && e.target.dataset ? e.target.dataset.tip : undefined; if(k !== undefined){ if(e.target.open) tipOpen.add(k); else tipOpen.delete(k); } }, true);
 document.addEventListener('keydown', e => {
   if(FRAMED) return;
   if(e.isComposing || e.keyCode === 229) return;
@@ -5517,8 +5520,6 @@ document.addEventListener('keydown', e => {
   if(CF_API && e.target.id === 'pr-answer'){ e.preventDefault(); cfThemeAnswer(e.target.value); return; }
   if(e.target.id === 'answer'){ e.preventDefault(); submitAnswer(e.target.value); window.scrollTo(0, 0); return; }
   if(e.target.id === 'p-answer'){ e.preventDefault(); playerSubmit(e.target.value); return; }
-  if(e.target.id === 'enc-pass'){ e.preventDefault(); receiveEnc(); return; }
-  if(e.target.id === 'enc-new1' || e.target.id === 'enc-new2'){ e.preventDefault(); makeEnc(); return; }
   if(e.target.id === 'pr-answer'){ e.preventDefault(); practiceAnswer(e.target.value); return; }
   if(e.target.id === 'ak-guess'){ e.preventDefault(); akGuess(e.target.value); render(); return; }
   if(e.target.id === 'ak-find'){ e.preventDefault(); if(play.ak && play.ak.mode === 'app'){ play.ak.find = String(e.target.value).slice(0, MAX_ANSWER); play.ak.picked = null; render(); } return; }
@@ -5540,7 +5541,7 @@ document.addEventListener('keydown', e => {
   if(saved && saved.length){
     cards = saved.map(prepCard); dataSource = 'csv';
     const o = await store.get('origin'), h = await store.get('pubHash');
-    dataOrigin = typeof o === 'string' && own(ORIGIN_LABEL, o) ? o : null;  // 知らない値は出所不明（自動では上書きしない）
+    dataOrigin = typeof o === 'string' && own(ORIGIN_LABEL, o) ? o : null;  // 知らない値は出所不明（公開データの上書きは出所に関係なく hash の違いで決める。見送るのは大会中・クイズ中・取得中の importGen の変化だけ）
     pubHash = typeof h === 'string' ? h : null;
   }
   else { cards = SAMPLE.map(prepCard); dataSource = 'sample'; }
