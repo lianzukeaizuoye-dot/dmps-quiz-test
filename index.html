@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com https://dmps-feedback.fanmade-dmpsquiz.workers.dev">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>デュエプレ クイズ</title>
@@ -268,6 +268,19 @@ ul.reslist small{display:block;color:var(--sub);font-size:13px;overflow-wrap:any
 .correct-big .k{font-size:13px;color:var(--sub);font-weight:700}
 .correct-big .v{font-family:'Dela Gothic One',sans-serif;font-size:clamp(24px,7vw,34px);line-height:1.3;margin:2px 0}
 .correct-big small{color:var(--sub)}
+
+/* 問題の報告・意見の受付 */
+.fbbar{display:flex;justify-content:flex-end;margin:-10px 0 12px}
+.fbbar .btn{min-height:36px;font-size:14px}
+.row.fbcopy > .btn{flex:1 1 auto}
+pre.fbtext{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 8px;font:inherit;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+textarea.fbbody{display:block;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:96px;margin-top:4px;resize:vertical}
+textarea.fbbody:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+ul.fblist{list-style:none;margin:0;padding:0}
+ul.fblist li{border-top:1px solid var(--line);padding:12px 0}
+ul.fblist li:first-child{border-top:0;padding-top:0}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;font-weight:700;box-shadow:0 6px 24px rgba(10,14,30,.3);pointer-events:none}
+.toast:empty{padding:0;box-shadow:none}  /* 空のときも display:none にしない（読み上げの live region を保つ） */
 </style>
 </head>
 <body>
@@ -283,6 +296,7 @@ ul.reslist small{display:block;color:var(--sub);font-size:13px;overflow-wrap:any
 </div></nav>
 <div class="countdown" id="countdown" hidden aria-hidden="true"><span></span></div>
 <div class="sheet-wrap" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-label="カード詳細" id="sheet-body"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 /* ===== サンプルデータ（すべて架空のカード） ===== */
@@ -1564,7 +1578,7 @@ function startQuiz(){
   quizCfg.formats.forEach(f => { const e = eligible(f, range); if(e.length) pools[f] = e; });
   if(!Object.keys(pools).length) return;
   // fw は形式の重み、level は上級者・プロモード（開始時の設定）、rangeText は画面の上に出す出題範囲（絞っていなければ空）
-  session = {pools, total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), rangeText:rangeLabel(narrowOf(quizCfg))};
+  session = {pools, total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
   nextQuestion();
 }
 /* @core-begin */
@@ -1660,7 +1674,7 @@ function questionHTML(){
     : `${q.fmt === 'num' ? '' : longNoteHTML()}<div class="answerbox"><label for="answer" class="visually-hidden">回答</label><input id="answer" type="${q.fmt === 'num' ? 'text' : 'search'}" ${q.fmt === 'num' ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${q.fmt === 'num' ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="submit">回答</button></div>`;
   return `
   ${qbarHTML(session.idx, session.total, FMT_LABEL[q.fmt], 'finish')}
-  <div class="clue">${clueHTML(q.pub)}${q.hint ? `<p class="hint">ヒント：${hintText}</p>` : ''}</div>
+  <div class="clue">${clueHTML(q.pub)}${q.hint ? `<p class="hint">ヒント：${hintText}</p>` : ''}</div>${fbBtnHTML('fb-open')}
   ${answer}
   <div class="subacts">${q.fmt !== 'num' && !q.hint ? `<button class="btn ghost" data-act="hint">ヒントを見る（最高評価が○になります）</button>` : '<span></span>'}<button class="btn ghost" data-act="skip">わからない</button></div>`;
 }
@@ -1687,7 +1701,7 @@ function resultHTML(){
   const correct = q.fmt === 'num' ? `<strong>${esc(c[q.field])}</strong><small>${esc(c.name)}の${q.field === 'cost' ? 'コスト' : 'パワー'}</small>` : `<strong>${esc(sameLabel(c))}</strong><small>${esc(c.reading)}</small>`;  // 同じカード扱いの組は「名前（または もう一方の名前）」
   return `
   ${resultHeadHTML(res)}
-  <dl class="answer"><dt>あなた</dt><dd>${input.trim() ? esc(input) : '（回答なし）'}</dd><dt>正解</dt><dd>${correct}</dd></dl>
+  <dl class="answer"><dt>あなた</dt><dd>${input.trim() ? esc(input) : '（回答なし）'}</dd><dt>正解</dt><dd>${correct}</dd></dl>${fbBtnHTML('fb-open')}
   <div class="row"><button class="btn primary" data-act="next" id="nextbtn">${isLast ? '結果を見る' : '次の問題'}</button><button class="btn" data-act="detail" data-id="${esc(c.id)}">カードを見る</button></div>`;
 }
 // 一人用の結果の印・評価・メッセージ（通常版と CF 版で共通。res.g は GRADE のキー）
@@ -1886,7 +1900,8 @@ function openDetail(id){
   showSheet(`${cardBodyHTML(c)}
     ${twin ? `<p><button class="btn" data-act="detail" data-id="${esc(twin.id)}">もう片面「${esc(twin.name)}」を見る</button></p>` : ''}
     ${c.aliases.length ? `<p class="note">別名：${esc(c.aliases.join('、'))}</p>` : ''}
-    <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>`);
+    <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>
+    ${FB_ON && tab === 'search' ? `<p><button class="btn" data-act="fb-card" data-id="${esc(c.id)}">報告</button></p>` : ''}`);  // カードリスト（検索タブ）のカード詳細だけに報告ボタンを出す
 }
 // カードの公開情報の表示（一人用の詳細と、大会の参加者が受け取った正解カードで共通。値はすべて esc する）
 // c: name・reading・type・cost・text・flavor（文字列）、power（文字列・数値・null）、civ・race・set（文字列の配列）、rarity（無ければ表示しない）
@@ -1900,7 +1915,9 @@ function cardBodyHTML(c){
     ${c.text ? `<div class="textbox">${nl(esc(c.text))}</div>` : ''}
     ${c.flavor ? `<div class="textbox ft">${nl(esc(c.flavor))}</div>` : ''}`;
 }
-function showSheet(html){
+// label はダイアログの名前（aria-label。報告のポップアップでも使う）
+function showSheet(html, label = 'カード詳細'){
+  $('#sheet-body').setAttribute('aria-label', label);
   $('#sheet-body').innerHTML = html;
   $('#sheet').hidden = false;
   $('#sheet-body').scrollTop = 0;
@@ -1946,6 +1963,7 @@ function dataHTML(){
     <p>これまで${stats.total}問、正答率${acc}%です。</p>
     <button class="btn" data-act="reset-stats">成績をリセット</button>
   </section>
+  ${fbPageHTML()}
   <section class="block panel">
     <details id="encmake" ${encMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">${PUB_AUTO ? '管理者向け：公開用ファイル・暗号化ファイルを作る' : '管理者向け：暗号化ファイルを作る'}</summary><div style="margin-top:12px">
       ${PUB_AUTO ? `<p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開いた人の手元がサンプルデータか、前回この公開データから取り込んだデータのときに、自動で読み込みます（ほかのデータがあるときは「公開データを読み込む」で選べます）。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会で参加者に渡すかを主催者が決めます。「合言葉でデータを受け取る」（${esc(ENC_FILE)}）は、どのページでもいつでも使えます。</p>
@@ -2458,7 +2476,7 @@ function startPractice(){
   // range は同じ配列を使い続ける（themeAtoms・themeValid のキャッシュが効くように）
   // nsen は「○○のカードn選」の練習（時間制限なし・点数なし。全部出すかギブアップで終える）
   session = {kind:'theme', nsen:quizCfg.play === 'nsen', ctx:themeCtx(range), total:quizCfg.count || Infinity, time:quizCfg.time, idx:0, usedThemes:new Set(), themeKinds:{}, themes:[], cur:null, out:false,
-    level:levelOf(quizCfg), rangeText:rangeLabel(narrowOf(quizCfg))};  // 上級者・プロモードと、画面の上に出す出題範囲（開始時の設定）
+    level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};  // 上級者・プロモード、初心者モード（報告の出題条件に使う）と、画面の上に出す出題範囲（開始時の設定）
   nextPracticeTheme();
 }
 function nextPracticeTheme(){
@@ -2511,7 +2529,7 @@ function practiceQuestionHTML(extra = ''){
   const s = session, t = s.cur;
   if(s.nsen) return `
   ${practiceBarHTML(s)}
-  <div class="clue"><p class="ask">お題に当てはまる${askTarget('カード名')}を全部答えてください（時間制限なし）</p><p class="qname">${esc(nsenText(t.theme.text, t.n))}</p></div>
+  <div class="clue"><p class="ask">お題に当てはまる${askTarget('カード名')}を全部答えてください（時間制限なし）</p><p class="qname">${esc(nsenText(t.theme.text, t.n))}</p></div>${fbBtnHTML('fb-open')}
   ${longNoteHTML()}<div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>${extra}
   <div class="subacts"><span>発見 <b>${esc(t.used.size)}</b> / ${esc(t.n)}枚</span><button class="btn ghost" data-act="pr-end">ギブアップ</button></div>
   <h3>見つけたカード</h3>${nsenListHTML(t.found.slice().reverse())}
@@ -2519,7 +2537,7 @@ function practiceQuestionHTML(extra = ''){
   return `
   ${practiceBarHTML(s)}
   ${timerHTML('pr-timer')}
-  <div class="clue"><p class="ask">次のお題に当てはまる${askTarget('カード名')}をできるだけ多く答えてください（同じカードは1回だけ）</p><p class="qname">${themeTextHTML(t.theme.text)}</p></div>
+  <div class="clue"><p class="ask">次のお題に当てはまる${askTarget('カード名')}をできるだけ多く答えてください（同じカードは1回だけ）</p><p class="qname">${themeTextHTML(t.theme.text)}</p></div>${fbBtnHTML('fb-open')}
   ${longNoteHTML()}<div class="answerbox"><label for="pr-answer" class="visually-hidden">回答</label><input id="pr-answer" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="カード名を入力"><button class="btn primary" data-act="pr-submit">回答</button></div>${extra}
   <div class="subacts"><span>このお題 <b>${esc(t.score)}</b>点・有効 ${esc(t.used.size)}枚</span><button class="btn ghost" data-act="pr-end">このお題を終える</button></div>
   ${t.log.length ? `<h3>回答の履歴</h3>${practiceLogHTML(t.log.slice().reverse())}` : ''}`;
@@ -2533,14 +2551,14 @@ function practiceResultHTML(ex = null){
   const total = ex ? t.n : valid.length;
   if(s.nsen) return `
   ${practiceBarHTML(s)}
-  <div class="correct-big"><div class="k">お題</div><div class="v">${esc(nsenText(t.theme.text, t.n))}</div><small>${esc(nsenRate(t.used.size, t.n))}を発見</small></div>
+  <div class="correct-big"><div class="k">お題</div><div class="v">${esc(nsenText(t.theme.text, t.n))}</div><small>${esc(nsenRate(t.used.size, t.n))}を発見</small></div>${fbBtnHTML('fb-open')}
   <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn"${ex && ex.busy ? ' disabled' : ''}>${last ? '結果を見る' : '次のお題'}</button></div>
   <h3>見つけたカード（${esc(t.used.size)}件）</h3>${nsenListHTML(wait ? t.found.map(n => '✓' + n) : valid.filter(([, g]) => t.used.has(g)).map(e => '✓' + e[0]))}
   <h3>未発見（${esc(total - (wait ? t.used.size : valid.filter(([, g]) => t.used.has(g)).length))}件）</h3>${wait || nsenListHTML(valid.filter(([, g]) => !t.used.has(g)).map(e => e[0]))}
   ${ex && ex.err ? ex.err : ''}<h3>あなたの回答</h3>${t.log.length ? practiceLogHTML(t.log.slice().reverse(), false) : '<p class="note">回答なし</p>'}`;
   return `
   ${practiceBarHTML(s)}
-  <div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(t.theme.text)}</div><small>このお題の得点 ${esc(t.score)}点（有効な回答 ${esc(t.used.size)}枚）</small></div>
+  <div class="correct-big"><div class="k">お題</div><div class="v">${themeTextHTML(t.theme.text)}</div><small>このお題の得点 ${esc(t.score)}点（有効な回答 ${esc(t.used.size)}枚）</small></div>${fbBtnHTML('fb-open')}
   <div class="row" style="margin-bottom:16px"><button class="btn primary" data-act="pr-next" id="nextbtn"${ex && ex.busy ? ' disabled' : ''}>${last ? '結果を見る' : '次のお題'}</button></div>
   <h3>有効な答え（${esc(total)}件）</h3>
   ${wait || `<p class="note">${valid.map(([name, g]) => t.used.has(g) ? `<b>✓${esc(name)}</b>` : esc(name)).join('、')}</p>`}
@@ -3376,7 +3394,7 @@ function hostHTML(){
     const text = nsenText(h.q.theme.text, nsenTotal());
     return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(GAMES[game].label)}</span><span>発見 <b>${esc(h.nsen.found.length)}</b> / ${esc(nsenTotal())}</span></div>
-    <div class="clue big">${nsenClueHTML(text)}</div>
+    <div class="clue big">${nsenClueHTML(text)}</div>${fbBtnHTML('fb-save')}
     <h3>見つかったカード</h3>${nsenFoundHTML(h.nsen.found.map(f => ({card:f.label, name:f.name})))}
     <div class="plist">${online.map(p => `<span class="pchip">${esc(p.name)}${levelMark(p)}${kickBtn(p)}</span>`).join('')}</div>
     ${tb}<button class="btn big" data-act="host-close-q">打ち切る（残りの答えを見せて終える）</button>`;
@@ -3386,7 +3404,7 @@ function hostHTML(){
     const clue = `<div class="clue big">${theme ? themeClueHTML(h.q.theme) : clueHTML(h.pub)}${!theme && h.cfg.mode === 'choice' ? `<ol style="margin:14px 0 0;padding-left:1.4em;font-size:18px">${h.pub.choices.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}</div>`;
     if(t) return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(GAMES[game].label)}</span><span>${esc(t.i + 1)} / ${esc(t.order.length)}人目</span></div>
-    ${clue}
+    ${clue}${fbBtnHTML('fb-save')}
     <p class="nextcount">${esc((h.players.get(t.order[t.i]) || {}).name || '')}さんの番（有効 ${esc(t.used.size)}件）</p>${timerHTML('h-timer')}${t.tt ? `<h3>各チームの持ち時間</h3>${fiveTeamsHTML(fiveTeamList(t))}` : ''}
     ${fiveFoundHTML((t.found || []).map(f => ({card:f.label, name:f.name})))}
     <h3>これまでの回答（誤答も含む。参加者の画面には、誤答は本人の分だけ出ます）</h3>${resultsHTML(t.log.slice(-MAX_PLAYERS).reverse(), false)}
@@ -3395,7 +3413,7 @@ function hostHTML(){
     return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(theme || game === 'dobon' ? GAMES[game].label : FMT_LABEL[h.q.fmt])}</span><span>回答 <b>${h.answers.size}</b> / ${wait.length}</span></div>
     ${timerHTML('h-timer')}${h.kabuGrace ? `<p class="nextcount">全員が答えました。猶予（${KABU_GRACE_SEC}秒）のあと締め切ります${h.kabuGrace.rem < KABU_REWRITE_MIN_MS ? `（元の制限時間の残りが${KABU_REWRITE_MIN_MS / 1000}秒未満のため、書き直しはできません）` : '（書き直した人がいると、元の制限時間の残りから再開します）'}</p>` : ''}
-    ${clue}
+    ${clue}${fbBtnHTML('fb-save')}
     <div class="plist">${online.map(p => `<span class="pchip ${h.answers.has(p.pid) ? 'done' : ''} ${game === 'dobon' && p.out ? 'off' : ''}">${esc(p.name)}${levelMark(p)}${h.answers.has(p.pid) ? ' ✓' : ''}${game === 'dobon' && p.out ? '（失格）' : ''}${kickBtn(p)}</span>`).join('')}</div>
     ${tb}<button class="btn big" data-act="host-close-q">締め切る</button>`;
   }
@@ -3412,7 +3430,7 @@ function hostHTML(){
       : `<div class="correct-big"><div class="k">正解</div><div class="v">${esc(num ? c[h.q.field] : sameLabel(c))}</div><small>${esc(num ? `${c.name}の${h.q.field === 'cost' ? 'コスト' : 'パワー'}` : c.reading)}</small></div>`;
     return `${head}
     <div class="qbar"><span><b>第${h.idx}問 / ${h.total}</b>　${esc(theme || game === 'dobon' ? GAMES[game].label : FMT_LABEL[h.q.fmt])}</span></div>
-    ${big}
+    ${big}${fbBtnHTML('fb-save')}
     ${nextCountHTML('h-next', h.nextAt - Date.now(), last)}
     <div class="row" style="margin-bottom:16px"><button class="btn primary big" data-act="host-next">${last ? '最終結果を見る' : '次の問題'}</button>${theme ? '' : CF_API ? (h.q.rv && h.q.rv.card ? '<button class="btn" data-act="cf-hcard">カードを見る</button>' : '') : `<button class="btn" data-act="detail" data-id="${esc(c.id)}">カードを見る</button>`}</div>
     <p class="note" style="margin-top:-8px">押すと、残りが5秒より多いときは5秒にします。</p>
@@ -3443,7 +3461,7 @@ function joinRoom(code, name, beginner = false, level = ''){
   try{ localStorage.setItem(nsKey('dmpq-name'), name); }catch(e){}
   if(player && player.peer){ try{ player.peer.destroy(); }catch(e){} }
   if(player && player.dl) dlStop(player.dl);
-  player = {code, name, pid:getPid(), status:'connecting', state:null, err:'', lastKey:'', deadline:0, dl:null, beginner:beginner === true, level:beginner !== true && (level === 'adv' || level === 'pro') ? level : '', sugSeq:0, tries:0, retrying:false, stage:''};
+  player = {code, name, pid:getPid(), status:'connecting', state:null, fbQ:null, err:'', lastKey:'', deadline:0, dl:null, beginner:beginner === true, level:beginner !== true && (level === 'adv' || level === 'pro') ? level : '', sugSeq:0, tries:0, retrying:false, stage:''};
   playerConnect(player);
 }
 /* 参加者の接続。JOIN_TIMEOUT_MS でつながらないときや、つながる前のエラーでは、Peer を作り直して自動で1回だけつなぎ直す
@@ -3543,6 +3561,8 @@ function playerOnData(m){
   if(m.t !== 'state') return;
   m = cleanState(m); if(!m) return;
   player.state = m; player.stateAt = Date.now();
+  if(FB_ON && m.phase === 'question') player.fbQ = fbPlayerQ(m);
+  else if(m.phase === 'lobby') player.fbQ = null;  // ロビーに戻ったら前の問題を忘れる  // 報告の問題文（正解発表の画面では問題が届かないので、問題中に覚えておく）
   player.beginner = m.me.beginner === true;  // 主催者が付け外しした初心者モード（つなぎ直すときの join に使う）
   player.level = levelOf(m.me);  // 上級者・プロモード（つなぎ直すときの join に使う）
   if(m.phase === 'question') player.deadline = Date.now() + Number(m.remain || 0);
@@ -3639,7 +3659,7 @@ function dlHTML(){
   if(d.status === 'error') return `<p class="ng">${esc(d.msg)}</p>${btn ? `<p class="note">主催者が渡す設定をオンにしているロビー中なら、もう一度受け取れます。</p>${btn}` : ''}`;
   return `<p class="ok">${esc(d.ok)}枚を保存しました。大会が終わったら、このページ（?room なし）を開くと一人用クイズで遊べます。</p>
     ${d.errs.length ? `<p class="note"><span class="ng">${esc(d.errs.length)}件</span>は取り込めませんでした。</p><ul class="errlist">${d.errs.slice(0, 20).map(e => `<li>${esc(e.line)}行目 ${esc(e.name)}：${esc(e.problems.join('、'))}</li>`).join('')}</ul>` : ''}
-    <p style="margin-top:8px"><a class="btn" href="${esc(location.pathname)}" target="_blank" rel="noopener">一人用クイズを開く（別のタブ）</a></p>`;
+    <p style="margin-top:8px"><a class="btn" href="${esc(location.pathname.replace(/^\/+/, '/'))}" target="_blank" rel="noopener">一人用クイズを開く（別のタブ）</a></p>`;
 }
 // これが変わらない更新は、#p-live だけを書き換える（ファイブボンバーは順番・回答の一覧が変わるので毎回描き直す）
 const playerKey = s => `${player.status}|${s.phase}|${s.idx}|${s.me && s.me.answered}|${s.share}|${s.me && s.me.out}|${s.relay ? s.relay.i + '/' + (Array.isArray(s.relay.log) ? s.relay.log.length : 0) + '/' + s.relay.n : ''}|${s.narrow ? narrowText(s.narrow) : ''}|${s.grace ? 'g' : ''}`;
@@ -3682,11 +3702,11 @@ function playerHTML(){
     const isNum = q.fmt === 'num';
     const box = `${isNum ? '' : longNoteHTML()}<div class="answerbox"><label for="p-answer" class="visually-hidden">回答</label><input id="p-answer" type="${isNum ? 'text' : 'search'}" ${isNum ? 'inputmode="numeric"' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${isNum ? '数字で入力' : 'カード名を入力'}"><button class="btn primary" data-act="p-submit">回答</button></div>`;
     const head = `<div class="qbar"><span><b>第${esc(s.idx)}問 / ${esc(s.total)}</b>　${esc(s.theme ? gameInfo(s.game).label : own(FMT_LABEL, q.fmt) || '')}</span>${relay ? '' : `<span id="p-live">${playerLiveHTML()}</span>`}</div>`;
-    const clue = `<div class="clue">${s.theme ? themeClueHTML(s.theme) : clueHTML(q)}</div>`;
+    const clue = `<div class="clue">${s.theme ? themeClueHTML(s.theme) : clueHTML(q)}</div>${fbBtnHTML('fb-save')}`;
     if(s.game === 'dobon' && s.me.out) return `${top}${head}${clue}${waitingHTML('失格（観戦中）')}`;
     // n選：全員が何度でも答えられる。入力欄の下（#p-live）だけを更新で書き換える
     if(s.nsen) return `${top}<div class="qbar"><span><b>第${esc(s.idx)}問 / ${esc(s.total)}</b>　${esc(gameInfo(s.game).label)}</span></div>
-      <div class="clue">${nsenClueHTML(s.theme ? s.theme.text : '')}</div>${box}<div id="p-live">${playerLiveHTML()}</div>`;
+      <div class="clue">${nsenClueHTML(s.theme ? s.theme.text : '')}</div>${fbBtnHTML('fb-save')}${box}<div id="p-live">${playerLiveHTML()}</div>`;
     if(relay){
       const mine = relay.mine && !s.me.answered;
       return `${top}${head}${clue}
@@ -3708,7 +3728,7 @@ function playerHTML(){
     const r = s.reveal || {}, mine = r.mine, G = mine ? own(GRADE, mine.g) || GRADE[X] : null;
     return `${top}
       ${s.nsen ? `<p class="note" style="text-align:center">${esc(nsenRate(s.nsen.found.length, s.nsen.total))}を発見</p>` : ''}${five ? '' : mine ? `<div class="result"><div class="stamp ${G.cls}" aria-hidden="true">${esc(mine.g)}</div><p class="verdict ${G.cls}">${G.label}</p><p class="pts">+${esc(mine.pts)}点</p>${mine.msg ? `<p class="msg">${esc(mine.msg)}</p>` : ''}</div>` : waitingHTML('この問題には参加していません')}
-      <div class="correct-big"><div class="k">${s.theme ? 'お題' : '正解'}</div><div class="v">${s.theme ? themeTextHTML(r.answer) : esc(r.answer)}</div><small>${esc(r.sub)}</small></div>
+      <div class="correct-big"><div class="k">${s.theme ? 'お題' : '正解'}</div><div class="v">${s.theme ? themeTextHTML(r.answer) : esc(r.answer)}</div><small>${esc(r.sub)}</small></div>${fbBtnHTML('fb-save')}
       ${Array.isArray(r.examples) && r.examples.length ? `<p class="note" style="text-align:center">有効な答え（${esc(r.examples.length)}件）：${esc(r.examples.join('、'))}</p>` : ''}
       ${mine && mine.input ? `<p class="note" style="text-align:center">あなたの回答：${esc(mine.input)}</p>` : ''}
       ${s.game === 'dobon' && s.me.out ? '<p class="ng" style="text-align:center">失格（観戦中）</p>' : ''}
@@ -3718,7 +3738,7 @@ function playerHTML(){
       ${tb}<h3>${s.game === 'nsen' ? '発見の数' : five ? '有効な回答の数' : '現在の順位'}</h3>${boardHTML(s.board, 30, bk)}`;
   }
   const meRow = s.board.find(r => r.me);
-  return `${top}<h2>最終結果</h2>${ruleHTML(s.game)}${s.teams ? teamWinHTML(s.teams.list, bk) + tb : ''}${meRow ? five ? `<div class="correct-big"><div class="k">あなたの${s.game === 'nsen' ? '発見' : '有効な回答'}</div><div class="v">${esc(meRow.score)}件</div></div>` : `<div class="correct-big"><div class="k">あなたの順位</div><div class="v">${esc(meRow.rank)}位</div><small>${esc(meRow.score)}点</small></div>` : ''}${boardHTML(s.board, 30, bk)}${s.nsen ? nsenHistHTML(s.nsen.hist) : ''}${waitingHTML('主催者が次の大会を始めると、ここに出題されます')}`;
+  return `${top}<h2>最終結果</h2>${ruleHTML(s.game)}${s.teams ? teamWinHTML(s.teams.list, bk) + tb : ''}${meRow ? five ? `<div class="correct-big"><div class="k">あなたの${s.game === 'nsen' ? '発見' : '有効な回答'}</div><div class="v">${esc(meRow.score)}件</div></div>` : `<div class="correct-big"><div class="k">あなたの順位</div><div class="v">${esc(meRow.rank)}位</div><small>${esc(meRow.score)}点</small></div>` : ''}${boardHTML(s.board, 30, bk)}${s.nsen ? nsenHistHTML(s.nsen.hist) : ''}${fbPlayerSavedHTML()}${waitingHTML('主催者が次の大会を始めると、ここに出題されます')}`;
 }
 // ロビーで自分のチームを選ぶ（主催者側でも、ロビー中・範囲・接続を確かめる）
 function playerTeam(v){
@@ -4960,6 +4980,290 @@ function cfInit(){
   if(!playerMode) cfLoadMeta();  // 参加者（?room=）は API を呼ばない（主催者とだけ PeerJS で通信する）
 }
 
+/* ===== 問題の報告・意見の受付（受付 Worker dmps-feedback。送り方は worker/feedback/README.md の POST /v1/report） =====
+   一人用（クイズタブ）とカードリスト（検索タブのカード詳細）は、報告のポップアップ（#sheet）から送る。大会中は送らずに端末（localStorage）に保存するだけで、
+   あとでデータタブの要望画面から送る。CF 版（CF_API・一時停止中）と本番（当面はテスト版だけ）ではボタンも要望画面も出さない（FB_ON）。
+   表示はすべて esc か textContent。応答の本文は読まない（サーバーのメッセージは画面に出さず、状態コードだけで表示を分ける） */
+const FEEDBACK_API = 'https://dmps-feedback.fanmade-dmpsquiz.workers.dev';  // 受付 Worker のオリジン。配置済み（2026-12-14）（CSP の connect-src にも同じ値を書いているので、変えるときは両方を直す）
+const FB_BODY_MAX = 2000, FB_Q_MAX = 3000, FB_COND_MAX = 1000, FB_MODE_MAX = 50;  // 文字数（code point）の上限（受付 Worker と同じ）
+// 受付 Worker の本体の上限は 8192 バイト。日本語は1文字3バイトなので、超えるときは問題文 → 出題条件の順に詰め、それでも超えるときは記入も最後に詰める（JSON の分の余裕を残す）
+const FB_BYTES_MAX = 8000;
+const FB_SAVED_MAX = 50, FB_TIMEOUT_MS = 15000, FB_TOAST_MS = 4000;
+const FB_KEY = 'dmpq-reports';  // 大会中に保存した報告（nsKey で保存先の名前空間を付ける）
+const FB_MSG = {ok:'送りました', limit:'今は送れません。時間をおいて（翌日以降になることもあります）送り直してください', fail:'送れませんでした。内容をコピーして別の方法で伝えてください'};
+const fbMsgOf = (r, info) => FB_MSG[r] + (r === 'ok' && info && info.cut ? '（記入が長すぎたため、末尾を省いて送りました）' : '');
+/* 送ったページの場所（site）。内部版（internalOf）→ テスト版（storeNs が dmps-quiz-test）→ 本番（パスの最初の部分が dmps-quiz。見方は collabOf と同じ）→ それ以外。
+   テストから呼べるように純粋関数にしている */
+function siteOf(pathname, hostname, protocol){
+  if(internalOf(pathname, hostname, protocol)) return 'internal';
+  if(storeNs(pathname, hostname, protocol) === 'dmps-quiz-test') return 'test';
+  const m = /^\/([^/]+)(\/|$)/.exec(String(pathname || ''));
+  return m && !(!m[2] && m[1].includes('.')) && m[1].toLowerCase() === 'dmps-quiz' ? 'prod' : 'other';
+}
+const FB_SITE = siteOf(location.pathname, location.hostname, location.protocol);
+// CF 版（一時停止中）と本番（当面はテスト版だけ。テスト版と本番は同じオリジンなので、受付 Worker の側では区別できない）では、ボタンも要望画面も出さない
+const FB_ON = !CF_API && FB_SITE !== 'prod';
+// 文字数（code point）で切る
+const cpCut = (s, n) => { const a = chars(String(s ?? '')); return a.length > n ? a.slice(0, n).join('') : a.join(''); };
+// 問題の横に置く報告ボタン（act は fb-open：ポップアップ、fb-save：大会中に保存）。CF 版では出さない
+const fbBtnHTML = act => FB_ON ? `<div class="fbbar"><button class="btn ghost" data-act="${act}">報告</button></div>` : '';
+const fbLevelText = (beg, lv) => beg ? '初心者' : lv === 'pro' ? 'プロ' : lv === 'adv' ? '上級者' : '通常';
+// 表示中の問題（publicQ の形。一人用の q.pub・主催者の host.pub・参加者の state.q）を文にする。clueHTML と同じ場合分け。選択肢は持っているときだけ
+function clueText(p){
+  if(!isObj(p)) return '';
+  const civ = Array.isArray(p.civ) ? p.civ.map(String).join('/') : '', v = x => String(x ?? '');
+  let t = '';
+  switch(p.fmt){
+    case 'ft': t = `このフレーバーテキストのカード名は？\n${v(p.flavor)}`; break;
+    case 'text': t = `このテキストのカード名は？\n${v(p.text)}`; break;
+    case 'spec': t = `このスペックのカード名は？\n文明：${civ}　コスト：${v(p.cost)}　パワー：${v(p.power)}`; break;
+    case 'custom': t = `この条件に当てはまるカード名は？\n${(Array.isArray(p.facts) ? p.facts : []).filter(isObj).map(f => `${v(f.label)}：${v(f.value)}`).join('\n')}`; break;
+    case 'num': t = `このカードの${p.field === 'power' ? 'パワー' : 'コスト'}は？\n${v(p.name)}（${civ}　${v(p.type)}）`; break;
+  }
+  if(Array.isArray(p.choices) && p.choices.length) t += `\n選択肢：${p.choices.map(v).join('／')}`;
+  return t;
+}
+const fbThemeText = text => `次のお題に当てはまるカード名を答えてください\nお題：${String(text ?? '')}`;
+const fbAnswerLog = log => log.length ? 'あなたの回答：\n' + log.map(r => `${r.g} ${r.input}${r.msg ? `（${r.msg}）` : ''}`).join('\n') : '';
+const fbJoin = (cond, q, body = '') => [cond ? `出題条件：\n${cond}` : '', q ? `問題文：\n${q}` : '', body ? `内容：\n${body}` : ''].filter(Boolean).join('\n\n');
+// 一人用：今の問題の出題条件と問題文。回答前は表示中の問題（q.pub と、表示中のヒント）だけ。回答後は正解のカード名と id も入れる
+function fbSoloData(){
+  const s = session;
+  if(!s || s.cf || tab !== 'quiz') return null;
+  const lv = fbLevelText(s.beginner === true, s.level), range = s.rangeText || '出題範囲：絞り込みなし';
+  if(s.kind === 'theme'){
+    const t = s.cur; if(!t || (quizView !== 'tquestion' && quizView !== 'tresult')) return null;
+    const total = s.total === Infinity ? 'エンドレス' : `${s.total}個`;
+    return {mode:s.nsen ? 'nsen' : 'theme',
+      conditions:[`クイズ：${s.nsen ? 'n選練習' : 'お題練習'}`, `お題：${total}の${s.idx}個目`, `制限時間：${s.nsen ? 'なし' : `${s.time}秒`}`, `モード：${lv}`, range].join('\n'),
+      question:[s.nsen ? `お題に当てはまるカード名を全部答えてください\nお題：${nsenText(t.theme.text, t.n)}` : fbThemeText(t.theme.text), fbAnswerLog(t.log), quizView === 'tresult' ? 'このお題は終わりました' : ''].filter(Boolean).join('\n\n')};
+  }
+  const last = quizView === 'result' ? s.last : null, q = last ? last.q : quizView === 'question' ? s.q : null;
+  if(!q || !q.pub) return null;
+  const fmts = Object.keys(s.pools || {}).map(f => own(FMT_LABEL, f) || f);
+  const cond = [`クイズ：通常`, `この問題の形式：${own(FMT_LABEL, q.fmt) || ''}`, `出題する形式：${fmts.join('・')}`,
+    ...(q.fmt === 'custom' ? [`カスタムの項目：${s.customFields.map(f => own(FIELD, f) ? FIELD[f].label : f).join('・')}`] : []),
+    `回答方式：${s.mode === 'choice' ? '4択' : '自由入力'}`, `問題：${s.total === Infinity ? 'エンドレス' : `${s.total}問`}の${s.idx}問目`, `モード：${lv}`, range];
+  const lines = [clueText(q.pub)];
+  if(q.hint && q.fmt !== 'num') lines.push(`ヒント：読みは「${chars(String(q.card.reading ?? '')).slice(0, 2).join('')}…」、${q.card.type || 'タイプ不明'}`);  // 表示中のヒントと同じ
+  if(last){
+    const c = q.card;
+    lines.push(`あなたの回答：${last.input.trim() ? last.input : '（回答なし）'}（${last.res.g}）`);
+    lines.push(`正解：${q.fmt === 'num' ? `${c[q.field]}（${c.name}の${q.field === 'cost' ? 'コスト' : 'パワー'}）` : sameLabel(c)}（id：${c.id}）`);
+  }
+  return {mode:'normal', conditions:cond.join('\n'), question:lines.join('\n')};
+}
+// カードリスト：カードの情報（名前・id・収録弾・文明・コスト・種族など）
+function fbCardData(c){
+  const race = Array.isArray(c.race) ? c.race : [];
+  const lines = [`名前：${c.name}`, `読み：${c.reading}`, `id：${c.id}`, `収録弾：${c.set.join('・')}`, `文明：${c.civ.join('/')}`, `コスト：${c.cost}`,
+    `パワー：${c.power == null || c.power === '' ? '—' : c.power}`, `カードタイプ：${c.type}`, ...(race.length ? [`種族：${race.map(raceLabel).join('／')}`] : []),
+    ...(c.rarity ? [`レアリティ：${c.rarity}`] : []), ...(c.text ? [`テキスト：\n${c.text}`] : []), ...(c.flavor ? [`フレーバー：\n${c.flavor}`] : [])];
+  return {mode:'', conditions:'画面：カードリスト', question:lines.join('\n')};
+}
+// 大会の主催者：今の問題（問題中・正解発表）。正解発表では正解のカード名と id も入れる
+function fbHostData(){
+  const h = host;
+  if(!h || !h.q || (h.phase !== 'question' && h.phase !== 'reveal')) return null;
+  const game = gameOf(h.cfg), theme = THEME_GAMES.includes(game);
+  const q = theme ? (game === 'nsen' ? `全員で協力して、お題に当てはまるカード名を全部答えてください\nお題：${nsenText(h.q.theme.text, nsenTotal())}` : fbThemeText(h.q.theme.text)) : clueText(h.pub);
+  const lines = [q];
+  if(h.phase === 'reveal' && !theme && h.q.card){ const c = h.q.card, num = h.q.fmt === 'num'; lines.push(`正解：${num ? `${c[h.q.field]}（${c.name}の${h.q.field === 'cost' ? 'コスト' : 'パワー'}）` : sameLabel(c)}（id：${c.id}）`); }
+  const cond = [`大会（主催者）`, `形式：${GAMES[game].label}`, `第${h.idx}問 / ${h.total}問`, ...(theme ? [] : [`この問題の出題形式：${own(FMT_LABEL, h.q.fmt) || ''}`, `回答方式：${h.cfg.mode === 'choice' ? '4択' : '自由入力'}`]),
+    `${hostTeamN() ? `${hostTeamN()}チーム` : '個人戦'}`, h.rangeText || '出題範囲：絞り込みなし'];
+  return {mode:game, conditions:cond.join('\n'), question:lines.join('\n')};
+}
+// 大会の参加者：届いた問題（state）を文にする。カードデータは使わない
+function fbPlayerQ(s){
+  const q = s.q || {};
+  const text = s.nsen ? `全員で協力して、お題に当てはまるカード名を全部答えてください\nお題：${s.theme ? s.theme.text : ''}` : s.theme ? fbThemeText(s.theme.text)
+    : clueText({...q, choices:s.mode === 'choice' ? q.choices : null});
+  return {idx:s.idx, fmt:s.theme ? '' : str(q.fmt, 10), text};
+}
+function fbPlayerData(){
+  const P = player, s = P && P.status === 'joined' ? P.state : null;
+  if(!s || (s.phase !== 'question' && s.phase !== 'reveal')) return null;
+  const k = s.phase === 'question' ? fbPlayerQ(s) : P.fbQ && P.fbQ.idx === s.idx ? P.fbQ : null;
+  const lines = k ? [k.text] : [];
+  if(s.phase === 'reveal'){ const r = s.reveal || {}; if(s.theme){ if(!k) lines.push(`お題：${r.answer}`); } else lines.push(`正解：${r.answer}${r.sub ? `（${r.sub}）` : ''}`); }
+  const cond = [`大会（参加者）`, `形式：${gameInfo(s.game).label}`, `第${s.idx}問 / ${s.total}問`, ...(s.theme || !k || !k.fmt ? [] : [`この問題の出題形式：${own(FMT_LABEL, k.fmt) || ''}`, `回答方式：${s.mode === 'choice' ? '4択' : '自由入力'}`]),
+    `モード：${fbLevelText(s.me.beginner, levelOf(s.me))}`, s.range || '出題範囲：絞り込みなし'];
+  return {mode:s.game, conditions:cond.join('\n'), question:lines.join('\n') || '（問題文を取得できませんでした）'};
+}
+
+/* --- 送信 --- */
+// 本体を 8KB に収める（問題文 → 出題条件の順に末尾を詰め、それでも超えるときは記入も最後に詰める）
+// 記入を詰めたときは p に cut:true を付けて返す（送る前に呼び出し側が取り除く）。最後は JSON にしたバイト数で確かめる
+function fbFit(p){
+  const size = () => new TextEncoder().encode(JSON.stringify(p)).length;
+  for(const k of ['question', 'conditions', 'body']){
+    const a = chars(p[k] || ''); let n = a.length;
+    while(n > 0 && size() > FB_BYTES_MAX){ n = Math.floor(n * 0.8); p[k] = n ? a.slice(0, n).join('') + '…（省略）' : ''; if(k === 'body') p.cut = true; }
+  }
+  return p;
+}
+/* 受付 Worker と同じ文字を取り除く（worker/feedback/src/app.js の text()。文字数・バイト数を数える前にそろえる）。
+   対になっていないサロゲートは U+FFFD に、改行・タブ以外の制御文字（C0・C1）と見えない文字（app.js の INVISIBLE_RE と同じ範囲）は除く */
+const FB_CTRL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+const FB_INVISIBLE_RE = /[\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}\u202A-\u202E\u2066-\u2069\u061C\u200B\u200C\u200E\u200F\u2060\uFEFF\u180E\u00AD\uFE00-\uFE0E\uFFF9-\uFFFB\u2028\u2029]/gu;
+const fbWell = s => typeof s.toWellFormed === 'function' ? s.toWellFormed() : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+const fbClean = s => fbWell(String(s ?? '')).replace(FB_CTRL_RE, '').replace(FB_INVISIBLE_RE, '');
+// 送る。戻り値は 'ok'（201）・'limit'（429）・'fail'（それ以外・通信エラー・時間切れ）。応答の本文は読まない。429 でも送り直さない
+// info を渡すと、8KB に収めるために記入を詰めたとき info.cut を true にする（利用者に知らせるため）
+async function fbPost(kind, origin, mode, conditions, question, body, info = {}){
+  const p = fbFit({kind, site:FB_SITE, origin, mode:cpCut(fbClean(mode), FB_MODE_MAX), conditions:cpCut(fbClean(conditions), FB_COND_MAX), question:cpCut(fbClean(question), FB_Q_MAX), body:cpCut(fbClean(body).trim(), FB_BODY_MAX)});  // 記入は fbClean → trim の順（見えない文字を除いたあとに残る空白・改行も除く）
+  info.cut = p.cut === true; delete p.cut;
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), FB_TIMEOUT_MS);
+  try{
+    const r = await fetch(FEEDBACK_API + '/v1/report', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p), mode:'cors', credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', signal:ac.signal});
+    return r.status === 201 ? 'ok' : r.status === 429 ? 'limit' : 'fail';
+  }catch(e){ return 'fail'; }
+  finally{ clearTimeout(timer); }
+}
+async function fbCopy(btn, text){
+  try{ await navigator.clipboard.writeText(String(text ?? '')); btn.textContent = 'コピーしました'; }
+  catch(e){ btn.textContent = 'コピーできませんでした。枠の中を選んでコピーしてください'; }
+}
+// 短い知らせ（#main の外。大会の描き直しで消えない）
+let fbToastTimer = 0;
+function fbToast(msg){
+  const el = $('#toast'); if(!el) return;
+  el.textContent = msg; clearTimeout(fbToastTimer);
+  fbToastTimer = setTimeout(() => { el.textContent = ''; }, FB_TOAST_MS);
+}
+
+/* --- 報告のポップアップ（一人用・カードリスト） --- */
+let fbCur = null;  // 開いている報告：{origin, mode, conditions, question, need:記入が必須か, busy:送信中, sent:送れた}
+function fbOpen(d, origin){
+  fbCur = {origin, mode:cpCut(d.mode, FB_MODE_MAX), conditions:cpCut(d.conditions, FB_COND_MAX), question:cpCut(d.question, FB_Q_MAX), need:origin === 'solo', busy:false, sent:false};
+  const card = origin === 'card', title = card ? 'カードの情報を報告' : '問題を報告';
+  showSheet(`<button class="btn close" data-act="close">閉じる</button>
+    <h2>${title}</h2>
+    <p class="note" style="margin-top:0">個人情報（名前や連絡先）は書かないでください。送った内容は最長1年保存します。IP アドレスは保存しません。</p>
+    ${card ? '' : '<h3>出題条件</h3>'}<pre class="fbtext">${esc(fbCur.conditions)}</pre>
+    <p><button class="btn" data-act="fb-copy" data-k="cond">${card ? 'コピー' : '出題条件をコピー'}</button></p>
+    <h3>${card ? 'カードの情報' : '問題文'}</h3><pre class="fbtext">${esc(fbCur.question)}</pre>
+    <div class="row fbcopy" style="margin-bottom:12px"><button class="btn" data-act="fb-copy" data-k="q">${card ? 'カードの情報をコピー' : '問題文をコピー'}</button><button class="btn" data-act="fb-copy" data-k="all">まとめてコピー</button></div>
+    <label class="field" for="fb-body">${fbCur.need ? '内容（必須・' : '内容（任意・'}${FB_BODY_MAX}文字まで）</label>
+    <textarea id="fb-body" class="fbbody" maxlength="${FB_BODY_MAX}" rows="5" placeholder="${card ? '気づいたことがあれば書いてください' : 'どこがおかしいか、気づいたことを書いてください'}"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" data-act="fb-send" id="fb-send">送る</button></div>
+    <p class="note" id="fb-msg" role="status" aria-live="polite"></p><div id="fb-fail"></div>`, title);
+}
+function fbCopyText(k){
+  const c = fbCur; if(!c) return '';
+  if(k === 'cond') return c.conditions;
+  if(k === 'q') return c.question;
+  const el = $('#fb-body');
+  return fbJoin(c.conditions, c.question, k === 'fail' && el ? el.value.trim() : '');
+}
+async function fbSend(btn){
+  const c = fbCur, el = $('#fb-body');
+  if(!c || c.busy || c.sent || !el) return;
+  const body = el.value.trim(), msg = $('#fb-msg'), fail = $('#fb-fail');
+  if(c.need && !fbClean(body).trim()){ msg.textContent = '内容を書いてください'; el.focus(); return; }  // 見えない文字・制御文字だけの記入も空として扱う（受付 Worker が取り除くため）
+  c.busy = true; btn.disabled = true; el.readOnly = true; msg.textContent = '送っています…'; fail.textContent = '';
+  const info = {}, r = await fbPost('report', c.origin, c.mode, c.conditions, c.question, body, info);
+  c.busy = false;
+  if(r === 'ok') c.sent = true;
+  // 送っている間に閉じた・別のポップアップを開いたときは、短い知らせで伝える
+  if(fbCur !== c || $('#sheet').hidden || !btn.isConnected){ fbToast(r === 'ok' ? '報告を' + fbMsgOf(r, info) : r === 'fail' ? '送れませんでした。もう一度報告を開いて送ってください' : FB_MSG[r]); return; }  // 閉じたあとはコピーできないので、コピーを促さない
+  msg.textContent = fbMsgOf(r, info);
+  btn.disabled = r === 'ok'; el.readOnly = r === 'ok';  // 送れたら送り直せないようにする
+  if(r === 'fail') fail.innerHTML = '<p><button class="btn" data-act="fb-copy" data-k="fail">内容をコピー</button></p>';
+}
+
+/* --- 大会中の報告の保存（localStorage。最大 FB_SAVED_MAX 件、超えたら古いものから捨てる） --- */
+const FB_ID_RE = /^[0-9a-f]{12}$/;
+function fbLoad(){
+  let a;
+  try{ a = JSON.parse(localStorage.getItem(nsKey(FB_KEY)) || '[]'); }catch(e){ return []; }
+  if(!Array.isArray(a)) return [];
+  return a.filter(isObj).map(x => ({id:str(x.id, 12), at:fin(x.at), mode:cpCut(str(x.mode, FB_MODE_MAX * 2), FB_MODE_MAX), conditions:cpCut(str(x.conditions, FB_COND_MAX * 2), FB_COND_MAX), question:cpCut(str(x.question, FB_Q_MAX * 2), FB_Q_MAX)}))
+    .filter(x => FB_ID_RE.test(x.id) && x.question.trim()).slice(-FB_SAVED_MAX);
+}
+function fbStore(list){ try{ localStorage.setItem(nsKey(FB_KEY), JSON.stringify(list.slice(-FB_SAVED_MAX))); return true; }catch(e){ return false; } }
+// 「報告」を押したとき（主催者・参加者）。画面は描き直さない（入力中の回答を消さない・進行を止めない）
+function fbPartySave(){
+  const d = host ? fbHostData() : fbPlayerData();
+  if(!d){ fbToast('報告できる問題がありません'); return; }
+  const list = fbLoad();
+  list.push({id:randChars('0123456789abcdef', 12), at:Date.now(), mode:cpCut(d.mode, FB_MODE_MAX), conditions:cpCut(d.conditions, FB_COND_MAX), question:cpCut(d.question, FB_Q_MAX)});
+  fbToast(!fbStore(list) ? '報告を保存できませんでした' : playerMode ? '報告を保存しました（このページを ?room なしで開き、データタブの要望画面から送れます）' : '報告を保存しました（あとで要望画面から送れます）');
+}
+// 参加者の最終結果に出す、保存した報告の件数と、要望画面のあるページ（?room なし）へのリンク（dlHTML の一人用クイズへのリンクと同じ書き方）
+function fbPlayerSavedHTML(){
+  const n = FB_ON ? fbLoad().length : 0;
+  return n ? `<p class="note">この端末に保存した報告が${esc(n)}件あります。このページを ?room なしで開き、データタブの要望画面から送れます。</p>
+    <p style="margin-top:8px"><a class="btn" href="${esc(location.pathname.replace(/^\/+/, '/'))}" target="_blank" rel="noopener">要望画面のあるページを開く（別のタブ）</a></p>` : '';
+}
+function fbSavedDel(id){ fbStore(fbLoad().filter(x => x.id !== id)); delete fbReq.drafts[id]; delete fbReq.msgs[id]; }
+
+/* --- 要望画面（データタブの中）：意見・要望と、保存した報告 --- */
+// 記入欄の中身・送信中・知らせはメモリに持つ（データタブを描き直しても戻る）
+const fbReq = {body:'', busy:false, msg:'', fail:false, drafts:Object.create(null), busyIds:new Set(), msgs:Object.create(null), smsg:''};
+const fbDate = t => { const d = new Date(t); return Number.isFinite(d.getTime()) && t > 0 ? d.toLocaleString('ja-JP') : ''; };
+function fbItemHTML(x){
+  const id = esc(x.id), busy = fbReq.busyIds.has(x.id), m = own(fbReq.msgs, x.id);
+  return `<li data-k="${id}">
+    ${fbDate(x.at) ? `<p class="note" style="margin:0 0 4px">${esc(fbDate(x.at))}に保存</p>` : ''}
+    <h3>出題条件</h3><pre class="fbtext">${esc(x.conditions)}</pre>
+    <h3>問題文</h3><pre class="fbtext">${esc(x.question)}</pre>
+    <p><button class="btn" data-act="fb-scopy" data-k="${id}">まとめてコピー</button></p>
+    <label class="field" for="fb-s-${id}">内容（任意・${FB_BODY_MAX}文字まで）</label>
+    <textarea id="fb-s-${id}" class="fbbody" data-fbs="${id}" maxlength="${FB_BODY_MAX}" rows="3" ${busy ? 'readonly' : ''}>${esc(own(fbReq.drafts, x.id) || '')}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" data-act="fb-ssend" data-k="${id}" ${busy ? 'disabled' : ''}>${busy ? '送っています…' : '送る'}</button><button class="btn" data-act="fb-sdel" data-k="${id}" ${busy ? 'disabled' : ''}>消す</button></div>
+    <p class="note" role="status" aria-live="polite">${m ? esc(m.text) : ''}</p>${m && m.fail ? `<p><button class="btn" data-act="fb-scopy" data-k="${id}">内容をコピー</button></p>` : ''}
+  </li>`;
+}
+function fbPageHTML(){
+  if(!FB_ON) return '';
+  const list = fbLoad();
+  return `<section class="block panel" id="fb-page">
+    <h3>要望画面</h3>
+    <h4 style="margin:0 0 6px">意見・要望を送る</h4>
+    <p style="font-size:14px">このクイズへの意見・要望を送れます。こういう問題が欲しい、という要望も送れます。</p>
+    <p class="note" style="margin-top:0">個人情報（名前や連絡先）は書かないでください。送った内容は最長1年保存します。IP アドレスは保存しません。</p>
+    <label class="field" for="fb-req">意見・要望（必須・${FB_BODY_MAX}文字まで）</label>
+    <textarea id="fb-req" class="fbbody" maxlength="${FB_BODY_MAX}" rows="5" ${fbReq.busy ? 'readonly' : ''}>${esc(fbReq.body)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" data-act="fb-req-send" ${fbReq.busy ? 'disabled' : ''}>${fbReq.busy ? '送っています…' : '送る'}</button></div>
+    <p class="note" role="status" aria-live="polite">${esc(fbReq.msg)}</p>${fbReq.fail ? '<p><button class="btn" data-act="fb-req-copy">内容をコピー</button></p>' : ''}
+    <h4 style="margin:16px 0 6px">保存した報告（${esc(list.length)}件）</h4>
+    <p class="note" style="margin-top:0">大会中に「報告」で保存したものです（この端末に${FB_SAVED_MAX}件まで。超えたら古いものから消えます）。記入しなくても送れます。送れたら一覧から消えます。記入欄に個人情報（名前や連絡先）は書かないでください。</p>
+    ${fbReq.smsg ? `<p class="note" role="status" aria-live="polite">${esc(fbReq.smsg)}</p>` : ''}
+    ${list.length ? `<ul class="fblist">${list.slice().reverse().map(fbItemHTML).join('')}</ul>` : '<p class="note">保存した報告はありません。</p>'}
+  </section>`;
+}
+// 要望画面だけを描き直す（ほかの入力欄はそのまま。押したボタンにフォーカスを戻す）
+function fbRefresh(){
+  const el = $('#fb-page'); if(!el || tab !== 'data') return;
+  const a = document.activeElement, act = a && a.dataset ? a.dataset.act : '', k = a && a.dataset ? a.dataset.k : '';
+  const tid = a && a.tagName === 'TEXTAREA' && el.contains(a) ? a.id : '', sel = tid ? [a.selectionStart, a.selectionEnd] : null;  // 記入中の欄はカーソルの位置ごと戻す
+  el.outerHTML = fbPageHTML();
+  if(tid){ const t = document.getElementById(tid); if(t){ t.focus({preventScroll:true}); try{ t.setSelectionRange(sel[0], sel[1]); }catch(e){} } }
+  else if(act){ const b = [...document.querySelectorAll('#fb-page [data-act]')].find(b => b.dataset.act === act && (b.dataset.k || '') === (k || '')); if(b) b.focus({preventScroll:true}); }
+}
+async function fbReqSend(){
+  if(fbReq.busy) return;
+  const body = fbReq.body.trim();
+  fbReq.fail = false;
+  if(!fbClean(body).trim()){ fbReq.msg = '意見・要望を書いてください'; fbRefresh(); return; }  // 見えない文字・制御文字だけの記入も空として扱う
+  fbReq.busy = true; fbReq.msg = '送っています…'; fbRefresh();
+  const info = {}, r = await fbPost('request', 'request', '', '', '', body, info);
+  fbReq.busy = false; fbReq.msg = fbMsgOf(r, info); fbReq.fail = r === 'fail';
+  if(r === 'ok') fbReq.body = '';
+  fbRefresh();
+}
+async function fbSavedSend(id){
+  const x = fbLoad().find(x => x.id === id);
+  if(!x || fbReq.busyIds.has(id)) return;
+  fbReq.busyIds.add(id); fbReq.msgs[id] = {text:'送っています…'}; fbReq.smsg = ''; fbRefresh();
+  const info = {}, r = await fbPost('report', 'party', x.mode, x.conditions, x.question, String(own(fbReq.drafts, id) || '').trim(), info);
+  fbReq.busyIds.delete(id);
+  if(r === 'ok'){ fbSavedDel(id); fbReq.smsg = '保存した報告を1件' + fbMsgOf(r, info); }
+  else fbReq.msgs[id] = {text:FB_MSG[r], fail:r === 'fail'};
+  fbRefresh();
+}
+
 /* ===== 描画とイベント ===== */
 function render(){
   if(CF_API && tab !== 'quiz' && tab !== 'party') tab = 'quiz';  // CF 版は検索・あそぶ・データを出さない
@@ -5117,6 +5421,17 @@ document.addEventListener('click', e => {
     case 'p-data': playerReqData(); break;
     case 'p-rewrite': playerRewrite(); break;
     case 'host-data-reset': if(host){ host.dataCount = 0; host.dataStarts.clear(); hostDataShow(); } break;
+    // 問題の報告・意見の受付（CF 版ではボタンを出さず、押されても何もしない）
+    case 'fb-open': if(FB_ON){ const d = fbSoloData(); if(d) fbOpen(d, 'solo'); } break;
+    case 'fb-card': if(FB_ON){ const c = byId.get(t.dataset.id); if(c) fbOpen(fbCardData(c), 'card'); } break;
+    case 'fb-save': if(FB_ON) fbPartySave(); break;
+    case 'fb-copy': if(FB_ON) fbCopy(t, fbCopyText(t.dataset.k)); break;
+    case 'fb-send': if(FB_ON) fbSend(t); break;
+    case 'fb-req-send': if(FB_ON) fbReqSend(); break;
+    case 'fb-req-copy': if(FB_ON) fbCopy(t, fbReq.body); break;
+    case 'fb-scopy': if(FB_ON){ const x = fbLoad().find(x => x.id === t.dataset.k); if(x) fbCopy(t, fbJoin(x.conditions, x.question, own(fbReq.drafts, x.id) || '')); } break;
+    case 'fb-ssend': if(FB_ON) fbSavedSend(t.dataset.k); break;
+    case 'fb-sdel': if(FB_ON && !fbReq.busyIds.has(t.dataset.k) && confirm('この報告を消しますか？')){ fbSavedDel(t.dataset.k); fbReq.smsg = '消しました'; fbRefresh(); } break;
     case 'reset-stats': if(confirm('これまでの成績と苦手記録を消しますか？')){ stats = {total:0, correct:0, cards:statCards(null)}; saveJSON('dmpq-stats', stats); render(); } break;
   }
 });
@@ -5124,6 +5439,9 @@ document.addEventListener('input', e => {
   if(FRAMED) return;
   const k = e.target.dataset && e.target.dataset.s;
   if(k){ search[k] = e.target.value; search.limit = 100; updateResults(); return; }
+  // 要望画面の記入欄は、データタブを描き直しても消えないようにメモリに持つ
+  if(e.target.id === 'fb-req'){ fbReq.body = e.target.value; return; }
+  if(e.target.dataset && e.target.dataset.fbs){ fbReq.drafts[e.target.dataset.fbs] = e.target.value; return; }
   if(e.target.id === 'answer' || e.target.id === 'pr-answer' || e.target.id === 'p-answer') sugInput(e.target);  // 初心者モードの候補
 });
 document.addEventListener('change', e => {
