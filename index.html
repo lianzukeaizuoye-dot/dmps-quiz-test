@@ -253,9 +253,10 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .statsgrid .v{font-weight:700;font-size:16px;overflow-wrap:anywhere}
 .textbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
 .textbox.ft{font-style:italic;color:var(--sub)}
-/* カード詳細の本文の《》（ほかのカードへのリンク・名前の検索） */
-/* カード詳細の、まとめて表示するカード（内包カードの組）の切り替え */
+/* カード詳細の、まとめて表示するカード（内包カードの組）の切り替え。名前が縦に折れないよう最小幅を持たせて折り返す */
+.grpnav .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .grpnav .btn[aria-current="true"]{background:var(--primary-soft);opacity:1}
+/* カード詳細の本文の《》（ほかのカードへのリンク・名前の検索） */
 .reflink{appearance:none;display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:var(--primary);text-decoration:underline;text-underline-offset:2px;cursor:pointer;overflow-wrap:anywhere}
 
 /* data */
