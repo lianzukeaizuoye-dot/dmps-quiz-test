@@ -253,6 +253,10 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .statsgrid .v{font-weight:700;font-size:16px;overflow-wrap:anywhere}
 .textbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
 .textbox.ft{font-style:italic;color:var(--sub)}
+/* カード詳細の本文の《》（ほかのカードへのリンク・名前の検索） */
+/* カード詳細の、まとめて表示するカード（内包カードの組）の切り替え */
+.grpnav .btn[aria-current="true"]{background:var(--primary-soft);opacity:1}
+.reflink{appearance:none;display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:var(--primary);text-decoration:underline;text-underline-offset:2px;cursor:pointer;overflow-wrap:anywhere}
 
 /* data */
 pre.tpl{background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:12px;overflow-x:auto;white-space:pre;margin:0 0 10px}
@@ -738,7 +742,9 @@ function prepCard(r){
     civ:splitList(r.civ), cost:r.cost, power:(r.power === '' || r.power === undefined) ? null : r.power,
     text:String(r.text ?? '').replace(/\\n/g, '\n').trim(), rarity:String(r.rarity ?? '').trim(), set:splitList(r.set),
     flavor:String(r.flavor ?? '').replace(/\\n/g, '\n').trim(), twin_id:String(r.twin_id ?? '').trim(), aliases:splitList(r.aliases),
-    race:splitList(r.race)  // 種族（race 列の無いCSV・保存済みデータでは空）
+    race:splitList(r.race),  // 種族（race 列の無いCSV・保存済みデータでは空）
+    // 内包カードの組（convert_to_csv.py の group 列。検索の一覧とカード詳細でまとめるのに使うだけで、出題・判定には使わない）。英数字と _ . - の64文字まで。それ以外・無い列は空
+    group:(g => /^[0-9A-Za-z_.\-]{1,64}$/.test(g) ? g : '')(String(r.group ?? '').trim())
   };
   return c;
 }
@@ -1105,8 +1111,31 @@ function rebuildCore(){
 const FIELD_SHOW = {civ:c => pips(c.civ) + ' ' + esc(c.civ.join('/')), cost:c => esc(c.cost), power:c => esc(c.power), type:c => esc(c.type), rarity:c => esc(c.rarity), set:c => esc(c.set.join('・'))};
 for(const k of Object.keys(FIELD_SHOW)) FIELD[k].show = FIELD_SHOW[k];
 // カードデータを読み込み直したときの処理（索引は rebuildCore。画面・遊ぶタブの状態はここで直す。Worker 版の core には入れない）
+/* 内包カードの組（検索の一覧で1行にまとめ、カード詳細で切り替えて見るカード。画面だけで、出題・判定・core には使わない）
+   ツインパクトの両面（_twin）と、group 列が同じカードをつなぐ（union-find）。2枚以上なら、組のカード全員の _cg に組のカードの配列（cards の順。組ごとに1つを共有）を入れ、
+   1枚なら null。組が CARD_GROUP_MAX 枚を超えたら（手で作った CSV など）group ではまとめず、ツインパクトの両面だけにする（実データの最大は13枚） */
+const CARD_GROUP_MAX = 32;
+function buildCardGroups(){
+  const up = new Map(), byG = new Map(), pos = new Map(cards.map((c, i) => [c, i]));
+  const find = c => { let r = c; while(up.get(r) !== r) r = up.get(r); while(c !== r){ const n = up.get(c); up.set(c, r); c = n; } return r; };
+  const join = (a, b) => { const ra = find(a), rb = find(b); if(ra !== rb) up.set(ra, rb); };
+  for(const c of cards){ up.set(c, c); c._cg = null; }
+  for(const c of cards){
+    if(c._twin) join(c, c._twin);
+    if(c.group){ const f = byG.get(c.group); f ? join(f, c) : byG.set(c.group, c); }
+  }
+  const comp = new Map();
+  for(const c of cards){ const r = find(c), a = comp.get(r); a ? a.push(c) : comp.set(r, [c]); }
+  for(const a of comp.values()){
+    if(a.length < 2) continue;
+    if(a.length <= CARD_GROUP_MAX){ for(const c of a) c._cg = a; continue; }
+    for(const c of a) if(c._twin && !c._cg){ const t = [c, c._twin].sort((x, y) => pos.get(x) - pos.get(y)); c._cg = c._twin._cg = t; }
+  }
+}
 function rebuild(){
   rebuildCore();
+  refIndex();  // カード詳細の本文の《》の索引（refTextHTML）
+  buildCardGroups();  // 検索の一覧・カード詳細でまとめるカードの組（_cg）
   // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
   if(play.ak){ play.ak = null; play.notice = 'カードデータが変わったため、アキネイターを最初からやり直します。'; }
   play.tier = null;
@@ -1193,7 +1222,7 @@ function setsNewestFirst(){
 }
 
 /* ===== CSV 読み込み ===== */
-const HEADER_MAP = {id:'id',name:'name','カード名':'name','名前':'name',reading:'reading','読み方':'reading','読み':'reading',type:'type','カードタイプ':'type','タイプ':'type',civ:'civ','文明':'civ',cost:'cost','コスト':'cost',power:'power','パワー':'power',text:'text','カードテキスト':'text','テキスト':'text',rarity:'rarity','レアリティ':'rarity',set:'set','収録弾':'set',flavor:'flavor','フレーバーテキスト':'flavor','フレーバー':'flavor',ft:'flavor',twin_id:'twin_id',aliases:'aliases','別名':'aliases',race:'race','種族':'race'};
+const HEADER_MAP = {id:'id',name:'name','カード名':'name','名前':'name',reading:'reading','読み方':'reading','読み':'reading',type:'type','カードタイプ':'type','タイプ':'type',civ:'civ','文明':'civ',cost:'cost','コスト':'cost',power:'power','パワー':'power',text:'text','カードテキスト':'text','テキスト':'text',rarity:'rarity','レアリティ':'rarity',set:'set','収録弾':'set',flavor:'flavor','フレーバーテキスト':'flavor','フレーバー':'flavor',ft:'flavor',twin_id:'twin_id',aliases:'aliases','別名':'aliases',race:'race','種族':'race',group:'group'};
 function toInt(v){ const s = String(v ?? '').normalize('NFKC').replace(/[,\s]/g, ''); if(s === '') return null; if(!/^-?\d+$/.test(s)) return NaN; return parseInt(s, 10); }
 const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
 function importRows(rows){
@@ -1269,13 +1298,15 @@ async function readLimited(stream, max){
 }
 // 読み込んだデータを CSV に戻す（importRows・prepCard に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+// 内包カードの組（group）があるカードが1枚でもあれば、末尾に group 列を足す（無ければ今までどおりの14列）
 function cardsToCsv(list){
   const cell = (c, k) => Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
-  return [CSV_COLS.join(','), ...list.map(c => CSV_COLS.map(k => csvCell(cell(c, k))).join(','))].join('\r\n') + '\r\n';
+  const cols = list.some(c => c.group) ? [...CSV_COLS, 'group'] : CSV_COLS;
+  return [cols.join(','), ...list.map(c => cols.map(k => csvCell(cell(c, k))).join(','))].join('\r\n') + '\r\n';
 }
 
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
-   中身は取り込んだカードから作り直した14列の CSV（cardsToCsv）を gzip したもの。
+   中身は取り込んだカードから作り直した14列（内包カードの組があれば group を足した15列）の CSV（cardsToCsv）を gzip したもの。
    index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開くたびに取得し、手元のデータと中身（hash）が違えば、手元のデータの出所に関係なく取り込んで上書きする。
    取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
    上限は gzip のままならダウンロード20MiB・展開後50MiB（ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
@@ -1764,7 +1795,7 @@ function summaryHTML(){
   const missed = [...new Map(log.filter(l => l.res.g === '△' || l.res.g === X).map(l => [l.q.card.id, l.q.card])).values()];
   return `
   ${summaryScoreHTML(log, session.level)}
-  ${missed.length ? `<h3>復習したいカード</h3><ul class="cardlist" style="margin-bottom:20px">${missed.map(rowHTML).join('')}</ul><p class="note" style="margin-top:-12px;margin-bottom:20px">間違えたカードは、次から出題されやすくなります。</p>` : ''}
+  ${missed.length ? `<h3>復習したいカード</h3><ul class="cardlist" style="margin-bottom:20px">${missed.map(c => rowHTML(c)).join('')}</ul><p class="note" style="margin-top:-12px;margin-bottom:20px">間違えたカードは、次から出題されやすくなります。</p>` : ''}
   <div class="row"><button class="btn primary" data-act="again">同じ設定でもう一度</button><button class="btn" data-act="to-setup">設定に戻る</button></div>`;
 }
 
@@ -1918,39 +1949,78 @@ function runSearch(){
   };
   return res.sort(sorters[search.sort] || sorters.cost);
 }
-const rowHTML = c => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(c.cost)}</span><span class="nm"><b>${esc(c.name)}</b><small>${esc(c.type)}${c.rarity ? `／${esc(c.rarity)}` : ''}</small></span>${pips(c.civ)}<span class="pw">${esc(c.power)}</span></button></li>`;
+// more は同じ組のほかのカードの数（検索の一覧だけ。「ほか n 枚」を出す）
+const rowHTML = (c, more = 0) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(c.cost)}</span><span class="nm"><b>${esc(c.name)}</b><small>${esc(c.type)}${c.rarity ? `／${esc(c.rarity)}` : ''}${more > 0 ? `・ほか${esc(more)}枚` : ''}</small></span>${pips(c.civ)}<span class="pw">${esc(c.power)}</span></button></li>`;
 let lastResults = [];
+// 検索の一覧の行：同じ組（_cg）のカードは1行にまとめる。組のどれか1枚でも条件に合えば、条件に合ったうち今の並び順で最初のカードを代表にして出す
+const groupRows = list => { const seen = new Set(), out = []; for(const c of list){ if(c._cg){ if(seen.has(c._cg)) continue; seen.add(c._cg); } out.push(c); } return out; };
 function updateResults(){
   const box = $('#results'); if(!box) return;
-  lastResults = runSearch();
-  const shown = lastResults.slice(0, search.limit);
+  lastResults = runSearch();  // 出題（search-to-quiz）はこれまでどおりカード単位
+  const rows = groupRows(lastResults), shown = rows.slice(0, search.limit), n = lastResults.length;
+  // まとめた行があれば「n件（m枚）」。出題ボタンの枚数は条件に合ったカードの数（まとめた組のほかのカードのうち、条件に合わないものは入らない）
+  const unit = rows.length !== n ? '件' : '枚';
   box.innerHTML = `
-    <div class="reshead"><b>${lastResults.length}枚</b>${lastResults.length ? `<button class="btn" data-act="search-to-quiz">この${lastResults.length}枚で出題</button>` : ''}</div>
-    ${lastResults.length ? `<ul class="cardlist">${shown.map(rowHTML).join('')}</ul>${lastResults.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${lastResults.length - shown.length}枚）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
+    <div class="reshead"><b>${rows.length !== n ? `${rows.length}件<small style="font-weight:400;color:var(--sub)">（${n}枚）</small>` : `${n}枚`}</b>${n ? `<button class="btn" data-act="search-to-quiz">この${n}枚で出題</button>` : ''}</div>
+    ${n ? `<ul class="cardlist">${shown.map(c => rowHTML(c, c._cg ? c._cg.length - 1 : 0)).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
 }
 
 /* ===== カード詳細 ===== */
 function openDetail(id){
   const c = byId.get(id); if(!c) return;
   const s = stats.cards[c.id] || {r:0, w:0};
-  const twin = c.twin_id && byId.get(c.twin_id);
-  showSheet(`${cardBodyHTML(c)}
-    ${twin ? `<p><button class="btn" data-act="detail" data-id="${esc(twin.id)}">もう片面「${esc(twin.name)}」を見る</button></p>` : ''}
+  const twin = c.twin_id && byId.get(c.twin_id), g = c._cg;
+  // 内包カードの組（ツインパクトの両面だけの組は今までどおり「もう片面を見る」）は、組の全カードのボタン（今のカードは押せない）
+  const grp = g && !(g.length === 2 && g.includes(c._twin)) ? `<div class="grpnav"><p class="note" style="margin-bottom:6px">まとめて表示するカード（${esc(g.length)}枚）</p><div class="row">${g.map(x => x === c
+    ? `<button class="btn" disabled aria-current="true">${esc(x.name)}</button>`
+    : `<button class="btn" data-act="detail" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div></div>` : '';
+  showSheet(`${cardBodyHTML(c, !CF_API)}
+    ${grp || (twin ? `<p><button class="btn" data-act="detail" data-id="${esc(twin.id)}">もう片面「${esc(twin.name)}」を見る</button></p>` : '')}
     ${c.aliases.length ? `<p class="note">別名：${esc(c.aliases.join('、'))}</p>` : ''}
     <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>
     ${FB_ON && tab === 'search' ? `<p><button class="btn" data-act="fb-card" data-id="${esc(c.id)}">報告</button></p>` : ''}`);  // カードリスト（検索タブ）のカード詳細だけに報告ボタンを出す
 }
-// カードの公開情報の表示（一人用の詳細と、大会の参加者が受け取った正解カードで共通。値はすべて esc する）
+// カードの公開情報の表示（一人用の詳細 openDetail、大会の参加者が受け取った正解カード playerCardDetail、CF 版の正解カード cf-card・cf-hcard で共通。値はすべて esc する）
 // c: name・reading・type・cost・text・flavor（文字列）、power（文字列・数値・null）、civ・race・set（文字列の配列）、rarity（無ければ表示しない）
-function cardBodyHTML(c){
+// refs が true のときだけ、本文の《》をリンクにする（refTextHTML）。refs を渡すのは openDetail だけ（CF 版を除く）。主催者の「カードを見る」も openDetail を通るのでリンクが出る
+// 大会の参加者・CF 版の正解カードはこの端末のカードではないので出さない
+function cardBodyHTML(c, refs = false){
   const race = Array.isArray(c.race) ? c.race : [];
   return `<button class="btn close" data-act="close">閉じる</button>
     <h2>${esc(c.name)}</h2><p class="reading">${esc(c.reading)}</p>
     <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${esc(c.type)}</span></p>
     ${race.length ? `<p style="margin-top:-6px">種族：${esc(race.map(raceLabel).join('／'))}</p>` : ''}
     <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div><span class="k">収録弾</span><span class="v">${esc(c.set.join('・')) || '—'}</span></div></div>
-    ${c.text ? `<div class="textbox">${nl(esc(c.text))}</div>` : ''}
+    ${c.text ? `<div class="textbox">${refs ? refTextHTML(c) : nl(esc(c.text))}</div>` : ''}
     ${c.flavor ? `<div class="textbox ft">${nl(esc(c.flavor))}</div>` : ''}`;
+}
+// カード詳細の本文（読み込み済みのカード c）。《X》の X が読み込み済みのカードの名前（norm で一致。NAME_SET・maskName と同じ）なら、そのカードの詳細を開くボタン
+// （名前で見つからなければ別名でも探す。同じ名前のカードが複数なら pickFace と同じく単独のカードを先に選ぶ）。自分の名前（同じ名前のカード・別名を含む）はリンクにしない
+// 一致しなければ、名前に X を含むカードを検索するボタン（sref）。X が空・改行を含む・緩いキーが空（記号だけ）なら、ただの文字のまま。値はすべて esc する
+// 自分自身の判定を先に行う：X が自分の名前か自分の別名なら、ほかのカードの名前と同じでもリンクにしない
+// 名前・別名の索引（refIndex）はカードデータの読み込み・再構築のとき（rebuild）に一度だけ作る。1つの本文でリンクにするのは REF_LINK_MAX 個まで（超えた分はただの文字。主催者から受け取る大きなデータで固まらないように）
+// 問題文（maskName・publicQ）には使わない（答えが出るため）
+const REF_LINK_MAX = 1000;
+let refIdx = null;  // {of:作ったときの byId, name:norm した名前 → カード, alias:norm した別名 → カード}
+function refIndex(){
+  if(refIdx && refIdx.of === byId) return refIdx;  // byId は rebuildCore で作り直すので、変わっていれば作り直す
+  const name = new Map(), alias = new Map(), add = (m, k, d) => { if(!k) return; const a = m.get(k); a ? a.push(d) : m.set(k, [d]); };
+  for(const d of cards){ add(name, d._norm, d); for(const a of new Set(d.aliases.map(norm))) add(alias, a, d); }  // 同じカードの別名の重なりは1回だけ
+  return refIdx = {of:byId, name, alias};
+}
+function refTextHTML(c){
+  const t = c.text, re = /《([^《》\n]*)》/g, ix = refIndex(), own = new Set([c._norm, ...c.aliases.map(norm)]), picked = new Map();  // picked: 同じ X の2回目からは選び直さない
+  let out = '', last = 0, n = 0, m;
+  while((m = re.exec(t))){
+    out += nl(esc(t.slice(last, m.index))); last = re.lastIndex;
+    const x = m[1], k = n < REF_LINK_MAX ? norm(x) : '';
+    const list = k ? ix.name.get(k) || ix.alias.get(k) : null;
+    if(!k || own.has(k)) out += esc(m[0]);  // 自分自身・上限を超えた分・空
+    else if(list){ const d = picked.get(k) || pickFace(list, () => true); picked.set(k, d); n++; out += `<button class="reflink" data-act="detail" data-id="${esc(d.id)}">${esc(m[0])}</button>`; }
+    else if(mkey(x)){ n++; out += `<button class="reflink" data-act="sref" data-v="${esc(x)}" title="名前に「${esc(x)}」を含むカードを検索">${esc(m[0])}</button>`; }
+    else out += esc(m[0]);
+  }
+  return out + nl(esc(t.slice(last)));
 }
 // label はダイアログの名前（aria-label。報告のポップアップでも使う）
 function showSheet(html, label = 'カード詳細'){
@@ -1968,6 +2038,9 @@ function closeDetail(){ $('#sheet').hidden = true; }
    新しい順に並べる。d は日付、items は1項目を短く（2文まで）、プレイヤーに分かる言葉で短く書く。
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
+  {d:'2026-12-16', items:[
+    'カードの詳細で、テキストの中の《カード名》を押すとそのカードを開けるようにしました（名前の一部のときは、その言葉でカード名を検索します）',
+    '検索で、ツインパクトの上下・ゴッドとリンク後・サイキックやドラグハートの表と裏など、つながりのあるカードを1行にまとめました。詳細で組のカードを切り替えて見られます']},
   {d:'2026-12-15', items:[
     'クイズ・大会・あそぶを「クイズ」タブにまとめました（遊び方はタブの中で選べます）。出題の重みと出題範囲の絞り込みは、ひとりと大会で共通になりました',
     '大会のロビーに「部屋を閉じる」を追加しました。部屋の準備中や接続中にもやめられます']},
@@ -3019,6 +3092,7 @@ function hostResetPlayers(){
 /* カードデータの受け渡し：主催者が許可したときだけ、ロビー中に join 済みの参加者へ、チャンクに分けて送る
    最後のチャンクまで送った参加者（pid）には、その部屋の間はもう送らない。送り始める回数は、pid ごとと部屋全体の両方に上限がある（中止した分も数える） */
 const DATA_COLS = ['id','name','reading','type','civ','cost','power','text','rarity','set','flavor','twin_id','aliases','race'];
+const DATA_OPT_COLS = ['group'];  // 値のあるカードが1枚でもあるときだけ送る列（内包カードの組）。受け取る側は DATA_COLS と合わせて読む（古い版は読まずに捨てる）
 const DATA_CHUNK = 16000, DATA_MAX_CHUNK = 16384, DATA_MAX_N = 1000, DATA_MAX_TOTAL = 8000000, DATA_MAX_ROWS = 20000, DATA_MAX_FIELD = 10000;
 const DATA_MAX_SENDS = 3, DATA_ROOM_SENDS = 60, DATA_PID_STARTS = 3, DATA_BUF_MAX = 256 * 1024, DATA_STALL = 20000, DATA_SEND_MS = 120000;
 const DATA_TIMEOUT = 30000, DATA_RECV_MS = 300000;  // 参加者側：チャンクの間隔と、受信全体の締め切り
@@ -3029,6 +3103,7 @@ function dataJSON(){
   if(!dataCache || dataCache.src !== cards){
     const rows = cards.map(c => ({id:c.id, name:c.name, reading:c.reading, type:c.type, civ:c.civ.join('/'), cost:String(c.cost), power:c.power == null ? '' : String(c.power),
       text:c.text, rarity:c.rarity, set:c.set.join('/'), flavor:c.flavor, twin_id:c.twin_id, aliases:c.aliases.join('/'), race:c.race.join('/')}));
+    if(cards.some(c => c.group)) rows.forEach((r, i) => { r.group = cards[i].group; });
     dataCache = {src:cards, json:JSON.stringify(rows).replace(/[\uD800-\uDFFF]/g, ch => '\\u' + ch.charCodeAt(0).toString(16))};
   }
   return dataCache.json;
@@ -3718,8 +3793,8 @@ function playerOnDataMsg(m){
   dlStop(d);
   dlFinish(P);
 }
-// 受信した行は、使う列だけを文字列にそろえてから CSV と同じ importRows に通す
-const cleanRow = r => isObj(r) && !Array.isArray(r) ? Object.fromEntries(DATA_COLS.map(k => [k, str(own(r, k), DATA_MAX_FIELD)])) : {};
+// 受信した行は、使う列だけを文字列にそろえてから CSV と同じ importRows に通す（DATA_OPT_COLS は行にあるときだけ）
+const cleanRow = r => isObj(r) && !Array.isArray(r) ? Object.fromEntries([...DATA_COLS, ...DATA_OPT_COLS.filter(k => own(r, k) !== undefined)].map(k => [k, str(own(r, k), DATA_MAX_FIELD)])) : {};
 async function dlFinish(P){
   const d = P.dl;
   d.status = 'saving'; dlShow();
@@ -5472,6 +5547,12 @@ document.addEventListener('click', e => {
     case 'sciv': toggle(search.civs, v); search.limit = 100; render(); break;
     case 'scivmode': search.civMode = v; render(); break;
     case 'sreset': search = {name:'', text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:'cost', limit:100}; render(); break;
+    // カード詳細の本文の《X》（読み込み済みのカードの名前と一致しないもの）：検索タブに移り、ほかの条件をクリアして名前に X を含むカードを検索する（並び順は今のまま）
+    // タブの切り替えはナビのボタンと同じ（お題練習の途中なら、そのお題を終える）。CF 版は検索タブが無いので何もしない
+    case 'sref': if(CF_API || typeof v !== 'string' || !v) break;
+      if(tab === 'quiz' && quizView === 'tquestion') closePracticeTheme();
+      search = {name:v, text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:search.sort, limit:100};
+      closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); break;
     case 'more': search.limit += 100; updateResults(); break;
     case 'qsets-all': quizCfg.sets = []; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;  // すべて選ぶのは「すべて」（空の配列）と同じ
     case 'qsets-none': quizCfg.sets = [SETS_NONE]; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;
