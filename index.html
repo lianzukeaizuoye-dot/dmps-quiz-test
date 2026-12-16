@@ -205,6 +205,37 @@ ul.sug{list-style:none;margin:6px 0 0;padding:0;background:var(--surface);border
 ul.sug li + li{border-top:1px solid var(--line)}
 ul.sug button{appearance:none;display:block;width:100%;text-align:left;padding:10px 14px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;overflow-wrap:anywhere}
 ul.sug li.on button,ul.sug button:hover{background:var(--primary-soft)}
+/* 検索の候補・チップ・OR/AND/NOR/NAND の切り替え（カード名・キーワード能力・種族） */
+.combohead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:6px}
+.combohead h3{margin:0}
+.seg.smode{grid-auto-columns:minmax(0,1fr);min-width:0;flex:0 1 220px}
+.seg.smode button{min-height:34px;font-size:12px;padding:0 2px;white-space:nowrap}
+.schips{display:flex;flex-wrap:wrap;gap:6px}
+.schips:not(:empty){margin-bottom:6px}
+.schip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:32px;padding:0 0 0 12px;border-radius:999px;background:var(--primary);color:var(--on-primary);font-size:14px;font-weight:700}
+.schip > span{overflow-wrap:anywhere;min-width:0}
+.schip.part{background:var(--surface);color:var(--ink);border:1px dashed var(--primary)}
+.schip small{font-size:11px;font-weight:400;opacity:.85;white-space:nowrap}
+.schip button{appearance:none;border:0;background:none;color:inherit;font:inherit;font-size:16px;min-width:32px;min-height:32px;cursor:pointer;border-radius:999px}
+ul.ssug{max-height:320px;overflow:auto}
+ul.ssug[hidden]{display:none}
+ul.ssug label{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:15px;cursor:pointer;overflow-wrap:anywhere}
+ul.ssug label input{width:20px;height:20px;flex:none;margin:0}
+ul.ssug li.on label,ul.ssug label:hover{background:var(--primary-soft)}
+/* 候補のうち「グループ」（多くの名前に共通する語。部分一致になる）は、小さいラベルと色でカード名・種族名と区別する */
+ul.ssug li.grp button{color:var(--primary);font-weight:700}
+.sgrp{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid currentColor;border-radius:6px;font-size:11px;font-weight:400;line-height:1.6;vertical-align:middle;white-space:nowrap}
+/* 検索のコスト・パワー・レアリティの行（3列。最小・最大は縦に並べる）。レアリティを開いても行の中で下に伸びるだけで、収録弾はその下の行 */
+.srow3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+.srow3 > *{min-width:0}
+.srow3 .rangebox{flex-direction:column;align-items:stretch;gap:4px}
+.srow3 .rangebox > span{display:none}
+.srow3 input{min-width:0;padding:0 8px}
+.srow3 details.setpick summary{padding:0;margin-bottom:4px;font-size:12px}
+.snw{white-space:nowrap}  /* 見出し（レアリティなど）は語の途中で折り返さない。「：すべて」は次の行に回ってよい */
+.srow3 .setlist{padding:0 8px}
+.sbulk{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+.sbulk .chip{min-height:32px;font-size:13px;padding:0 10px}
 
 /* result */
 .result{text-align:center;padding:8px 0 4px}
@@ -233,6 +264,16 @@ dl.answer small{display:block;color:var(--sub);font-size:13px}
 ul.cardlist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 ul.cardlist li + li{border-top:1px solid var(--line)}
 .cardrow{appearance:none;width:100%;display:grid;grid-template-columns:34px 1fr auto auto;align-items:center;gap:10px;padding:10px 14px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer}
+/* 検索の結果の一覧だけ、列（コスト・名前・文明・パワー）を見出しの行（.cardhead）と同じ幅にそろえる。文明の丸印は2つずつ折り返す
+   （クイズのまとめの「復習したいカード」・ティア表の .cardrow は今までどおり） */
+#results .cardrow,.cardhead{display:grid;grid-template-columns:34px minmax(0,1fr) 47px 52px;gap:10px;padding:10px 14px}
+#results .cardrow .pips{flex-wrap:wrap;justify-content:center}
+#results .cardrow .pw{min-width:0;overflow-wrap:anywhere}
+/* 一覧の見出しの行。画面の上のヘッダー（header.top）のすぐ下に固定する。--top-h はヘッダーの高さで、ResizeObserver がヘッダーの大きさが変わるたびに入れる（setTopH） */
+.cardhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--top-h,0px));z-index:3;padding-top:6px;padding-bottom:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px 12px 0 0;font-size:11px;font-weight:700;color:var(--sub);line-height:1.4;white-space:nowrap;letter-spacing:-.02em}
+.cardhead span:first-child,.cardhead span:nth-child(3){text-align:center}
+.cardhead span:last-child{text-align:right}
+.cardhead + ul.cardlist{border-top:0;border-radius:0 0 12px 12px}
 .costbadge{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--surface2);font-family:'Dela Gothic One',sans-serif;font-size:15px}
 .cardrow .nm{min-width:0}
 .cardrow .nm b{display:block;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
@@ -253,11 +294,12 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .statsgrid .v{font-weight:700;font-size:16px;overflow-wrap:anywhere}
 .textbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
 .textbox.ft{font-style:italic;color:var(--sub)}
+.textbox.ft .ftset{display:block;font-style:normal;font-size:12px}
 /* カード詳細の、まとめて表示するカード（内包カードの組）の切り替え。名前が縦に折れないよう最小幅を持たせて折り返す */
 .grpnav .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .grpnav .btn[aria-current="true"]{background:var(--primary-soft);opacity:1}
 /* カード詳細の本文の《》（ほかのカードへのリンク・名前の検索） */
-.reflink{appearance:none;display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:var(--primary);text-decoration:underline;text-underline-offset:2px;cursor:pointer;overflow-wrap:anywhere}
+.reflink,.slink{appearance:none;display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:var(--primary);text-decoration:underline;text-underline-offset:2px;cursor:pointer;overflow-wrap:anywhere}
 
 /* data */
 pre.tpl{background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:12px;overflow-x:auto;white-space:pre;margin:0 0 10px}
@@ -465,7 +507,7 @@ const NAME_MAX = 16;
 const cutName = (s, n = NAME_MAX) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
 const nameStr = v => cutName(str(v, NAME_MAX));
 // 名前の判定のしきい値などの既定（settings の既定値。Worker 版の core ではこのまま使う）
-const SETTINGS_DEF = {th2:0.6, th3:0.3, margin:0.1, article:true};
+const SETTINGS_DEF = {th2:0.6, th3:0.3, margin:0.1};  // 先頭の「ザ・」「The」を省いた答えは正解にしない（2026-12-16 利用者の決定。保存済みの article は使わない）
 /* @core-end */
 
 /* IndexedDB（カードデータ保存用） */
@@ -514,7 +556,13 @@ let moreOpen = false;
 const tipOpen = new Set();
 // 灰色の説明を、要点1行＋「？」（押すとその場で詳細が開く）にする。lead・detail は固定の文言か、esc 済みの HTML だけを渡す
 const tipHTML = (k, lead, detail, style = '') => `<details class="tip" data-tip="${esc(k)}" ${tipOpen.has(k) ? 'open' : ''}${style ? ` style="${style}"` : ''}><summary><span>${lead}</span><span class="tipq" aria-hidden="true">？</span><span class="visually-hidden">（詳しく）</span></summary><div class="tipbody">${detail}</div></details>`;
-let search = {name:'', text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:'cost', limit:100};
+/* 検索の条件（保存しない）。カード名・種族のチップ（nameChips・raceChips）は {v:値, part:部分一致か}、キーワード能力のチップ（kwChips）は名前の文字列（完全一致）。
+   nameMode・kwMode・raceMode はチップの集合への OR / AND / NOR / NAND（SMODES。チップが0個なら絞り込まない）。types・rarities・sets はチェックボックス（その中は OR）。
+   multi は文明の「多色」。text はテキスト・フレーバーの自由入力（トークンと「-除外」） */
+const SMODES = ['or', 'and', 'nor', 'nand'];
+const searchDef = (sort = 'cost') => ({nameChips:[], nameMode:'or', kwChips:[], kwMode:'and', raceChips:[], raceMode:'or', text:'', civs:[], civMode:'any', multi:false,
+  cmin:'', cmax:'', pmin:'', pmax:'', types:[], rarities:[], sets:[], sort, limit:100});
+let search = searchDef();
 
 // 本番など（PUB_AUTO でない）は公開データを読まず、CSV の読み込みと大会での受け取りだけなので、「読み込んだCSV」と表示する
 const SOURCE_LABEL = {sample:'架空カードのサンプル', csv:PUB_AUTO ? '取り込んだカードデータ' : '読み込んだCSV'};
@@ -591,6 +639,10 @@ function cardScore(q, c, floor = 0, qc = chars(q)){
   return {exact:false, score:best, near};
 }
 const nearCard = (qc, c) => c._keyChars.some(kc => kc.length >= 4 && lev(qc, kc, 1) === 1);
+// 先頭の「ザ・」「The」を省いた形（_artKeys）との一致度（cardScore と同じ 1 − 編集距離 / 長いほうの文字数）。冠詞のカードでなければ 0
+const artScore = (qc, c) => { let b = 0; for(const k of c._artKeys || []){ const kc = chars(k), L = Math.max(qc.length, kc.length), s = L ? 1 - lev(qc, kc) / L : 0; if(s > b) b = s; } return b; };
+// 答えが、冠詞を付けた形（_keys）より省いた形（_artKeys）に近い（冠詞を省いた答えとみなす。2026-12-16 利用者の決定）
+const artCloser = (qc, c) => !!(c._artKeys && c._artKeys.length) && artScore(qc, c) > cardScore(qc.join(''), c, 0, qc).score;
 // 今の norm での完全一致（緩いキーで名前の違う複数のカードに当たるときの見分けに使う）。c の名前・読み・別名と、ツインパクトの「A/B」の形
 const strictHit = (c, sq) => c._skeys.has(sq) || (!!c._twin && (sq === c._norm + '/' + c._twin._norm || sq === c._twin._norm + '/' + c._norm));
 function judgeName(input, ans, hintUsed){
@@ -607,6 +659,22 @@ function judgeName(input, ans, hintUsed){
     if(s === ans) continue;
     const st = cardScore(q, s, 0, qc); if(st.exact || st.score > sc.score) sc = st;
   }
+  // 先頭の「ザ・」「The」を省いた答えは✖︎（○・△にもしない。2026-12-16 利用者の決定）。article:true は matchTheme で「カードが見つからない」にする印
+  // ・省いた形（_artKeys）そのもの：「先頭の「ザ・」「The」も答えてください」の✖︎（ほかのカードの名前・読み・別名と完全一致するときは、下の「それは「X」です」に任せる）
+  // ・省いたうえで打ち間違えた答え：省いた形への一致度 art が付けた形（_keys。sc）への一致度より高く th3 以上なら✖︎。文を出すのは art が th2 以上のときだけ（低いと関係ない答えにも出るため）
+  //   ただし名前の一部（部分一致の○）と、正解の組以外に art 以上の一致度のカードがある答え（ほかのカードの打ち間違いかもしれない）は、今までどおりの判定に任せる
+  const mineAll = [ans, ans._twin, ...(ans._sameAll || [])].filter(Boolean);
+  const mineOf = c => mineAll.includes(c) || c._norm === ans._norm || c._ngrp === ans._ngrp;
+  const partMine = () => partCards(q).some(c => c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)));
+  if(!sc.exact && mineAll.some(c => c._artKeys && c._artKeys.length)){
+    const art = Math.max(...mineAll.map(c => artScore(qc, c))), artExact = mineAll.some(c => c._artKeys && c._artKeys.includes(q));
+    if(artExact){ if(!(KEY_INDEX.get(q) || []).some(c => !mineOf(c))) return {g:X, msg:'先頭の「ザ・」「The」も答えてください', article:true}; }
+    else if(art > sc.score && art >= settings.th3 && !partMine()){
+      const f = art - 1e-9, sf = scoreFilter(qc);
+      if(!cards.some(c => !mineOf(c) && sf.over(c, f) && cardScore(q, c, f, qc).score >= f))
+        return art >= settings.th2 ? {g:X, msg:'先頭の「ザ・」「The」も答えてください', article:true} : {g:X, article:true};
+    }
+  }
   let res;
   // 名前が特に長いカード（LONG_NAME_PARTS）：答えに部分を含み、そのカードが正解（同じ名前のまとまり・同じカード扱いの組を含む）なら◎（下の判定より先に見る）
   const longHit = longNameCards(q).some(c => c === ans || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)));
@@ -615,14 +683,14 @@ function judgeName(input, ans, hintUsed){
   const clash = !longHit && sc.exact ? (KEY_INDEX.get(q) || []).find(c => !(c === ans || c._norm === ans._norm || c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)))) : null;
   if(longHit) res = {g:'◎'};
   else if(clash){
-    const sq = chars(norm(input)).slice(0, MAX_ANSWER).join(''), mine = [ans, ans._twin, ...(ans._sameAll || [])].filter(Boolean);
-    const hit = mine.some(c => strictHit(c, sq)), other = hit ? null : (KEY_INDEX.get(q) || []).find(c => !mine.includes(c) && c._ngrp !== ans._ngrp && strictHit(c, sq));
+    const sq = chars(norm(input)).slice(0, MAX_ANSWER).join('');
+    const hit = mineAll.some(c => strictHit(c, sq)), other = hit ? null : (KEY_INDEX.get(q) || []).find(c => !mineAll.includes(c) && c._ngrp !== ans._ngrp && strictHit(c, sq));
     if(hit) res = {g:'◎'};
     else if(other) res = {g:X, msg:`それは「${other.name}」です`, other};
     else res = {g:'△', msg:`「${clash.name}」とも似ていて、候補が絞れません`, other:clash};
   }
   else if(sc.exact) res = {g:'◎'};
-  else if(partCards(q).some(c => c._ngrp === ans._ngrp || (ans._sameAll && ans._sameAll.includes(c)))) res = {g:'○', msg:'部分一致で○'};  // 名前の一部（空白で区切った部分・カタカナ部分）で1枚に決まる
+  else if(partMine()) res = {g:'○', msg:'部分一致で○'};  // 名前の一部（空白で区切った部分・カタカナ部分）で1枚に決まる
   else {
     // 正解と1文字違い、または一致度が th3 未満なら、判定に効くのはほかのカードとの完全一致と1文字違いだけ
     // それ以外は、正解との一致度より margin 以上低いカードは best にしても結果が変わらないので枝刈りする
@@ -654,6 +722,8 @@ function judgeName(input, ans, hintUsed){
     else if(best && Math.abs(bestS - sc.score) < settings.margin) res = sc.score >= settings.th2 ? {g:'△', msg:`「${best.name}」とも似ていて、候補が絞れません`, other:best} : bestS >= sc.score ? {g:X, msg:`もしかして「${best.name}」？`, other:best} : {g:X};
     else if(sc.score >= settings.th2) res = {g:'△'};
     else res = {g:X};
+    // 「もしかして」「候補が絞れません」の相手が、冠詞を省いた形のほうに近いカードなら、等級はそのままで相手の名前（msg・other）だけ伏せる（省いた答えで冠詞のカードを教えない）
+    if(res.other && !bestExact && artCloser(qc, res.other)) res = {g:res.g};
   }
   if(hintUsed && res.g === '◎'){ res.g = '○'; res.msg = 'ヒントを使ったので○です'; res.hinted = true; }  // hinted：ヒントで◎を○に下げた（levelJudge が見分けに使う）
   return res;
@@ -668,7 +738,7 @@ function judgeName(input, ans, hintUsed){
 const fullKey = s => String(s ?? '').normalize('NFKC').replace(/Ζ/g, 'Z').replace(/ζ/g, 'z')
   .replace(/[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z0-9々]/gu, '').replace(/[ー・]/g, '');  // ー・は Script=Common なので上で除かれるが、念のため明示して除く
 // 答えたカード c の名前の表記どおりか。ツインパクトはもう片面の名前と「A/B」（どちらの順でも。/ は取り除くので「AB」「BA」と同じ）、同じカード扱いの組（COLLAB_SAME のときだけ。_sameAll）は組のカードの名前（その面の名前だけ）も完答
-// 同じ名前のまとまり（_ngrp）は名前が同じなので、c の名前と同じになる。部分一致・1文字違い・別名・冠詞を除いた形は完答ではない（名前が特に長いカードの部分（LONG_NAME_PARTS）だけは完答）
+// 同じ名前のまとまり（_ngrp）は名前が同じなので、c の名前と同じになる。部分一致・1文字違い・別名は完答ではない（先頭の「ザ・」「The」を省いた形は、ふつうの判定で✖︎）（名前が特に長いカードの部分（LONG_NAME_PARTS）だけは完答）
 // 完答は◎に上げるので、取り違えを防ぐため、記号を取り除いた形がほかのカード（同じ名前のまとまり・同じカード扱いの組でないもの）の名前とも同じになる答えは完答にしない
 // （例：オヴ・シディア† と オヴ・シディア。どちらも記号を除くと同じ。2026年12月の cards.csv で4組）
 // 名前の完答のキーの一覧。× ✕ ✖ ⨯ は記号なので fullKey では取り除く（「スパークスパーク」）が、ふつうの判定（buildKeys）と同じく英字の x として答えてもよいので、
@@ -747,7 +817,20 @@ function prepCard(r){
     // 内包カードの組（convert_to_csv.py の group 列。検索の一覧とカード詳細でまとめるのに使うだけで、出題・判定には使わない）。英数字と _ . - の64文字まで。それ以外・無い列は空
     group:(g => /^[0-9A-Za-z_.\-]{1,64}$/.test(g) ? g : '')(String(r.group ?? '').trim())
   };
+  c.flavors = parseFlavors(r.flavors, c.set.length);
   return c;
+}
+/* 弾ごとのフレーバー（convert_to_csv.py の flavors 列。set と同じ順・同じ数の、JSON の文字列の配列。再録でフレーバーが弾ごとに違うカードだけにある）。
+   外部入力なので確かめる：JSON として読めて、配列で、長さが set の数と同じで、要素がすべて FLAVOR_MAX 文字までの文字列。どれかが違えば null（flavor だけを使う）。無い列も null
+   要素は flavor と同じく「\n」を改行にして前後の空白を除く */
+// FLAVOR_MAX は参加者に送るフレーバーの上限（cleanCard）と同じ。FLAVORS_RAW_MAX は参加者に渡すカードデータの1つの値の上限（DATA_MAX_FIELD）と同じ（渡したデータが元と同じになるように）
+const FLAVOR_MAX = 1000, FLAVORS_RAW_MAX = 10000;
+function parseFlavors(v, n){
+  const s = String(v ?? '').trim();
+  if(!s || !n || s.length > FLAVORS_RAW_MAX) return null;
+  let a; try{ a = JSON.parse(s); }catch(e){ return null; }
+  if(!Array.isArray(a) || a.length !== n || !a.every(x => typeof x === 'string' && x.length <= FLAVOR_MAX)) return null;
+  return a.map(x => x.replace(/\\n/g, '\n').trim());
 }
 // _keys は答えとの照合に使う緩いキー（mkey）、_skeys は同じ文字列の今の norm（緩いキーで別のカードと重なったときの見分け用）、_norm・_mkey は名前の norm・mkey
 // 名前・読み・別名に × があれば、× を x にした形（norm のとおり）と、× を除いた形の両方をキーにする（「スパークxスパーク」「スパークスパーク」のどちらでも◎）
@@ -759,10 +842,10 @@ function buildKeys(c){
     const o = norm(s); if(o) ss.add(o);
   };
   add(c.name); add(c.reading); c.aliases.forEach(add);
-  if(settings.article){
-    const m = c.name.match(ARTICLE_RE);
-    if(m){ add(c.name.slice(m[0].length)); if(c.reading) add(c.reading.replace(/^(ざ|the)/i, '')); }
-  }
+  // 先頭の「ザ・」「The」だけを省いた名前・読みの緩いキー（judgeName・matchTheme で✖︎にする。2026-12-16 利用者の決定。名前・読み・別名のキーと同じものは除く）
+  // 名前（NFKC でそろえたもの）が ARTICLE_RE に合うカードだけ。読みは緩いキーにしてから（ひらがな・小文字・全角半角をそろえ、空白・中黒などを除いてから）先頭の ざ / the を外す（実データの読みは「ザ スタミナメン」などカタカナ）
+  const nn = c.name.normalize('NFKC'), m = nn.match(ARTICLE_RE);  // 全角の「ＴＨＥ」・半角の「ｻﾞ」「･」も冠詞として見る
+  c._artKeys = m ? [...new Set([mkey(nn.slice(m[0].length)), c.reading ? mkey(c.reading).replace(/^(ざ|the)/, '') : ''])].filter(k => k && !ks.has(k)) : [];
   c._keys = [...ks]; c._keyChars = c._keys.map(chars); c._skeys = ss; c._norm = norm(c.name); c._mkey = mkey(c.name);
 }
 /* 部分一致：カード名を空白で区切った各部分と、カタカナの連続部分（長音・中黒・＝などを挟んでもつながる最長の列）を norm したもの（部分キー）
@@ -797,12 +880,14 @@ function buildLongIndex(){
 // 答えの緩いキー q に部分が含まれていれば、そのカードの面の一覧。含まれなければ空（2つ以上の部分を含むときも空）
 const longNameCards = q => { const hit = [...LONG_INDEX.entries()].filter(([k]) => q.includes(k)); return hit.length === 1 ? hit[0][1] : []; };
 // KEY_INDEX は緩いキー（_keys）→ そのキーを持つカード（judgeName で、記号だけが違う別のカードとの重なりを見つける）
-let KEY_INDEX = new Map();
+// ART_INDEX は先頭の「ザ・」「The」を省いた形のキー（_artKeys）→ そのカード（matchTheme で、省いた答えを部分一致・1文字違いより先に✖︎にする）
+let KEY_INDEX = new Map(), ART_INDEX = new Map();
 function buildPartIndex(){
-  PART_INDEX = new Map(); KEY_INDEX = new Map();
+  PART_INDEX = new Map(); KEY_INDEX = new Map(); ART_INDEX = new Map();
   const at = k => { let e = PART_INDEX.get(k); if(!e){ e = {grps:new Set(), cards:[]}; PART_INDEX.set(k, e); } return e; };
   for(const c of cards){
     for(const k of c._keys){ at(k).grps.add(c._ngrp); const a = KEY_INDEX.get(k); a ? a.push(c) : KEY_INDEX.set(k, [c]); }
+    for(const k of c._artKeys || []){ const a = ART_INDEX.get(k); a ? a.push(c) : ART_INDEX.set(k, [c]); }
     for(const k of partKeys(c)){ const e = at(k); e.grps.add(c._ngrp); e.cards.push(c); }
   }
   buildLongIndex();  // 名前が特に長いカードの索引も名前のキーから作る
@@ -979,8 +1064,17 @@ const FIELD = {
   rarity:{label:'レアリティ', get:c => c.rarity || null},
   set:{label:'収録弾', get:c => c.set.length ? c.set.join('/') : null}
 };
+// フレーバーの問題に使えるフレーバー（空と重複を除く）。弾ごとのフレーバー（flavors）があれば、S（出題範囲の収録弾の Set。null ならすべての弾）に入る弾のものだけ。無ければ flavor
+const ftAll = (c, S = null) => c.flavors ? [...new Set(c.flavors.filter((f, i) => f && (!S || S.has(c.set[i]))))] : c.flavor ? [c.flavor] : [];
+// フレーバーの比べ方（名前を伏せて norm）。rebuildCore の FMT_KEY.ft で作った値（_ftk）を使い回す
+const ftKey = (c, f) => { const k = c._ftk && c._ftk.get(f); return k !== undefined ? k : norm(maskName(f, c)); };
+// 出題範囲の収録弾（quizCfg.sets と同じ形。空の配列・無しはすべて）→ Set か null
+const setsOf = sets => Array.isArray(sets) && sets.length ? new Set(sets) : null;
+// フレーバーの問題に出せるフレーバー：ftAll のうち、ほかの名前のカードと重ならないもの（uniqueIds で1枚とみなせた値 UNIQ.ft.ok）
+function ftOf(c, S = null){ const l = ftAll(c, S), ok = UNIQ.ft && UNIQ.ft.ok; return ok ? l.filter(f => ok.has(ftKey(c, f))) : l; }
 const FMT_KEY = {
-  ft:c => c.flavor ? norm(maskName(c.flavor, c)) : null,
+  // 弾ごとのフレーバー（flavors）があれば、すべての弾のフレーバーの値の配列。無ければ今までどおり flavor の値（空なら null）
+  ft:c => { c._ftk = new Map(ftAll(c).map(f => [f, norm(maskName(f, c))])); const v = [...c._ftk.values()]; return c.flavors ? v : v.length ? v[0] : null; },
   text:c => { const t = norm(maskName(sameText(c, c.text), c)); return chars(t).length >= 12 ? t : null; },  // 同じカード扱いの組は、答えになる一文を除いた本文で比べる（組の本文が一致する）
   spec:c => (c.power == null || !c.civ.length) ? null : civKey(c) + '|' + c.cost + '|' + c.power
 };
@@ -988,15 +1082,21 @@ const FMT_KEY = {
 // (b) 同じツインパクトの両面（_twin で互いにつながる2枚）だけなら、1枚とみなして全員を入れ、s.same（id → 値が重なるカードの一覧）に記録する
 // (c) 同じカード扱いの組（_sameAll が同じ。COLLAB_SAME のときだけ）のカードだけでも、同じく1枚とみなす
 // （どれを出題するかは eligible で1枚に絞る。どれを出しても、その名前で答えれば正解になる組だけ）。単独のカードと別の名前の面が混ざる組や、違う名前のカードと重なる組は外す
+// fn が配列を返すとき（フレーバーの弾ごとの値）は、値のどれか1つでも1枚とみなせればカードを入れる。1枚とみなせた値は s.ok に入れる（出題するフレーバーを選ぶのに使う）。
+// 1枚だけの値があるカードは s.same に入れない（ほかの値で組になっていても、組の代表に絞らない）
 function uniqueIds(fn){
   const m = new Map();
-  for(const c of cards){ const k = fn(c); if(k == null || k === '') continue; const a = m.get(k); a ? a.push(c) : m.set(k, [c]); }
-  const s = new Set(); s.same = new Map();
-  const asOne = a => a.every(c => c._norm === a[0]._norm) || (a.length === 2 && a[0]._twin === a[1] && a[1]._twin === a[0]) || (!!a[0]._sameAll && a.every(c => a[0]._sameAll.includes(c)));
-  for(const a of m.values()){
-    if(a.length === 1) s.add(a[0].id);
-    else if(asOne(a)) for(const c of a){ s.add(c.id); s.same.set(c.id, a); }
+  for(const c of cards){
+    const v = fn(c);
+    for(const k of Array.isArray(v) ? v : [v]){ if(k == null || k === '') continue; const a = m.get(k); if(!a) m.set(k, [c]); else if(a[a.length - 1] !== c) a.push(c); }
   }
+  const s = new Set(), solo = new Set(); s.same = new Map(); s.ok = new Set();
+  const asOne = a => a.every(c => c._norm === a[0]._norm) || (a.length === 2 && a[0]._twin === a[1] && a[1]._twin === a[0]) || (!!a[0]._sameAll && a.every(c => a[0]._sameAll.includes(c)));
+  for(const [k, a] of m){
+    if(a.length === 1){ s.add(a[0].id); solo.add(a[0].id); s.ok.add(k); }
+    else if(asOne(a)){ s.ok.add(k); for(const c of a){ s.add(c.id); if(!s.same.has(c.id)) s.same.set(c.id, a); } }
+  }
+  for(const id of solo) s.same.delete(id);
   return s;
 }
 function customKeyFn(fields){ return c => { const p = []; for(const f of fields){ const v = FIELD[f].get(c); if(v == null || v === '') return null; p.push(v); } return p.join('|'); }; }
@@ -1114,7 +1214,7 @@ for(const k of Object.keys(FIELD_SHOW)) FIELD[k].show = FIELD_SHOW[k];
 // カードデータを読み込み直したときの処理（索引は rebuildCore。画面・遊ぶタブの状態はここで直す。Worker 版の core には入れない）
 /* 内包カードの組（検索の一覧で1行にまとめ、カード詳細で切り替えて見るカード。画面だけで、出題・判定・core には使わない）
    ツインパクトの両面（_twin）と、group 列が同じカードをつなぐ（union-find）。2枚以上なら、組のカード全員の _cg に組のカードの配列（cards の順。組ごとに1つを共有）を入れ、
-   1枚なら null。組が CARD_GROUP_MAX 枚を超えたら（手で作った CSV など）group ではまとめず、ツインパクトの両面だけにする（実データの最大は13枚） */
+   1枚なら null。組が CARD_GROUP_MAX 枚を超えたら（手で作った CSV など）group ではまとめず、ツインパクトの両面だけにする（実データの最大は12枚） */
 const CARD_GROUP_MAX = 32;
 function buildCardGroups(){
   const up = new Map(), byG = new Map(), pos = new Map(cards.map((c, i) => [c, i]));
@@ -1137,6 +1237,7 @@ function rebuild(){
   rebuildCore();
   refIndex();  // カード詳細の本文の《》の索引（refTextHTML）
   buildCardGroups();  // 検索の一覧・カード詳細でまとめるカードの組（_cg）
+  buildSearchIndex();  // 検索の候補・チェックボックスの一覧（SIDX）
   // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
   if(play.ak){ play.ak = null; play.notice = 'カードデータが変わったため、アキネイターを最初からやり直します。'; }
   play.tier = null;
@@ -1195,8 +1296,10 @@ function sameOne(list){
   return list.filter(c => { if(!c._sameOf) return true; if(xs.has(c._sameAll) || seen.has(c._sameAll)) return false; seen.add(c._sameAll); return true; });
 }
 // fields はカスタム形式の項目（既定は一人用の設定。Worker 版の core では呼び出し側が渡す）
-function eligible(fmt, range, fields){
+// sets は出題範囲の収録弾（quizCfg.sets と同じ形。無し・空の配列はすべて）。フレーバーの問題は、範囲の弾に出せるフレーバー（ftOf）があるカードだけ
+function eligible(fmt, range, fields, sets){
   if(fmt === 'num') return sameOne(range);
+  if(fmt === 'ft'){ const S = setsOf(sets); range = range.filter(c => ftOf(c, S).length); }
   const s = fmt === 'custom' ? customUniq(fields) : UNIQ[fmt];
   if(!s.same || !s.same.size) return sameOne(range.filter(c => s.has(c.id)));
   // 1枚とみなした組（s.same）は、範囲にあるもののうち1枚だけ出題する（単独のカードを優先。pickFace と同じ方針）。代表は組ごとに1回だけ決める
@@ -1223,7 +1326,7 @@ function setsNewestFirst(){
 }
 
 /* ===== CSV 読み込み ===== */
-const HEADER_MAP = {id:'id',name:'name','カード名':'name','名前':'name',reading:'reading','読み方':'reading','読み':'reading',type:'type','カードタイプ':'type','タイプ':'type',civ:'civ','文明':'civ',cost:'cost','コスト':'cost',power:'power','パワー':'power',text:'text','カードテキスト':'text','テキスト':'text',rarity:'rarity','レアリティ':'rarity',set:'set','収録弾':'set',flavor:'flavor','フレーバーテキスト':'flavor','フレーバー':'flavor',ft:'flavor',twin_id:'twin_id',aliases:'aliases','別名':'aliases',race:'race','種族':'race',group:'group'};
+const HEADER_MAP = {id:'id',name:'name','カード名':'name','名前':'name',reading:'reading','読み方':'reading','読み':'reading',type:'type','カードタイプ':'type','タイプ':'type',civ:'civ','文明':'civ',cost:'cost','コスト':'cost',power:'power','パワー':'power',text:'text','カードテキスト':'text','テキスト':'text',rarity:'rarity','レアリティ':'rarity',set:'set','収録弾':'set',flavor:'flavor','フレーバーテキスト':'flavor','フレーバー':'flavor',ft:'flavor',twin_id:'twin_id',aliases:'aliases','別名':'aliases',race:'race','種族':'race',group:'group',flavors:'flavors'};
 function toInt(v){ const s = String(v ?? '').normalize('NFKC').replace(/[,\s]/g, ''); if(s === '') return null; if(!/^-?\d+$/.test(s)) return NaN; return parseInt(s, 10); }
 const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
 function importRows(rows){
@@ -1250,6 +1353,20 @@ function decode(buf){
   try{ return new TextDecoder('shift_jis').decode(buf); }catch(e){ return u; }
 }
 /* @core-end */
+/* 検索だけで使う任意の列（convert_to_csv.py が group の後ろに足す keywords・set_dates）。出題・判定・Worker 版の core には使わないので、
+   core の HEADER_MAP・prepCard は変えずに区間の外から足す（FIELD_SHOW と同じやり方）。カードを作るのは prepCardUI（prepCard のあとに足す）。
+   外部入力なので group と同じく長さと件数に上限を設ける。列の無い CSV・保存済みのデータでは空の配列（キーワード能力の候補が空・年のボタンが出ないだけ）
+   keywords：キーワード能力。KW_LEN 文字を超える値は捨て、重複を除いて KW_MAX 個まで
+   set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する */
+Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates'});
+const KW_MAX = 32, KW_LEN = 40, SET_DATES_MAX = 200;
+function prepCardUI(r){
+  const c = prepCard(r);
+  c.keywords = [...new Set(splitList(String(r.keywords ?? '').slice(0, KW_MAX * (KW_LEN + 1) * 2)).filter(x => x.length <= KW_LEN))].slice(0, KW_MAX);
+  const d = splitList(String(r.set_dates ?? '').slice(0, SET_DATES_MAX * 7));
+  c.set_dates = d.length && d.length === c.set.length && d.length <= SET_DATES_MAX && d.every(x => /^[0-9]{6}$/.test(x)) ? d : [];
+  return c;
+}
 async function handleFile(file){ if(CF_API) return; await importCsvText(decode(await file.arrayBuffer()), file.name); }
 // CSV 文字列の取り込み（ファイル選択と、公開データで共通）
 // origin はデータの出所（ORIGIN_LABEL のキー）。quiet のときは、取り込めなかった理由を importReport に出さずに返す（公開データの自動読み込み用）
@@ -1264,10 +1381,10 @@ async function importCsvText(text, label, origin = 'csv', quiet = false, hash = 
   const {out, errs} = importRows(parsed.data);
   if(out.length && host && host.phase !== 'lobby') return fail('大会の進行中はカードデータを入れ替えられません。大会が終わってから読み込んでください。');
   if(!out.length && quiet) return fail('取り込めるカードがありませんでした。');
-  importReport = {file:label, ok:out.length, errs};
+  importReport = {file:label, ok:out.length, errs, origin};  // origin はテスト版で出すかどうかに使う（公開データの結果だけ出す）
   if(out.length){
     // 出所はメモリ上ですぐに切り替える（保存を待つ間に公開データの取得が終わっても、下で importGen を進めるので、その取得結果では上書きしない）
-    cards = out.map(prepCard); dataSource = 'csv'; dataOrigin = origin; pubHash = hash; searchRange = null; session = null; quizView = 'setup';
+    cards = out.map(prepCardUI); dataSource = 'csv'; dataOrigin = origin; pubHash = hash; searchRange = null; session = null; quizView = 'setup';
     if(origin !== 'pub' && (pubState === 'loaded' || pubState === 'same')) pubState = 'local';  // 公開データとは別のデータに入れ替えた（次にページを開いたとき、中身が違えば公開データで上書きする）
     rebuild();
     // 出所は cards より先に消しておき、cards を保存できてから書く（途中で止まったら出所不明になる。公開データは出所に関係なく hash が違えば上書きするので、次に開いたときに公開データで上書きされうる）
@@ -1297,17 +1414,18 @@ async function readLimited(stream, max){
   const out = new Uint8Array(n); let o = 0; for(const p of parts){ out.set(p, o); o += p.length; }
   return out;
 }
-// 読み込んだデータを CSV に戻す（importRows・prepCard に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
+// 読み込んだデータを CSV に戻す（importRows・prepCardUI に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-// 内包カードの組（group）があるカードが1枚でもあれば、末尾に group 列を足す（無ければ今までどおりの14列）
+// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）は、値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors は JSON
+const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors'];
 function cardsToCsv(list){
-  const cell = (c, k) => Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
-  const cols = list.some(c => c.group) ? [...CSV_COLS, 'group'] : CSV_COLS;
+  const cell = (c, k) => k === 'flavors' ? (c.flavors ? JSON.stringify(c.flavors) : '') : Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
+  const cols = [...CSV_COLS, ...CSV_OPT_COLS.filter(k => list.some(c => Array.isArray(c[k]) ? c[k].length : c[k]))];
   return [cols.join(','), ...list.map(c => cols.map(k => csvCell(cell(c, k))).join(','))].join('\r\n') + '\r\n';
 }
 
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
-   中身は取り込んだカードから作り直した14列（内包カードの組があれば group を足した15列）の CSV（cardsToCsv）を gzip したもの。
+   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバーがあれば group・keywords・set_dates・flavors を足す）の CSV（cardsToCsv）を gzip したもの。
    index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開くたびに取得し、手元のデータと中身（hash）が違えば、手元のデータの出所に関係なく取り込んで上書きする。
    取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
    上限は gzip のままならダウンロード20MiB・展開後50MiB（ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
@@ -1410,7 +1528,7 @@ function pubHTML(){
 function pubShow(){ const el = $('#pub-status'); if(el) el.innerHTML = pubHTML(); }
 function pubMakeShow(text, ng){ const m = $('#pub-make-msg'); if(m) m.innerHTML = `<span class="${ng ? 'ng' : 'ok'}">${esc(text)}</span>`; }
 async function makePub(){
-  if(!PUB_AUTO) return;  // 本番などでは公開用ファイルを作らない（ボタンも出さない）
+  if(!PUB_AUTO || DATA_PUB_ONLY) return;  // 本番など・テスト版では公開用ファイルを作らない（ボタンも出さない）
   if(pubMaking) return;
   if(dataSource !== 'csv') return pubMakeShow('いまはサンプルデータなので作れません。', true);
   if(!window.CompressionStream) return pubMakeShow('このブラウザは圧縮（CompressionStream）に対応していないので作れません。新しいブラウザを使ってください。', true);
@@ -1566,7 +1684,7 @@ function lastCfgText(cfg){
 // 写しの設定で出題できる数（setupHTML の total と同じ数え方。写しが無ければ setupHTML の total をそのまま使う）
 function lastCfgTotal(cfg){
   const range = rangeCards(narrowOf(cfg), cfg);
-  return cfg.play !== 'normal' ? range.length : new Set(cfg.formats.flatMap(f => eligible(f, range, cfg.customFields).map(c => c.id))).size;
+  return cfg.play !== 'normal' ? range.length : new Set(cfg.formats.flatMap(f => eligible(f, range, cfg.customFields, cfg.sets).map(c => c.id))).size;
 }
 // total・parts は写しが無いとき（いまの quizCfg を使うとき）の出題できる数と「変更中」の項目
 function lastCfgHTML(total, parts){
@@ -1617,9 +1735,9 @@ const civRangeHTML = () => `<section class="block"><h3>出題範囲</h3>
   </section>`;
 function setupHTML(){
   const range = rangeCards(), theme = quizCfg.play !== 'normal';  // theme はお題練習・n選練習のどちらも
-  const counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
+  const counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range, quizCfg.customFields, quizCfg.sets).length]));
   // お題練習は形式を使わず、出題範囲にカードがあれば始められる（大会のお題の形式と同じ）
-  const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
+  const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range, quizCfg.customFields, quizCfg.sets).map(c => c.id))).size;
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : null;
   const fwFmts = theme ? [] : FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f)), parts = moreParts(fwFmts);
   return `
@@ -1644,10 +1762,10 @@ function weightedPick(list){
 }
 function startQuiz(){
   const range = rangeCards(), pools = {};
-  quizCfg.formats.forEach(f => { const e = eligible(f, range); if(e.length) pools[f] = e; });
+  quizCfg.formats.forEach(f => { const e = eligible(f, range, quizCfg.customFields, quizCfg.sets); if(e.length) pools[f] = e; });
   if(!Object.keys(pools).length) return;
-  // fw は形式の重み、level は上級者・プロモード（開始時の設定）、rangeText は画面の上に出す出題範囲（絞っていなければ空）
-  session = {pools, total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
+  // sets はフレーバーの問題で選ぶ弾（開始時の収録弾の絞り込み）。fw は形式の重み、level は上級者・プロモード（開始時の設定）、rangeText は画面の上に出す出題範囲（絞っていなければ空）
+  session = {pools, total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], sets:[...quizCfg.sets], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
   nextQuestion();
 }
 /* @core-begin */
@@ -1691,20 +1809,24 @@ function makeQ(pools, used, mode, weighted = true, fw = null){
 /* @core-end */
 function nextQuestion(){
   const q = makeQ(session.pools, session.used, session.mode, true, session.fw);
-  q.pub = publicQ(q, session.customFields);
+  q.pub = publicQ(q, session.customFields, session.sets);
   session.q = q; session.idx++; quizView = 'question'; render();
 }
 /* @core-begin */
 function maskName(t, c){
   // 《》で囲まれた読み込み済みカードの名前（覚醒後・リンク先など）も伏せる。名前の一部だけのものは残す
   t = t.replace(/《([^《》]*)》/g, (s, x) => NAME_SET.has(norm(x)) ? '《〇〇》' : s);
-  const m = c.name.match(ARTICLE_RE), last = c.name.trim().split(/\s+/).pop();
-  const words = [c.name, ...[m ? c.name.slice(m[0].length) : '', ...c.aliases, last].filter(w => w.length >= 2)].filter(Boolean);
+  // 冠詞は NFKC でそろえた名前で見る（全角の「ＴＨＥ」・半角の「ｻﾞ」）。伏せるのは元の名前の、冠詞と区切りのあとの部分（NFKC で同じになる位置から切り出す）
+  const nn = c.name.normalize('NFKC'), m = nn.match(ARTICLE_RE), last = c.name.trim().split(/\s+/).pop();
+  let rest = '';
+  if(m){ const r = nn.slice(m[0].length); for(let i = 1; i <= c.name.length; i++) if(c.name.slice(i).normalize('NFKC') === r){ rest = c.name.slice(i); break; } }
+  const words = [c.name, ...[rest, ...c.aliases, last].filter(w => w.length >= 2)].filter(Boolean);
   return words.sort((a, b) => b.length - a.length).reduce((s, w) => s.split(w).join('〇〇'), t);
 }
-function publicQ(q, customFields){
+// sets は出題範囲の収録弾（eligible に渡したものと同じ）。フレーバーの問題は、範囲の弾の出せるフレーバー（ftOf）から選ぶ（2つ以上ならランダム）
+function publicQ(q, customFields, sets){
   const c = q.card, p = {fmt:q.fmt, field:q.field || null, choices:q.choices || null};
-  if(q.fmt === 'ft') p.flavor = maskName(c.flavor, c);
+  if(q.fmt === 'ft'){ const l = ftOf(c, setsOf(sets)); p.flavor = maskName(l.length > 1 ? l[Math.floor(Math.random() * l.length)] : l.length ? l[0] : c.flavor, c); }
   else if(q.fmt === 'text') p.text = maskName(sameText(c, c.text), c);  // 同じカード扱いの組は「（このカードは《X》として扱う）」を伏せる（答えになるため）
   else if(q.fmt === 'spec'){ p.civ = c.civ; p.cost = c.cost; p.power = c.power; }
   else if(q.fmt === 'custom') p.facts = customFields.map(f => ({label:FIELD[f].label, civ:f === 'civ' ? c.civ : null, value:f === 'civ' ? c.civ.join('/') : f === 'set' ? c.set.join('・') : String(FIELD[f].get(c))}));
@@ -1887,42 +2009,261 @@ function sugKey(e){
 }
 
 /* ===== 検索 ===== */
+/* 収録弾の「ND」のまとめ（データ上の収録弾の名前）。出典：公式のお知らせ https://dmps.takaratomy.co.jp/news/16642
+   「【11月24日更新】[New Division]使用可能カードについて」（2026-11-26 のメンテナンスから）。
+   LEGEND OF PLAY'S 2026 は公式では DMPB-08、公式データの series では DMPB-07。DMPB-09（デッキビルダー2026 アークセット）・DMPD-18〜20 はデータに無い。
+   プライズは同名カードが ND の弾にあれば使えるが、再録は1行にまとめてあるので、いずれかの弾が ND なら ND として扱えばそのまま満たす。データに無い弾は無視する */
+const ND_SETS = ['BASIC', '轟破と極弾', '無月と終葬', '極罠と聖剣', 'PRECIOUS IDOL FESTIVAL', '虹帝∞命動', "PLAY'S TWINPACT PROJECT PACK",
+  "LEGEND OF PLAY'S 2026", '極ジョー！ウィル・オブ・ジョーカーズ！！', '究極正義！サッヴァーク・ジャッジメント！！', '極B・A・D！ブランド・ギア・ゴーアップ！！'];
+const SMODE_LABEL = {or:['OR', 'どれかに一致'], and:['AND', 'すべてに一致'], nor:['NOR', 'どれにも一致しない'], nand:['NAND', 'すべてには一致しない']};
+const SCOMBO = {name:{label:'カード名・読み方', ph:'例：るぴ、がると', chips:'nameChips', mode:'nameMode'},
+  kw:{label:'キーワード能力', ph:'例：ぶろ、だぶる', chips:'kwChips', mode:'kwMode'},
+  race:{label:'種族', ph:'例：どらごん', chips:'raceChips', mode:'raceMode'}};
+const SCHECK = {types:'カードタイプ', rarities:'レアリティ', sets:'収録弾'};
+const SSUG_MAX = 20, SSUG_GROUP_MAX = 3, SGROUP_MAX = 1500, SCHIP_MAX = 30, SYEAR_MAX = 30;
+// キーワード能力の索引の上限（主催者から受け取った大きなデータでタブが固まらないように）：異なるキーワード能力は KW_TOTAL_MAX 個まで（超えた分は候補に出さない）、
+// 1語の読みの形（kwKeys）は KW_FORMS_MAX 個まで。実データは155語・1語の形は最大4つ
+const KW_TOTAL_MAX = 2000, KW_FORMS_MAX = 8;
+// 年のボタンの対象から外す弾（司令塔の決定）。プライズは毎月のように出ていて、最小の年（2019年）でまとめると意味が無いため。個別のチェックでは選べる
+const SET_NO_YEAR = ['プライズ'];
+/* キーワード能力の読みの表（記号 → 読み）。「・」と空白は norm で消え、ひらがなとカタカナは norm で同じになる（「ぶろ」→ブロッカー）。
+   S・トリガーは「シールドトリガー」「スーパートリガー」のどちらでも一致する。読み替えは1語につき1種類の記号ずつ（組み合わせは作らない）で、形は KW_FORMS_MAX 個まで */
+const KW_READ = [['W・', ['ダブル']], ['T・', ['トリプル']], ['Q・', ['クアトロ']], ['S・', ['シールド', 'スーパー']], ['G・', ['ジー', 'グレート']]];
+function kwKeys(label){
+  const f = String(label).normalize('NFKC'), forms = [f];
+  for(const [p, alts] of KW_READ) if(f.includes(p)) for(const a of alts) forms.push(f.split(p).join(a));
+  return [...new Set(forms.slice(0, KW_FORMS_MAX).map(norm).filter(Boolean))];
+}
+/* グループ（多くの名前に共通する語）：名前を空白・「・」・記号で区切った語と、語の中のカタカナの連続（2文字以上）。
+   2文字以上で、漢字・かな・英字を含むもの（数字・記号だけの語は除く）。語は緩いキー（mkey）でまとめ、表示は最初に出てきた形 */
+const SWORD_SPLIT_RE = /[\s・=＝゠\-‐‑–—―−~〜!！?？、。,，.:：;；'"’‘“”「」『』《》〈〉【】\[\]()（）☆★♪&＆\/／|｜+＋*＊#＃@＠%％]+/;
+const SWORD_LETTER_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}A-Za-z]/u;
+function groupWords(s){
+  const out = new Map();
+  const add = w => { const k = mkey(w); if(chars(w).length >= 2 && chars(k).length >= 2 && SWORD_LETTER_RE.test(w) && !out.has(k)) out.set(k, w); };
+  for(const w of String(s).normalize('NFKC').split(SWORD_SPLIT_RE)){ add(w); for(const r of w.match(/[ァ-ヺ][ァ-ヺー]+/g) || []) if(r !== w) add(r); }
+  return out;
+}
+// 語 → 出てくる名前の数。min 個以上の名前に出てくる語を、多い順に SGROUP_MAX 個まで（{label, key, n}）
+function groupList(names, min){
+  const cnt = new Map();
+  for(const n of names) for(const [k, w] of groupWords(n)){ const e = cnt.get(k); e ? e.n++ : cnt.set(k, {label:w, key:k, n:1}); }
+  return [...cnt.values()].filter(e => e.n >= min).sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1)).slice(0, SGROUP_MAX);
+}
+/* 検索の候補の索引。カードデータを読み込み直したとき（rebuild）に一度だけ作る（作った cards と違えば作り直す）
+   names：カード名ごとのキー（名前・読み・別名の緩いキー _keys）、races：種族名、kws：キーワード能力（norm で同じものは最初の表記にまとめる）
+   nameGroups・raceGroups：グループ（カード名は3つ以上、種族は2つ以上の名前に出てくる語）、types・rarities・sets：チェックボックスの一覧
+   nd：データにある ND の弾、years：[年, その年が最初の発売の弾の一覧]（set_dates のある弾だけ。SET_NO_YEAR の弾は除く。新しい順） */
+let SIDX = null;
+function buildSearchIndex(){
+  const names = new Map(), races = new Set(), kws = new Map(), setMin = new Map();
+  for(const c of cards){
+    if(c.name){ let e = names.get(c.name); if(!e) names.set(c.name, e = new Set()); for(const k of c._keys) e.add(k); }
+    for(const r of c.race) races.add(r);
+    c._racen = c.race.map(norm);
+    const kw = Array.isArray(c.keywords) ? c.keywords : [];
+    c._kwn = new Set(kw.map(norm));
+    for(const k of kw){ const n = norm(k); if(!n) continue; const e = kws.get(n); if(e) e.n++; else if(kws.size < KW_TOTAL_MAX) kws.set(n, {label:k, keys:kwKeys(k), n:1}); }
+    const ds = Array.isArray(c.set_dates) ? c.set_dates : [];
+    c.set.forEach((s, i) => { const d = Number(ds[i]); if(ds.length === c.set.length && d && (!setMin.has(s) || d < setMin.get(s))) setMin.set(s, d); });
+  }
+  const sets = setsNewestFirst(), byYear = new Map();
+  for(const s of sets){ if(!setMin.has(s) || SET_NO_YEAR.includes(s)) continue; const y = Math.floor(setMin.get(s) / 100), a = byYear.get(y); a ? a.push(s) : byYear.set(y, [s]); }
+  SIDX = {src:cards,
+    names:[...names].map(([label, ks]) => ({label, len:chars(label).length, hay:'\u0001' + [...ks].join('\u0001')})),
+    races:[...races].map(label => ({label, len:chars(label).length, hay:'\u0001' + mkey(label)})),
+    raceSet:races, kwByNorm:new Map([...kws].map(([n, e]) => [n, e.label])),
+    kws:[...kws.values()].map(e => ({label:e.label, n:e.n, hay:'\u0001' + e.keys.join('\u0001')})),
+    nameGroups:groupList(names.keys(), 3), raceGroups:groupList(races, 2),
+    types:uniqVals(c => [c.type]), rarities:uniqVals(c => [c.rarity]), sets,
+    nd:ND_SETS.filter(s => sets.includes(s)), years:[...byYear].sort((a, b) => b[0] - a[0]).slice(0, SYEAR_MAX)};
+  return SIDX;
+}
+const searchIndex = () => SIDX && SIDX.src === cards ? SIDX : buildSearchIndex();
+// 候補：前方一致 → 部分一致の順、同じなら短い名前・名前の順。グループ（gs）は先頭に SSUG_GROUP_MAX 件まで（前方一致 → 部分一致、多い順）
+function suggest(list, gs, q){
+  if(!q) return [];
+  const pre = '\u0001' + q, hit = [];
+  for(const e of list){ if(e.hay.includes(pre)) hit.push([0, e]); else if(e.hay.includes(q)) hit.push([1, e]); }
+  hit.sort((a, b) => a[0] - b[0] || (b[1].n || 0) - (a[1].n || 0) || (a[1].len || 0) - (b[1].len || 0) || (a[1].label < b[1].label ? -1 : a[1].label > b[1].label ? 1 : 0));
+  const g = gs ? [...gs.filter(e => e.key.startsWith(q)), ...gs.filter(e => !e.key.startsWith(q) && e.key.includes(q))].slice(0, SSUG_GROUP_MAX).map(e => ({label:e.label, grp:true})) : [];
+  return [...g, ...hit.slice(0, SSUG_MAX - g.length).map(([, e]) => ({label:e.label, grp:false}))];
+}
+function searchSuggest(f, text){
+  const ix = searchIndex(), t = String(text).slice(0, MAX_ANSWER);
+  if(f === 'kw') return suggest(ix.kws, null, norm(t));
+  return f === 'race' ? suggest(ix.races, ix.raceGroups, mkey(t)) : suggest(ix.names, ix.nameGroups, mkey(t));
+}
+// 打ちかけの文字（絞り込みには使わない。描き直しても残す）と、画面の候補の一覧（f は欄、active は矢印キーで選んでいる位置）
+let sdraft = {name:'', kw:'', race:''}, ssug = {f:'', list:[], active:-1};
+const sOpen = new Set();  // 開いているチェックボックスの一覧（details）。描き直しても開いたままにする
+const sCount = k => search[k].length ? `${search[k].length}つを選択中` : 'すべて';
+function chipsHTML(f){
+  const k = SCOMBO[f].chips;
+  return search[k].map((ch, i) => { const v = f === 'kw' ? ch : ch.v, part = f !== 'kw' && ch.part;
+    return `<span class="schip${part ? ' part' : ''}"><span>${esc(v)}</span>${part ? '<small>を含む</small>' : ''}<button type="button" data-act="schip-del" data-f="${f}" data-i="${i}" aria-label="「${esc(v)}」を外す">×</button></span>`; }).join('');
+}
+const smodeHTML = f => SMODES.map(m => `<button type="button" class="${search[SCOMBO[f].mode] === m ? 'on' : ''}" data-act="smode" data-f="${f}" data-v="${m}" aria-pressed="${search[SCOMBO[f].mode] === m}" title="${SMODE_LABEL[m][1]}">${SMODE_LABEL[m][0]}</button>`).join('');
+function comboHTML(f, note = ''){
+  const x = SCOMBO[f];
+  return `<div class="combo" data-combo="${f}"><div class="combohead"><h3 id="sh-${f}">${x.label}</h3><div class="seg smode" role="group" aria-label="${x.label}の条件の組み合わせ" data-smode="${f}">${smodeHTML(f)}</div></div>
+    <div class="schips" id="schips-${f}">${chipsHTML(f)}</div>
+    <input type="search" id="sq-${f}" data-sq="${f}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ssug-${f}" aria-labelledby="sh-${f}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${MAX_ANSWER}" value="${esc(sdraft[f])}" placeholder="${x.ph}">
+    <ul class="sug ssug" id="ssug-${f}" role="listbox" aria-label="${x.label}の候補" hidden></ul>${note}</div>`;
+}
+function checkListHTML(k, head = ''){
+  const ix = searchIndex(), list = ix[k];
+  return `<details class="setpick" data-sdet="${k}" ${sOpen.has(k) ? 'open' : ''}><summary><span class="snw">${SCHECK[k]}</span><wbr>：<b data-ssum="${k}">${sCount(k)}</b></summary>${head}
+    <div class="setlist">${list.map(v => `<label class="check"><input type="checkbox" data-sck="${k}" value="${esc(v)}" ${search[k].includes(v) ? 'checked' : ''}>${esc(v)}</label>`).join('') || '<p class="note">ありません</p>'}</div></details>`;
+}
+// 収録弾のまとめてチェックするボタン（ND と年ごと）。押すと該当の弾をまとめてオン（すべてオンならまとめてオフ）
+const sbulkSets = v => { const ix = searchIndex(); if(v === 'nd') return ix.nd; const y = ix.years.find(([yy]) => String(yy) === v); return y ? y[1] : []; };
+const sbulkOn = v => { const a = sbulkSets(v); return a.length > 0 && a.every(s => search.sets.includes(s)); };
+function sbulkHTML(){
+  const ix = searchIndex(), bs = [...(ix.nd.length ? [['nd', 'ND']] : []), ...ix.years.map(([y]) => [String(y), `${y}年`])];
+  return bs.length ? `<div class="sbulk" role="group" aria-label="収録弾をまとめて選ぶ">${bs.map(([v, l]) => `<button type="button" class="chip${sbulkOn(v) ? ' on' : ''}" data-act="sbulk" data-v="${esc(v)}" aria-pressed="${sbulkOn(v)}">${esc(l)}</button>`).join('')}</div>` : '';
+}
 function searchHTML(){
-  const opt = (arr, v) => `<option value="">すべて</option>${arr.map(x => `<option ${v === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
+  searchFix(); const ix = searchIndex();
+  ssug = {f:'', list:[], active:-1};  // 描き直すと候補の一覧は閉じる
   return `
-  <h2>カード検索</h2><p class="lead">条件を入れると、その場で絞り込みます。</p>
-  <div class="panel" style="display:grid;gap:12px">
-    <label class="field">カード名・読み方<input type="search" data-s="name" value="${esc(search.name)}" placeholder="例：ガルド、えんが"></label>
+  <h2>カード検索</h2><p class="lead">条件を入れると、その場で絞り込みます。カード名・種族は、候補を選ぶとその名前に一致、Enter で入力した文字を含む条件になります。</p>
+  <div class="panel" style="display:grid;gap:14px">
+    ${comboHTML('name')}
+    ${comboHTML('kw', ix.kws.length ? '' : '<p class="note" style="margin:4px 0 0">このカードデータにはキーワード能力の一覧がありません。</p>')}
     <label class="field">テキスト・フレーバー<input type="search" data-s="text" value="${esc(search.text)}" placeholder="例：ブロッカー -呪文"></label>
-    <label class="field">種族<input type="search" data-s="race" value="${esc(search.race)}" placeholder="例：ドラゴン"></label>
-    <div><h3>文明</h3><div class="chips">${CIVS.map(v => `<button class="chip ${search.civs.includes(v) ? 'on' : ''}" data-act="sciv" data-v="${v}" aria-pressed="${search.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}</div>
+    ${comboHTML('race')}
+    <div><h3>文明</h3><div class="chips">${CIVS.map(v => `<button class="chip ${search.civs.includes(v) ? 'on' : ''}" data-act="sciv" data-v="${v}" aria-pressed="${search.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}<button class="chip ${search.multi ? 'on' : ''}" data-act="smulti" aria-pressed="${search.multi}" title="文明が2つ以上のカード">多色</button></div>
       <div class="seg" style="margin-top:8px">${[['any','いずれかを含む'],['all','すべてを含む'],['mono','単色のみ']].map(([v, l]) => `<button class="${search.civMode === v ? 'on' : ''}" data-act="scivmode" data-v="${v}">${l}</button>`).join('')}</div></div>
-    <div class="grid2">
+    <div class="srow3">
       <label class="field">コスト<span class="rangebox"><input type="number" inputmode="numeric" data-s="cmin" value="${esc(search.cmin)}" placeholder="最小"><span>〜</span><input type="number" inputmode="numeric" data-s="cmax" value="${esc(search.cmax)}" placeholder="最大"></span></label>
       <label class="field">パワー<span class="rangebox"><input type="number" inputmode="numeric" data-s="pmin" value="${esc(search.pmin)}" placeholder="最小"><span>〜</span><input type="number" inputmode="numeric" data-s="pmax" value="${esc(search.pmax)}" placeholder="最大"></span></label>
+      <div class="field">${checkListHTML('rarities')}</div>
     </div>
-    <div class="grid2">
-      <label class="field">カードタイプ<select data-s="type">${opt(uniqVals(c => [c.type]), search.type)}</select></label>
-      <label class="field">レアリティ<select data-s="rarity">${opt(uniqVals(c => [c.rarity]), search.rarity)}</select></label>
-      <label class="field">収録弾<select data-s="set">${opt(uniqVals(c => c.set), search.set)}</select></label>
-      <label class="field">並び順<select data-s="sort">${[['cost','コスト順'],['power','パワーが高い順'],['name','読み方順'],['set','収録弾順']].map(([v, l]) => `<option value="${v}" ${search.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    </div>
+    <div>${checkListHTML('sets', sbulkHTML())}${checkListHTML('types')}</div>
+    <label class="field">並び順<select data-s="sort">${[['cost','コスト順'],['power','パワーが高い順'],['name','読み方順'],['set','収録弾順']].map(([v, l]) => `<option value="${v}" ${search.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button class="btn ghost" data-act="sreset" style="justify-self:start">条件をクリア</button>
   </div>
   <div id="results"></div>`;
 }
+// 候補の一覧を出す（欄の入力のたび）。名前は esc する。キーワード能力はチェックボックス（押しても一覧は開いたまま）
+function ssugShow(f){
+  const ul = document.getElementById('ssug-' + f), el = document.getElementById('sq-' + f);
+  if(!ul || !el) return;
+  if(ssug.f && ssug.f !== f) ssugClose();
+  const list = searchSuggest(f, sdraft[f]);
+  ssug = {f, list, active:-1};
+  if(!list.length){ ssugClose(); return; }
+  ul.innerHTML = list.map((e, i) => f === 'kw'
+    ? `<li role="option" id="ssug-${f}-${i}" aria-selected="false"><label><input type="checkbox" tabindex="-1" data-skw="${i}" ${search.kwChips.includes(e.label) ? 'checked' : ''}>${esc(e.label)}</label></li>`
+    : `<li role="option" id="ssug-${f}-${i}" aria-selected="false" class="${e.grp ? 'grp' : ''}"><button type="button" tabindex="-1" data-act="ssug-pick" data-f="${f}" data-i="${i}">${esc(e.label)}${e.grp ? '<span class="sgrp">グループ</span>' : ''}</button></li>`).join('');
+  ul.hidden = false; el.setAttribute('aria-expanded', 'true'); el.removeAttribute('aria-activedescendant');
+}
+function ssugClose(){
+  if(!ssug.f) return;
+  const ul = document.getElementById('ssug-' + ssug.f), el = document.getElementById('sq-' + ssug.f);
+  if(ul){ ul.hidden = true; ul.innerHTML = ''; }
+  if(el){ el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); }
+  ssug = {f:'', list:[], active:-1};
+}
+// チップの欄と切り替えだけを描き直して、結果を出し直す（入力欄・候補の一覧・details はそのまま）
+function scomboRefresh(f){
+  const box = document.getElementById('schips-' + f); if(box) box.innerHTML = chipsHTML(f);
+  const seg = document.querySelector(`[data-smode="${f}"]`); if(seg) seg.innerHTML = smodeHTML(f);
+  search.limit = 100; updateResults();
+}
+// チェックボックスの一覧（types・rarities・sets）の印・要約・まとめのボタンを今の条件に合わせ、結果を出し直す（details は開いたまま）
+function scheckRefresh(k){
+  document.querySelectorAll(`[data-sck="${k}"]`).forEach(el => { el.checked = search[k].includes(el.value); });
+  const sum = document.querySelector(`[data-ssum="${k}"]`); if(sum) sum.textContent = sCount(k);
+  if(k === 'sets') document.querySelectorAll('[data-act=sbulk]').forEach(b => { const on = sbulkOn(b.dataset.v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  search.limit = 100; updateResults();
+}
+// チップを足す（同じ値・同じ一致の種類は足さない。SCHIP_MAX 個まで）
+function schipAdd(f, v, part){
+  v = String(v ?? '').slice(0, MAX_ANSWER).trim();
+  const a = search[SCOMBO[f].chips];
+  if(!v || a.length >= SCHIP_MAX) return false;
+  if(f === 'kw'){ if(!a.includes(v)) a.push(v); return true; }
+  if(part && !(f === 'race' ? norm(v) : mkey(v))) return false;  // 記号だけの部分一致は足さない
+  if(!a.some(x => x.v === v && x.part === part)) a.push({v, part});
+  return true;
+}
+// 候補を選ぶ：カード名・種族はチップにして入力欄を空にする（グループは部分一致）。キーワード能力はチップを付け外しし、一覧は開いたまま
+function ssugPick(f, i){
+  const e = ssug.f === f ? ssug.list[i] : null; if(!e) return;
+  if(f === 'kw'){
+    const a = search.kwChips, j = a.indexOf(e.label);
+    if(j >= 0) a.splice(j, 1); else schipAdd('kw', e.label);
+    const cb = document.querySelector(`#ssug-kw [data-skw="${i}"]`); if(cb) cb.checked = a.includes(e.label);
+    scomboRefresh('kw'); return;
+  }
+  schipAdd(f, e.label, e.grp);
+  sdraft[f] = ''; const el = document.getElementById('sq-' + f); if(el){ el.value = ''; el.focus({preventScroll:true}); }
+  ssugClose(); scomboRefresh(f);
+}
+// 検索の欄での矢印キー・Enter・Escape。扱ったら true
+function ssugKey(e){
+  const f = e.target && e.target.dataset ? e.target.dataset.sq : undefined;
+  if(!f || !own(SCOMBO, f)) return false;
+  const n = ssug.f === f ? ssug.list.length : 0;
+  if((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n){
+    e.preventDefault();
+    ssug.active = e.key === 'ArrowDown' ? (ssug.active + 1) % n : ssug.active <= 0 ? n - 1 : ssug.active - 1;
+    document.querySelectorAll(`#ssug-${f} li`).forEach((li, i) => { li.classList.toggle('on', i === ssug.active); li.setAttribute('aria-selected', String(i === ssug.active)); });
+    e.target.setAttribute('aria-activedescendant', `ssug-${f}-${ssug.active}`);
+    return true;
+  }
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    if(n && ssug.active >= 0){ ssugPick(f, ssug.active); return true; }
+    if(f !== 'kw' && schipAdd(f, sdraft[f], true)){ sdraft[f] = ''; e.target.value = ''; ssugClose(); scomboRefresh(f); }  // 打った文字を部分一致の条件にする
+    return true;
+  }
+  if(e.key === 'Escape'){ e.preventDefault(); ssugClose(); return true; }
+  return false;
+}
+// チップの条件：カード名の完全一致は名前、部分一致は名前・読み・別名の緩いキー（mkey）。種族の完全一致は種族名、部分一致は norm。キーワード能力は norm で同じもの
+function chipPred(f, ch){
+  if(f === 'kw'){ const k = norm(ch); return c => !!c._kwn && c._kwn.has(k); }
+  if(!ch || typeof ch.v !== 'string') return () => false;
+  if(f === 'race'){ const k = norm(ch.v); return ch.part ? c => (c._racen || c.race.map(norm)).some(x => x.includes(k)) : c => c.race.includes(ch.v); }
+  const k = mkey(ch.v); return ch.part ? c => c._keys.some(x => x.includes(k)) : c => c.name === ch.v;
+}
+// チップの集合に対する OR / AND / NOR / NAND（チップが0個なら絞り込まない）
+function modeOk(mode, preds, c){
+  if(!preds.length) return true;
+  if(mode === 'and') return preds.every(p => p(c));
+  if(mode === 'nor') return !preds.some(p => p(c));
+  if(mode === 'nand') return !preds.every(p => p(c));
+  return preds.some(p => p(c));
+}
+const sArr = v => Array.isArray(v) ? v : [];
+// 条件に無い項目（チップ・チェックボックスの項目が無い以前の形など）は既定で補い、配列・切り替えの値が想定外なら既定に戻す
+function searchFix(){
+  if(!search || typeof search !== 'object') search = searchDef();
+  const d = searchDef();
+  for(const k of Object.keys(d)){
+    if(!Object.prototype.hasOwnProperty.call(search, k)) search[k] = d[k];
+    else if(Array.isArray(d[k]) && !Array.isArray(search[k])) search[k] = d[k];
+  }
+  for(const f of Object.keys(SCOMBO)) if(!SMODES.includes(search[SCOMBO[f].mode])) search[SCOMBO[f].mode] = d[SCOMBO[f].mode];
+  return search;
+}
 function runSearch(){
-  const qn = mkey(search.name), rq = norm(search.race);  // 名前はキー（_keys）と同じ緩いキーで探す
-  const toks = search.text.normalize('NFKC').split(/\s+/).filter(Boolean);
+  searchFix(); searchIndex();  // _kwn・_racen を作る
+  const combos = Object.keys(SCOMBO).map(f => [SMODES.includes(search[SCOMBO[f].mode]) ? search[SCOMBO[f].mode] : 'or', sArr(search[SCOMBO[f].chips]).slice(0, SCHIP_MAX).map(ch => chipPred(f, ch))]);
+  const toks = String(search.text ?? '').normalize('NFKC').split(/\s+/).filter(Boolean);
   const inc = toks.filter(t => !t.startsWith('-')).map(norm).filter(Boolean);
   const exc = toks.filter(t => t.startsWith('-') && t.length > 1).map(t => norm(t.slice(1))).filter(Boolean);
   const num = v => v === '' ? null : Number(v);
   const cmin = num(search.cmin), cmax = num(search.cmax), pmin = num(search.pmin), pmax = num(search.pmax);
+  const types = new Set(sArr(search.types)), rars = new Set(sArr(search.rarities)), sets = new Set(sArr(search.sets));
   let res = cards.filter(c => {
-    if(qn && !c._keys.some(k => k.includes(qn))) return false;
-    if(rq && !c.race.some(x => norm(x).includes(rq))) return false;
+    for(const [mode, preds] of combos) if(!modeOk(mode, preds, c)) return false;
     if(inc.length || exc.length){
-      const hay = norm(c.text + c.flavor + c.type);
+      // フレーバーは弾ごとのフレーバー（flavors）があれば全部の弾を見る（弾の間は norm で消えない \u0000 で区切り、弾をまたいで一致しないようにする）
+      const hay = norm(c.text + (c.flavors ? c.flavors.join('\u0000') : c.flavor) + c.type);
       if(!inc.every(t => hay.includes(t))) return false;
       if(exc.some(t => hay.includes(t))) return false;
     }
@@ -1931,14 +2272,15 @@ function runSearch(){
       if(search.civMode === 'all' && !search.civs.every(x => c.civ.includes(x))) return false;
       if(search.civMode === 'mono' && !(c.civ.length === 1 && search.civs.includes(c.civ[0]))) return false;
     }
+    if(search.multi === true && (c.civ.length < 2 || search.civMode === 'mono')) return false;  // 多色：文明が2つ以上。「単色のみ」と同時なら0件
     if(cmin !== null && c.cost < cmin) return false;
     if(cmax !== null && c.cost > cmax) return false;
     if((pmin !== null || pmax !== null) && c.power == null) return false;
     if(pmin !== null && c.power < pmin) return false;
     if(pmax !== null && c.power > pmax) return false;
-    if(search.type && c.type !== search.type) return false;
-    if(search.rarity && c.rarity !== search.rarity) return false;
-    if(search.set && !c.set.includes(search.set)) return false;
+    if(types.size && !types.has(c.type)) return false;
+    if(rars.size && !rars.has(c.rarity)) return false;
+    if(sets.size && !c.set.some(s => sets.has(s))) return false;
     return true;
   });
   const byReading = (a, b) => (a.reading || a.name).localeCompare(b.reading || b.name, 'ja');
@@ -1955,6 +2297,9 @@ const rowHTML = (c, more = 0) => `<li><button class="cardrow" data-act="detail" 
 let lastResults = [];
 // 検索の一覧の行：同じ組（_cg）のカードは1行にまとめる。組のどれか1枚でも条件に合えば、条件に合ったうち今の並び順で最初のカードを代表にして出す
 const groupRows = list => { const seen = new Set(), out = []; for(const c of list){ if(c._cg){ if(seen.has(c._cg)) continue; seen.add(c._cg); } out.push(c); } return out; };
+// 一覧の見出しの行を固定する位置（画面の上のヘッダーの高さ。出題範囲の行が出ると変わる）。ヘッダーの大きさが変わったときだけ測る（描き直しのたびに測ると遅い）
+const setTopH = () => { const h = $('header.top'); document.documentElement.style.setProperty('--top-h', (h ? h.offsetHeight : 0) + 'px'); };
+{ const h = $('header.top'); if(h && typeof ResizeObserver === 'function') new ResizeObserver(setTopH).observe(h); else window.addEventListener('resize', setTopH); setTopH(); }
 function updateResults(){
   const box = $('#results'); if(!box) return;
   lastResults = runSearch();  // 出題（search-to-quiz）はこれまでどおりカード単位
@@ -1963,7 +2308,7 @@ function updateResults(){
   const unit = rows.length !== n ? '件' : '枚';
   box.innerHTML = `
     <div class="reshead"><b>${rows.length !== n ? `${rows.length}件<small style="font-weight:400;color:var(--sub)">（${n}枚）</small>` : `${n}枚`}</b>${n ? `<button class="btn" data-act="search-to-quiz">この${n}枚で出題</button>` : ''}</div>
-    ${n ? `<ul class="cardlist">${shown.map(c => rowHTML(c, c._cg ? c._cg.length - 1 : 0)).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
+    ${n ? `<div class="cardhead"><span>コスト</span><span>名前</span><span>文明</span><span>パワー</span></div><ul class="cardlist">${shown.map(c => rowHTML(c, c._cg ? c._cg.length - 1 : 0)).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
 }
 
 /* ===== カード詳細 ===== */
@@ -1975,7 +2320,7 @@ function openDetail(id){
   const grp = g && !(g.length === 2 && g.includes(c._twin)) ? `<div class="grpnav"><p class="note" style="margin-bottom:6px">まとめて表示するカード（${esc(g.length)}枚）</p><div class="row">${g.map(x => x === c
     ? `<button class="btn" disabled aria-current="true">${esc(x.name)}</button>`
     : `<button class="btn" data-act="detail" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div></div>` : '';
-  showSheet(`${cardBodyHTML(c, !CF_API)}
+  showSheet(`${cardBodyHTML(c, !CF_API, !CF_API && tab === 'search')}
     ${grp || (twin ? `<p><button class="btn" data-act="detail" data-id="${esc(twin.id)}">もう片面「${esc(twin.name)}」を見る</button></p>` : '')}
     ${c.aliases.length ? `<p class="note">別名：${esc(c.aliases.join('、'))}</p>` : ''}
     <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>
@@ -1985,15 +2330,33 @@ function openDetail(id){
 // c: name・reading・type・cost・text・flavor（文字列）、power（文字列・数値・null）、civ・race・set（文字列の配列）、rarity（無ければ表示しない）
 // refs が true のときだけ、本文の《》をリンクにする（refTextHTML）。refs を渡すのは openDetail だけ（CF 版を除く）。主催者の「カードを見る」も openDetail を通るのでリンクが出る
 // 大会の参加者・CF 版の正解カードはこの端末のカードではないので出さない
-function cardBodyHTML(c, refs = false){
-  const race = Array.isArray(c.race) ? c.race : [];
+// links が true のときだけ、キーワード能力・種族・カードタイプを、検索の条件に足して検索するボタン（slink）にする。渡すのは検索タブから開いた openDetail だけ（CF 版を除く）
+// キーワード能力（keywords。無ければ出さない）は1行で出す。ボタンの data-v は表示の注釈（raceLabel）ではなく元の値
+function cardBodyHTML(c, refs = false, links = false){
+  const race = Array.isArray(c.race) ? c.race : [], kw = Array.isArray(c.keywords) ? c.keywords : [];
+  const link = (k, v, label, what) => links && v ? `<button class="slink" data-act="slink" data-k="${k}" data-v="${esc(v)}" title="${what}「${esc(v)}」を検索の条件に足す">${esc(label)}</button>` : esc(label);
   return `<button class="btn close" data-act="close">閉じる</button>
     <h2>${esc(c.name)}</h2><p class="reading">${esc(c.reading)}</p>
-    <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${esc(c.type)}</span></p>
-    ${race.length ? `<p style="margin-top:-6px">種族：${esc(race.map(raceLabel).join('／'))}</p>` : ''}
+    <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type, 'カードタイプ')}</span></p>
+    ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, raceLabel(r), '種族')).join('／')}</p>` : ''}
+    ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k, 'キーワード能力')).join('、')}</p>` : ''}
     <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div><span class="k">収録弾</span><span class="v">${esc(c.set.join('・')) || '—'}</span></div></div>
     ${c.text ? `<div class="textbox">${refs ? refTextHTML(c) : nl(esc(c.text))}</div>` : ''}
-    ${c.flavor ? `<div class="textbox ft">${nl(esc(c.flavor))}</div>` : ''}`;
+    ${flavorHTML(c)}`;
+}
+// 弾ごとのフレーバー（flavors）が弾によって違えば、違うフレーバーごとの [フレーバー, 弾の名前の配列]（フレーバーの無い弾は入れない）。それ以外は null（flavor だけを使う）
+function flavorGroups(c){
+  const fl = Array.isArray(c.flavors) && Array.isArray(c.set) && c.flavors.length === c.set.length && new Set(c.flavors).size > 1 ? c.flavors : null;
+  if(!fl) return null;
+  const by = new Map();
+  fl.forEach((f, i) => { if(f){ const a = by.get(f); a ? a.push(c.set[i]) : by.set(f, [c.set[i]]); } });
+  return [...by];
+}
+// フレーバーの表示。弾ごとに違えば、違うフレーバーごとに弾の名前を添えてすべて出す（flavorGroups）。それ以外は flavor だけ
+function flavorHTML(c){
+  const g = flavorGroups(c);
+  if(!g) return c.flavor ? `<div class="textbox ft">${nl(esc(c.flavor))}</div>` : '';
+  return g.map(([f, ss]) => `<div class="textbox ft"><span class="ftset">${esc(ss.join('・'))}</span>${nl(esc(f))}</div>`).join('');
 }
 // カード詳細の本文（読み込み済みのカード c）。《X》の X が読み込み済みのカードの名前（norm で一致。NAME_SET・maskName と同じ）なら、そのカードの詳細を開くボタン
 // （名前で見つからなければ別名でも探す。同じ名前のカードが複数なら pickFace と同じく単独のカードを先に選ぶ）。自分の名前（同じ名前のカード・別名を含む）はリンクにしない
@@ -2039,9 +2402,17 @@ function closeDetail(){ $('#sheet').hidden = true; }
    新しい順に並べる。d は日付、items は1項目を短く（2文まで）、プレイヤーに分かる言葉で短く書く。
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
+  {d:'2026-12-17', items:[
+    '再録されたカードは、弾ごとのフレーバーテキストを持つようにしました（フレーバーの問題は、出題範囲の弾のフレーバーで出します）',
+    'データタブを、公開データの取得し直しと設定だけの表示にしました（CSVの読み込み・形式の説明・公開用ファイルの作成をなくしました）',
+    'ティア表のお題とアキネイターの説明を短くしました',
+    '答えで先頭の「ザ・」「The」を省いたときは不正解にしました（設定の「省いても正解にする」をなくしました）',
+    '検索を新しくしました。カード名・キーワード能力・種族は、入力して出てくる候補から選んで条件を重ねられます（OR・AND・NOR・NAND を切り替えられます）',
+    '検索に文明の「多色」と、収録弾を ND や年ごとにまとめて選ぶボタンを追加しました。検索から開いたカードの詳細で、キーワード能力・種族・カードタイプを押すと検索できます']},
   {d:'2026-12-16', items:[
     'カードの詳細で、テキストの中の《カード名》を押すとそのカードを開けるようにしました（名前の一部のときは、その言葉でカード名を検索します）',
-    '検索で、ツインパクトの上下・ゴッドとリンク後・サイキックやドラグハートの表と裏など、つながりのあるカードを1行にまとめました。詳細で組のカードを切り替えて見られます']},
+    '検索で、ツインパクトの上下・ゴッドとリンク後・サイキックやドラグハートの表と裏など、つながりのあるカードを1行にまとめました。詳細で組のカードを切り替えて見られます',
+    'カードの詳細で、まとめて表示するカードのボタンの名前がスマホで縦に折れて読みにくかったのを直しました']},
   {d:'2026-12-15', items:[
     'クイズ・大会・あそぶを「クイズ」タブにまとめました（遊び方はタブの中で選べます）。出題の重みと出題範囲の絞り込みは、ひとりと大会で共通になりました',
     '大会のロビーに「部屋を閉じる」を追加しました。部屋の準備中や接続中にもやめられます']},
@@ -2086,33 +2457,35 @@ function dataHTML(){
   const acc = stats.total ? Math.round(stats.correct / stats.total * 100) : 0;
   const rep = importReport, csvOk = dataSource === 'csv', off = csvOk ? '' : 'disabled';
   // 本番など（PUB_AUTO でない）は、公開データの状態・公開用ファイルを作る UI は出さない
+  // テスト版（DATA_PUB_ONLY）は、カードデータの欄を公開データの状態と取得し直すボタンだけにし、CSV の読み込み・消す・CSVの形式・公開用ファイルを作る UI は出さない
+  // 取り込み結果（importReport）は、テスト版では出所が公開データ（origin が pub）のものだけ出す（CSV・大会での受け取りの結果は出さない）
   const judgeItems = [['th2','△になる一致度','この値以上なら惜しい（△）','2文字以上違っても、この値以上なら惜しい',100],['th3','候補を出す一致度','この値未満なら不正解','正解との一致度がこの値未満なら、候補を出さずに不正解（1文字違いの○や、別カードとの完全一致はこの値に関係なく判定）',100],['margin','候補の差','別カードとの差がこれ未満なら△','2文字以上違う答えで、別カードとの差がこれ未満なら△（△の基準未満なら不正解）',100]];
   return `
   <h2>データと設定</h2><p class="lead">カードデータはこの端末のブラウザにだけ保存されます。</p>
   <section class="block panel">
     <h3>カードデータ</h3>
     <p>いまは<b>${cards.length}枚</b>（${own(SOURCE_LABEL, dataSource) || SOURCE_LABEL.sample}）です。</p>
-    <div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label>${dataSource === 'csv' ? `<button class="btn" data-act="reset-data">${PUB_AUTO ? 'カードデータを消す' : '読み込んだCSVを消す'}</button>` : ''}</div>
-    ${PUB_AUTO && dataSource === 'csv' && dataOrigin === 'pub' ? '<p class="note">いまのデータは公開データです。消しても、次にこのページを開くと公開データを読み込み直します。</p>' : ''}
-    ${PUB_AUTO ? `<p class="note">このページでは、開くたびに公開データ（${esc(PUB_FILE)}）を確かめ、中身が手元のデータと違えば、CSVで読み込んだデータや大会で受け取ったデータも公開データで上書きします。</p>`
+    ${DATA_PUB_ONLY ? '' : `<div class="row"><label class="btn primary" style="cursor:pointer">CSVを読み込む<input type="file" id="csvfile" accept=".csv,.tsv,.txt,text/csv" class="visually-hidden"></label>${dataSource === 'csv' ? `<button class="btn" data-act="reset-data">${PUB_AUTO ? 'カードデータを消す' : '読み込んだCSVを消す'}</button>` : ''}</div>`}
+    ${!DATA_PUB_ONLY && PUB_AUTO && dataSource === 'csv' && dataOrigin === 'pub' ? '<p class="note">いまのデータは公開データです。消しても、次にこのページを開くと公開データを読み込み直します。</p>' : ''}
+    ${DATA_PUB_ONLY ? `<p class="note">このページは開くたびに公開データ（${esc(PUB_FILE)}）を確かめ、中身が手元のデータと違えば読み込みます。</p>`
+      : PUB_AUTO ? `<p class="note">このページでは、開くたびに公開データ（${esc(PUB_FILE)}）を確かめ、中身が手元のデータと違えば、CSVで読み込んだデータや大会で受け取ったデータも公開データで上書きします。</p>`
       : '<p class="note">本番では、大会の開始前（ロビーにいる間）に、主催者からカードデータを受け取れます（参加者はCSVを用意しなくても参加できます）。</p>'}
     ${PUB_AUTO ? `<div id="pub-status" style="margin-top:12px">${pubHTML()}</div>` : ''}
-    ${rep ? (rep.fatal ? `<p class="ng" style="margin-top:12px">${esc(rep.fatal)}</p>` : `
+    ${rep && (!DATA_PUB_ONLY || rep.origin === 'pub') ? (rep.fatal ? `<p class="ng" style="margin-top:12px">${esc(rep.fatal)}</p>` : `
       <p style="margin-top:12px">「${esc(rep.file)}」から<span class="ok">${rep.ok}枚</span>を取り込みました。${rep.errs.length ? `<span class="ng">${rep.errs.length}行</span>は取り込めませんでした。` : ''}${rep.ok ? '' : 'いまのデータはそのままです。'}</p>
       ${rep.note ? `<p class="note">${esc(rep.note)}</p>` : ''}
       ${rep.errs.length ? `<ul class="errlist">${rep.errs.slice(0, 100).map(e => `<li>${e.line}行目 ${esc(e.name)}：${esc(e.problems.join('、'))}</li>`).join('')}</ul>` : ''}`) : ''}
   </section>
-  <section class="block panel">
+  ${DATA_PUB_ONLY ? '' : `<section class="block panel">
     <h3>CSVの形式</h3>
-    ${tipHTML('csvfmt', '1行目を見出し行にして、UTF-8で保存してください。', '見出しは英語名でも「カード名」「読み方」のような日本語でも読めます。多色・再録・複数の種族は「/」で区切り、テキストの改行は「\\n」と書きます。必須はカード名・読み方・コストです。', 'margin:0 0 10px')}
+    ${tipHTML('csvfmt', '1行目を見出し行にして、UTF-8で保存してください。', '見出しは英語名でも「カード名」「読み方」のような日本語でも読めます。多色・再録・複数の種族は「/」で区切り、テキストの改行は「\\n」と書きます。必須はカード名・読み方・コストです。任意の列 group は内包カードの組の ID で、同じ値のカードを検索で1行にまとめます（無くてもかまいません）。', 'margin:0 0 10px')}
     <pre class="tpl">${esc(TEMPLATE)}</pre>
     <button class="btn" data-act="copy-tpl">見出し行と記入例をコピー</button>
-  </section>
+  </section>`}
   <section class="block panel">
     <h3>正誤判定の基準</h3>
     ${judgeItems.map(([k, l, s, d, m]) => `
       <div class="setitem"><label class="setrow"><span>${l}<small>（%）</small></span><input type="number" min="0" max="100" step="5" data-set="${k}" value="${Math.round(settings[k] * m)}"></label>${tipHTML('set-' + k, s, d, 'margin:-4px 0 8px')}</div>`).join('')}
-    <label class="check"><input type="checkbox" data-set="article" ${settings.article ? 'checked' : ''}>先頭の「ザ・」「The」を省いても正解にする</label>
   </section>
   <section class="block panel">
     <h3>成績</h3>
@@ -2121,7 +2494,7 @@ function dataHTML(){
   </section>
   ${fbPageHTML()}
   ${updatesHTML()}
-  ${PUB_AUTO ? `<section class="block panel">
+  ${PUB_AUTO && !DATA_PUB_ONLY ? `<section class="block panel">
     <details id="pubmake" ${pubMakeOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">管理者向け：公開用ファイルを作る</summary><div style="margin-top:12px">
       <p style="font-size:14px">${esc(PUB_FILE)} を自動で読み込むのは、テスト用ページ（/dmps-quiz-test/）だけです。テスト用ページでは、${esc(PUB_FILE)} が置いてあると、ページを開くたびに取得し、中身が手元のデータと違えば、手元のデータ（CSVの読み込み・大会での受け取り・出所が分からないデータを含む）を公開データで上書きします。大会の進行中は読み込まず、クイズ中は終わってから読み込みます。本番ページ（/dmps-quiz/）は ${esc(PUB_FILE)} を読み込みません。本番では、主催者が自分の端末にカードデータを読み込み、大会の開始前（ロビーにいる間）に参加者に渡せます。</p>
       <p class="ng" style="font-size:14px">${esc(PUB_FILE)} は暗号化していないので、公開リポジトリに置くと、ページが読み込まなくても URL を知っている人は誰でもダウンロードできます。本番のリポジトリには置かないでください（ここで作れても、置くのはテスト用ページのリポジトリだけにします）。</p>
@@ -2295,9 +2668,12 @@ function updNext(sel, rem){
 /* 正解発表で送る全員分の結果と正解カードの公開情報。主催者は送る前に、参加者は受け取ったあとに同じ関数で型と長さをそろえる */
 const strList = (a, n, len) => Array.isArray(a) ? a.slice(0, n).map(v => str(v, len)) : [];
 const cleanResult = r => ({name:nameStr(r.name), g:str(r.g, 4), pts:fin(r.pts), input:str(r.input, MAX_ANSWER), msg:str(r.msg, 200), me:r.me === true});
+// 弾ごとのフレーバー（flavors）は、set と同じ数（収録弾は30まで）で、要素がすべて FLAVOR_MAX 文字までの文字列のときだけ。それ以外・無いときは null（flavor だけを表示する）
+const cleanFlavors = (a, set) => Array.isArray(a) && Array.isArray(set) && set.length && set.length <= 30 && a.length === set.length && a.every(x => typeof x === 'string' && x.length <= FLAVOR_MAX) ? a.slice() : null;
 const cleanCard = c => isObj(c) ? {
   name:str(c.name, 200), reading:str(c.reading, 200), type:str(c.type, 50), civ:strList(c.civ, 8, 20), cost:str(c.cost, 10), power:str(c.power, 10),
-  race:strList(c.race, 8, 50), text:str(c.text, 2000), flavor:str(c.flavor, 1000), set:strList(c.set, 30, 100)  // 種族は主催者が注釈（raceLabel。RACE_LABEL_MAX 文字まで）を付けて送る
+  race:strList(c.race, 8, 50), text:str(c.text, 2000), flavor:str(c.flavor, 1000), set:strList(c.set, 30, 100),  // 種族は主催者が注釈（raceLabel。RACE_LABEL_MAX 文字まで）を付けて送る
+  flavors:cleanFlavors(c.flavors, c.set)
 } : null;
 
 /* @core-begin */
@@ -2543,6 +2919,9 @@ function matchTheme(text, theme, ctx = host, used = null){
   };
   const qc = chars(mkey(text)).slice(0, MAX_ANSWER), q = qc.join('');  // 答えとの照合は緩いキー（judgeName と同じ）
   if(!q) return {g:X, msg:'回答なし'};
+  // 先頭の「ザ・」「The」を省いた答え（どれかのカードの _artKeys と同じ）は、部分一致・1文字違いより先に✖︎（有効か・お題に合うかでカードを教えない）
+  // ほかのカードの名前・読み・別名と完全一致するときは、そのカードとして下で判定する
+  if(ART_INDEX.has(q) && !KEY_INDEX.has(q)) return {g:X, msg:'カードが見つからない'};
   // 名前が特に長いカード（LONG_NAME_PARTS）：答えに部分を含めば、そのカードとして扱う（有効なら◎。完全一致と同じ）
   const long = longNameCards(q);
   if(long.length){
@@ -2574,11 +2953,13 @@ function matchTheme(text, theme, ctx = host, used = null){
   const sf = scoreFilter(qc), keep = sf.keep(cand, 0);  // 一致度の索引で、最後の ans になりうるカードだけを比べる（judgeName と同じ。順番・比べ方は元のまま）
   for(const c of cand){ if(keep ? !keep.has(c) : !sf.over(c, best)) continue; const s = cardScore(q, c, best, qc); if(s.score > best){ best = s.score; ans = c; } }
   const r = ans ? judgeName(text, ans, false) : {g:X};
+  if(r.article) return {g:X, msg:'カードが見つからない'};  // 「ザ・」「The」を省いた答え（有効なカードかどうかのヒントを出さない）
   if(r.g === X && r.msg) return r.other && cand.some(c => same(c, r.other)) ? {g:X, msg:'カードを1枚に決められない'} : {g:X, msg:r.msg};  // 有効なカード名はヒントになるので出さない（範囲外の再録が other になっても名前で比べる）
   if(r.g === X){
     // 有効なカードに当たらないときだけ、全カードと1文字違いを見て、無効なカード（出題範囲外・お題に合わない）に決まればそれを伝える
     const byName = new Map();  // 名前のまとまり（_ngrp）ごと。ツインパクトの片面と同じ名前の単独のカードは1つの名前と数える
-    for(const c of sf.few(true)){ if(sf.near(c) && nearCard(qc, c)){ const a = byName.get(c._ngrp); a ? a.push(c) : byName.set(c._ngrp, [c]); if(byName.size > 1) break; } }
+    // 冠詞を省いた形に近いカード（artCloser）は候補にしない（省いた答えで「お題に合わない」などとカードを教えない）
+    for(const c of sf.few(true)){ if(sf.near(c) && nearCard(qc, c) && !artCloser(qc, c)){ const a = byName.get(c._ngrp); a ? a.push(c) : byName.set(c._ngrp, [c]); if(byName.size > 1) break; } }
     if(byName.size > 1) return {g:X, msg:'カードを1枚に決められない'};
     const sm = byName.size ? [...byName.values()][0] : [], card = sm.length ? pickFace(sm, ok, used) : null;
     if(card && !ok(card)) return bad(card);
@@ -2747,7 +3128,7 @@ function practiceSummaryHTML(){
 /* --- 主催者 --- */
 function partyPools(){
   const range = rangeCards(partyNarrow()), pools = {};
-  quizCfg.formats.forEach(f => { const e = eligible(f, range); if(e.length) pools[f] = e; });
+  quizCfg.formats.forEach(f => { const e = eligible(f, range, quizCfg.customFields, quizCfg.sets); if(e.length) pools[f] = e; });
   return pools;
 }
 function createRoom(){
@@ -3093,7 +3474,7 @@ function hostResetPlayers(){
 /* カードデータの受け渡し：主催者が許可したときだけ、ロビー中に join 済みの参加者へ、チャンクに分けて送る
    最後のチャンクまで送った参加者（pid）には、その部屋の間はもう送らない。送り始める回数は、pid ごとと部屋全体の両方に上限がある（中止した分も数える） */
 const DATA_COLS = ['id','name','reading','type','civ','cost','power','text','rarity','set','flavor','twin_id','aliases','race'];
-const DATA_OPT_COLS = ['group'];  // 値のあるカードが1枚でもあるときだけ送る列（内包カードの組）。受け取る側は DATA_COLS と合わせて読む（古い版は読まずに捨てる）
+const DATA_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors'];  // 値のあるカードが1枚でもあるときだけ送る列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー）。受け取る側は DATA_COLS と合わせて読む（古い版は読まずに捨てる）
 const DATA_CHUNK = 16000, DATA_MAX_CHUNK = 16384, DATA_MAX_N = 1000, DATA_MAX_TOTAL = 8000000, DATA_MAX_ROWS = 20000, DATA_MAX_FIELD = 10000;
 const DATA_MAX_SENDS = 3, DATA_ROOM_SENDS = 60, DATA_PID_STARTS = 3, DATA_BUF_MAX = 256 * 1024, DATA_STALL = 20000, DATA_SEND_MS = 120000;
 const DATA_TIMEOUT = 30000, DATA_RECV_MS = 300000;  // 参加者側：チャンクの間隔と、受信全体の締め切り
@@ -3105,6 +3486,8 @@ function dataJSON(){
     const rows = cards.map(c => ({id:c.id, name:c.name, reading:c.reading, type:c.type, civ:c.civ.join('/'), cost:String(c.cost), power:c.power == null ? '' : String(c.power),
       text:c.text, rarity:c.rarity, set:c.set.join('/'), flavor:c.flavor, twin_id:c.twin_id, aliases:c.aliases.join('/'), race:c.race.join('/')}));
     if(cards.some(c => c.group)) rows.forEach((r, i) => { r.group = cards[i].group; });
+    for(const k of DATA_OPT_COLS.filter(k => k !== 'group' && k !== 'flavors')) if(cards.some(c => Array.isArray(c[k]) && c[k].length)) rows.forEach((r, i) => { r[k] = (cards[i][k] || []).join('/'); });  // 配列は「/」区切りの文字列で送る（cleanRow は文字列だけを読む）
+    if(cards.some(c => c.flavors)) rows.forEach((r, i) => { r.flavors = cards[i].flavors ? JSON.stringify(cards[i].flavors) : ''; });  // CSV の flavors 列と同じ JSON
     dataCache = {src:cards, json:JSON.stringify(rows).replace(/[\uD800-\uDFFF]/g, ch => '\\u' + ch.charCodeAt(0).toString(16))};
   }
   return dataCache.json;
@@ -3279,7 +3662,7 @@ function hostStart(){
   } else {
     const pools = partyPools();
     if(!Object.keys(pools).length){ partyError = '出題できる問題がありません。大会の設定で形式や範囲を見直してください。'; render(); return; }
-    host.pools = pools;
+    host.pools = pools; host.sets = [...quizCfg.sets];  // sets はフレーバーの問題で選ぶ弾（開始時の収録弾の絞り込み）
   }
   partyError = ''; setNotice('');
   hostStopNext();
@@ -3326,7 +3709,7 @@ function hostNextQ(){
     }
   } else {
     const q = makeQ(host.pools, host.used, host.cfg.mode, false, host.cfg.fw);  // 形式の重みは部屋の設定（host.cfg.fw。一人用と共通の重みの写し）
-    host.q = q; host.pub = publicQ(q, quizCfg.customFields);
+    host.q = q; host.pub = publicQ(q, quizCfg.customFields, host.sets);
   }
   host.startedAt = Date.now(); host.endsAt = host.startedAt + host.cfg.time * 1000;
   host.phase = 'question'; hostSync();
@@ -3805,7 +4188,7 @@ async function dlFinish(P){
   if(!Array.isArray(rows) || rows.length > DATA_MAX_ROWS){ dlFail(P, `受け取ったデータの形式が正しくないか、${DATA_MAX_ROWS}件を超えています。`); return; }
   const {out, errs} = importRows(rows.map(cleanRow));
   if(!out.length){ dlFail(P, '取り込めるカードがありませんでした。'); return; }  // 0件のときは報告を残さない
-  importReport = {file:'主催者から受け取ったデータ', ok:out.length, errs, note:'次にこのページ（?room なし）を開いたときから使われます。'};
+  importReport = {file:'主催者から受け取ったデータ', ok:out.length, errs, origin:'recv', note:'次にこのページ（?room なし）を開いたときから使われます。'};
   // 保存の成否は cards の保存で判定する（source・origin は補助の印。origin は cards より先に消し、保存できてから書く）
   await store.del('origin'); await store.del('pubHash');
   if(!await store.set('cards', out)){ dlFail(P, 'この端末のブラウザに保存できませんでした。'); return; }
@@ -4007,7 +4390,7 @@ function hostCfgHTML(cfg){
     if(!cfMeta) return partyGameHTML(cfg) + partyOptsHTML(cfg);
     return `${partyGameHTML(cfg)}${theme ? cfThemeRangeHTML('お題') : cfFmtPickHTML(null) + cfCivHTML()}${partyOptsHTML(cfg)}${theme ? '' : cfMoreHTML(cfFws())}`;
   }
-  const range = rangeCards(), counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range).length]));
+  const range = rangeCards(), counts = Object.fromEntries(FORMATS.map(f => [f[0], eligible(f[0], range, quizCfg.customFields, quizCfg.sets).length]));
   const fwFmts = theme ? [] : FORMATS.map(f => f[0]).filter(f => quizCfg.formats.includes(f));
   return `${partyGameHTML(cfg)}${theme ? '' : fmtPickHTML(counts, null)}${civRangeHTML()}${partyOptsHTML(cfg)}${moreHTML(`${fwFmts.length > 1 ? fwHTML(quizCfg.fw, fwFmts, 'q') : ''}
     ${setPickHTML(setsNewestFirst(), 'data-qset')}
@@ -4027,7 +4410,7 @@ function partySetupHTML(){
   if(quizMode === 'join') return `${head}${joinHTML()}`;
   if(CF_API) return cfPartySetupHTML(head);  // CF 版の「部屋を作る」（出せるかは開始時に API が決める）
   const theme = THEME_GAMES.includes(gameOf(partyCfg)), range = rangeCards();
-  const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range).map(c => c.id))).size;
+  const total = theme ? range.length : new Set(quizCfg.formats.flatMap(f => eligible(f, range, quizCfg.customFields, quizCfg.sets).map(c => c.id))).size;
   return `${head}${hostCfgHTML({...partyCfg, ...sharedCfg()})}
   <p class="note">参加者にカードデータを渡すかは、部屋を作ったあとのロビーで選びます。</p>
   ${startBarHTML(`<button class="btn primary big" data-act="host-create" ${total ? '' : 'disabled'}>部屋を作る</button>
@@ -4101,7 +4484,7 @@ async function tierCopy(){
 }
 function tierHTML(){
   const n = rangeGroups().length, t = play.tier;
-  return `<p class="lead">みんなでティア表！ゲーム用のお題です。出題範囲（「ひとりで」の設定で変更）の${esc(n)}枚から、異なるカードを${TIER_N}枚ランダムに出します（再録・ツインパクトは1枚）。ゲーム本体はありません。</p>
+  return `<p class="lead">ティア表ゲームのお題を${TIER_N}枚引きます（出題範囲の${esc(n)}枚から）。</p>
   <button class="btn primary big" data-act="tier-draw" ${n ? '' : 'disabled'}>${t ? '引き直す' : `${TIER_N}枚引く`}</button>
   ${n ? '' : '<p class="note">出題範囲にカードがありません。「ひとりで」の設定で範囲を広げてください。</p>'}
   ${t ? `${play.tierShort ? `<p class="ng">出題範囲のカードが${TIER_N}枚より少ないため、${esc(t.length)}枚だけ出しました。</p>` : ''}
@@ -4246,7 +4629,7 @@ function akHumanHTML(ak){
 function akHTML(){
   const n = rangeGroups().length;
   return `<div class="seg" style="margin-bottom:12px">${[['app','アプリが当てる'],['human','人が当てる']].map(([v, l]) => `<button class="${play.akMode === v ? 'on' : ''}" data-act="ak-mode" data-v="${v}">${l}</button>`).join('')}</div>
-    <p class="lead">${play.akMode === 'app' ? 'カードを1枚思い浮かべてください。アプリが「はい／いいえ／わからない」で答えられる質問をして当てます。' : 'アプリが秘密のカードを1枚選びます。質問を選んで「はい／いいえ」を聞き、カード名で当ててください。'}質問は文明・コスト・パワー・タイプ・種族・テキストの言葉・レアリティ・ツインパクトかで、収録弾は使いません。ツインパクトは、どちらかの面が当てはまれば「はい」です。対象は出題範囲（「ひとりで」の設定で変更）の${esc(n)}枚です（再録・ツインパクトは1枚）。</p>
+    <p class="lead">${play.akMode === 'app' ? 'カードを1枚思い浮かべてください。アプリが質問して当てます。ツインパクトはどちらかの面で答えてください。' : 'アプリが選んだカードを、質問して当ててください。'}（出題範囲の${esc(n)}枚から）</p>
     ${play.ak && play.ak.mode === play.akMode ? (play.akMode === 'app' ? akAppHTML(play.ak) : akHumanHTML(play.ak))
       : `<button class="btn primary big" data-act="ak-start" ${n ? '' : 'disabled'}>はじめる</button>${n ? '' : '<p class="note">出題範囲にカードがありません。「ひとりで」の設定で範囲を広げてください。</p>'}`}`;
 }
@@ -5160,6 +5543,8 @@ function siteOf(pathname, hostname, protocol){
   return m && !(!m[2] && m[1].includes('.')) && m[1].toLowerCase() === 'dmps-quiz' ? 'prod' : 'other';
 }
 const FB_SITE = siteOf(location.pathname, location.hostname, location.protocol);
+// テスト版ではデータタブを公開データの取得し直しと設定だけにする（CSV の読み込み・消す・CSVの形式・公開用ファイルを作る は出さず、押されても何もしない）。開発・本番は今までどおり
+const DATA_PUB_ONLY = FB_SITE === 'test';
 // CF 版（一時停止中）と本番（当面はテスト版だけ。テスト版と本番は同じオリジンなので、受付 Worker の側では区別できない）では、ボタンも要望画面も出さない
 const FB_ON = !CF_API && FB_SITE !== 'prod';
 // 文字数（code point）で切る
@@ -5212,12 +5597,14 @@ function fbSoloData(){
   }
   return {mode:'normal', conditions:cond.join('\n'), question:lines.join('\n')};
 }
+// 報告のフレーバーの行。弾ごとに違えば「弾の名前：フレーバー」を並べる（flavorGroups と同じまとめ方）。それ以外は flavor だけ
+const fbFlavorLines = c => { const g = flavorGroups(c); return g ? [`フレーバー：\n${g.map(([f, ss]) => `${ss.join('・')}：${f}`).join('\n')}`] : c.flavor ? [`フレーバー：\n${c.flavor}`] : []; };
 // カードリスト：カードの情報（名前・id・収録弾・文明・コスト・種族など）
 function fbCardData(c){
   const race = Array.isArray(c.race) ? c.race : [];
   const lines = [`名前：${c.name}`, `読み：${c.reading}`, `id：${c.id}`, `収録弾：${c.set.join('・')}`, `文明：${c.civ.join('/')}`, `コスト：${c.cost}`,
     `パワー：${c.power == null || c.power === '' ? '—' : c.power}`, `カードタイプ：${c.type}`, ...(race.length ? [`種族：${race.map(raceLabel).join('／')}`] : []),
-    ...(c.rarity ? [`レアリティ：${c.rarity}`] : []), ...(c.text ? [`テキスト：\n${c.text}`] : []), ...(c.flavor ? [`フレーバー：\n${c.flavor}`] : [])];
+    ...(c.rarity ? [`レアリティ：${c.rarity}`] : []), ...(c.text ? [`テキスト：\n${c.text}`] : []), ...fbFlavorLines(c)];
   return {mode:'', conditions:'画面：カードリスト', question:lines.join('\n')};
 }
 // 大会の主催者：今の問題（問題中・正解発表）。正解発表では正解のカード名と id も入れる
@@ -5512,6 +5899,7 @@ document.addEventListener('click', e => {
     tab = tb.dataset.tab; render(); window.scrollTo(0, 0); return;
   }
   if(e.target.id === 'sheet'){ closeDetail(); return; }
+  if(ssug.f && !e.target.closest('.combo')) ssugClose();  // 検索の候補の一覧は、欄の外を押したら閉じる
   const t = e.target.closest('[data-act]'); if(!t) return;
   const v = t.dataset.v, act = t.dataset.act;
   if(CF_API && cfAct(act, t)) return;  // CF 版の操作（cf- と、お題練習の pr- など。設定の変更は下の通常版の処理を使う）
@@ -5547,26 +5935,41 @@ document.addEventListener('click', e => {
     case 'close': closeDetail(); break;
     case 'sciv': toggle(search.civs, v); search.limit = 100; render(); break;
     case 'scivmode': search.civMode = v; render(); break;
-    case 'sreset': search = {name:'', text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:'cost', limit:100}; render(); break;
+    case 'smulti': search.multi = !search.multi; search.limit = 100; render(); break;
+    case 'sreset': search = searchDef(); sdraft = {name:'', kw:'', race:''}; render(); break;
+    // 検索のカード名・キーワード能力・種族：切り替え（OR など）・チップを外す・候補を選ぶ（欄と値は許可リストで確かめる）
+    case 'smode': { const f = t.dataset.f; if(own(SCOMBO, f) && SMODES.includes(v)){ search[SCOMBO[f].mode] = v; scomboRefresh(f); } } break;
+    case 'schip-del': { const f = t.dataset.f, i = Number(t.dataset.i); if(own(SCOMBO, f) && Number.isInteger(i) && i >= 0){ search[SCOMBO[f].chips].splice(i, 1); scomboRefresh(f); if(ssug.f === 'kw' && f === 'kw') ssugShow('kw'); } } break;
+    case 'ssug-pick': { const f = t.dataset.f; if(own(SCOMBO, f)) ssugPick(f, Number(t.dataset.i)); } break;
+    // 収録弾をまとめて選ぶ（ND・年ごと）：すべてオンならまとめてオフ、そうでなければまとめてオン。チェックボックスと要約はその場で直す（details は開いたまま）
+    case 'sbulk': { const a = sbulkSets(v); if(!a.length) break; const on = !sbulkOn(v);
+      search.sets = on ? [...new Set([...search.sets, ...a])] : search.sets.filter(x => !a.includes(x)); scheckRefresh('sets'); } break;
+    // 検索タブから開いたカード詳細のキーワード能力・種族・カードタイプ：詳細を閉じて、その条件を足して検索する（ほかの条件と切り替えは今のまま）。値は今のデータの一覧にあるものだけ
+    case 'slink': { if(CF_API || typeof v !== 'string' || !v) break; const k = t.dataset.k, ix = searchIndex(); searchFix();
+      if(k === 'kw'){ const lab = ix.kwByNorm.get(norm(v)); if(!lab) break; schipAdd('kw', lab); }
+      else if(k === 'race'){ if(!ix.raceSet.has(v)) break; schipAdd('race', v, false); }
+      else if(k === 'type'){ if(!ix.types.includes(v)) break; if(!search.types.includes(v)) search.types.push(v); }
+      else break;
+      search.limit = 100; closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); } break;
     // カード詳細の本文の《X》（読み込み済みのカードの名前と一致しないもの）：検索タブに移り、ほかの条件をクリアして名前に X を含むカードを検索する（並び順は今のまま）
     // タブの切り替えはナビのボタンと同じ（お題練習の途中なら、そのお題を終える）。CF 版は検索タブが無いので何もしない
     case 'sref': if(CF_API || typeof v !== 'string' || !v) break;
       if(tab === 'quiz' && quizView === 'tquestion') closePracticeTheme();
-      search = {name:v, text:'', race:'', civs:[], civMode:'any', cmin:'', cmax:'', pmin:'', pmax:'', type:'', rarity:'', set:'', sort:search.sort, limit:100};
+      search = searchDef(search.sort); sdraft = {name:'', kw:'', race:''}; schipAdd('name', v, true);  // 名前に X を含む（部分一致のチップ1つ）
       closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); break;
     case 'more': search.limit += 100; updateResults(); break;
     case 'qsets-all': quizCfg.sets = []; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;  // すべて選ぶのは「すべて」（空の配列）と同じ
     case 'qsets-none': quizCfg.sets = [SETS_NONE]; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;
     case 'search-to-quiz': searchRange = new Set(lastResults.map(c => c.id)); quizCfg.civs = []; quizCfg.sets = []; saveCfg(); tab = 'quiz'; quizView = 'setup'; if(quizMode === 'join' && !player) quizMode = 'solo'; render(); window.scrollTo(0, 0); break;  // 検索結果の範囲はひとり・部屋を作る・ほかの遊びで使う
     case 'reset-data':
-      if(CF_API) break;  // CF 版はサンプルも入れない（cards は空のまま）
+      if(CF_API || DATA_PUB_ONLY) break;  // CF 版はサンプルも入れない（cards は空のまま）。テスト版はボタンを出さず、押されても何もしない
       if(host && host.phase !== 'lobby'){ importReport = {fatal:'大会の進行中はカードデータを入れ替えられません。大会が終わってから元に戻してください。'}; render(); break; }
       // メモリは await の前にそろえる（消している途中に始まった取り込み・公開データの取得と食い違わないように）。保存の削除はそのあと
-      importGen++; dataOrigin = null; pubHash = null; pubState = PUB_AUTO ? 'idle' : 'off'; pubPending = false; cards = SAMPLE.map(prepCard); dataSource = 'sample'; searchRange = null; session = null; quizView = 'setup'; importReport = null; rebuild(); if(host){ host.share = false; hostSync(); } render();
+      importGen++; dataOrigin = null; pubHash = null; pubState = PUB_AUTO ? 'idle' : 'off'; pubPending = false; cards = SAMPLE.map(prepCardUI); dataSource = 'sample'; searchRange = null; session = null; quizView = 'setup'; importReport = null; rebuild(); if(host){ host.share = false; hostSync(); } render();
       (async () => { await store.del('cards'); await store.del('origin'); await store.del('pubHash'); })(); break;
-    case 'pub-make': if(PUB_AUTO) makePub(); break;  // 本番などではボタンを出さず、押されても何もしない
+    case 'pub-make': if(PUB_AUTO && !DATA_PUB_ONLY) makePub(); break;  // 本番など・テスト版ではボタンを出さず、押されても何もしない
     case 'pub-refetch': pubRun(); break;
-    case 'copy-tpl': (async () => { try{ await navigator.clipboard.writeText(TEMPLATE); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした。上の枠から選択してください'; } })(); break;
+    case 'copy-tpl': if(DATA_PUB_ONLY) break; (async () => { try{ await navigator.clipboard.writeText(TEMPLATE); t.textContent = 'コピーしました'; }catch(err){ t.textContent = 'コピーできませんでした。上の枠から選択してください'; } })(); break;
     case 'pcfg': { if(v === '' || v === undefined) break; const k = t.dataset.k, val = k === 'mode' || k === 'game' ? v : Number(v); if(k === 'game' && !own(GAMES, val)) break; if(k === 'teams' && !TEAM_COUNTS.includes(val)) break; if(k === 'count' && !PARTY_COUNTS.includes(val)) break; if(k === 'time' && !PARTY_TIMES.includes(val)) break; if(k === 'mode' && val !== 'free' && val !== 'choice') break; if(!['game', 'teams', 'count', 'time', 'mode'].includes(k)) break; partyCfg[k] = val; saveJSON('dmpq-party', partyCfg); if(host && host.phase === 'lobby'){ host.cfg[k] = val; if(k === 'teams'){ teamClamp(); hostSync(); } } render(); } break;
     // 出題範囲を絞る：< > のボタン（キーと向きは許可リストで確かめる）。一人用と大会で共通（quizCfg。ロビー中なら部屋の設定にも入れて参加者に送る）
     case 'qnarrow': { const k = t.dataset.k; if(NARROW_KEYS.includes(k) && (v === '1' || v === '-1')){ quizCfg[k] = narrowStep(k, quizCfg[k], Number(v)); saveCfg(); hostShareCfg(); keepScroll('.setlist', render); } } break;
@@ -5625,6 +6028,9 @@ document.addEventListener('input', e => {
   if(FRAMED) return;
   const k = e.target.dataset && e.target.dataset.s;
   if(k){ search[k] = e.target.value; search.limit = 100; updateResults(); return; }
+  // 検索のカード名・キーワード能力・種族の入力：候補を出すだけで、絞り込みには使わない
+  const sq = e.target.dataset && e.target.dataset.sq;
+  if(sq && own(SCOMBO, sq)){ sdraft[sq] = String(e.target.value).slice(0, MAX_ANSWER); ssugShow(sq); return; }
   // 要望画面の記入欄は、データタブを描き直しても消えないようにメモリに持つ
   if(e.target.id === 'fb-req'){ fbReq.body = e.target.value; return; }
   if(e.target.dataset && e.target.dataset.fbs){ fbReq.drafts[e.target.dataset.fbs] = e.target.value; return; }
@@ -5634,6 +6040,11 @@ document.addEventListener('change', e => {
   if(FRAMED) return;
   const el = e.target;
   if(el.dataset.s){ search[el.dataset.s] = el.value; updateResults(); return; }
+  // 検索のキーワード能力の候補のチェックボックス（候補の番号で引く）
+  if(el.dataset.skw !== undefined){ ssugPick('kw', Number(el.dataset.skw)); return; }
+  // 検索のカードタイプ・レアリティ・収録弾のチェックボックス（値は今のデータの一覧にあるものだけ）
+  if(el.dataset.sck !== undefined){ const k = el.dataset.sck; if(!own(SCHECK, k) || !searchIndex()[k].includes(el.value)) return;
+    search[k] = search[k].filter(x => x !== el.value); if(el.checked) search[k].push(el.value); scheckRefresh(k); return; }
   // アキネイター（人が当てる）：質問の種類は許可リストで確かめる
   if(el.hasAttribute && el.hasAttribute('data-ak-kind')){ if(play.ak && play.ak.mode === 'human' && own(AK_KIND_LABEL, el.value)){ play.ak.kind = el.value; render(); } return; }
   if(el.hasAttribute && el.hasAttribute('data-ak-left')){ if(play.ak && play.ak.mode === 'human'){ play.ak.showLeft = el.checked; render(); } return; }
@@ -5655,7 +6066,7 @@ document.addEventListener('change', e => {
     quizCfg.sets = all.length && all.every(x => cur.includes(x)) ? [] : cur.length ? cur : [SETS_NONE];
     saveCfg(); setPickOpen = true; keepScroll('.setlist', render); return;
   }
-  if(el.id === 'csvfile' && el.files[0]){ handleFile(el.files[0]); return; }
+  if(el.id === 'csvfile' && el.files[0]){ if(!DATA_PUB_ONLY) handleFile(el.files[0]); return; }  // テスト版は CSV を読み込まない
   if(el.hasAttribute && el.hasAttribute('data-pshare')){ if(host && host.phase === 'lobby'){ host.share = el.checked && dataSource === 'csv'; hostSync(); } return; }
   // 出題範囲を絞る（チェックボックス。キーは許可リストで確かめる）
   // 一人用と大会で共通（ロビー中なら部屋の設定にも入れて参加者に送る）
@@ -5687,18 +6098,19 @@ document.addEventListener('change', e => {
     if(host && host.phase === 'lobby'){ host.cfg.beg = el.checked; if(!el.checked) for(const p of host.players.values()) p.beginner = false; hostSync(); } return; }
   if(el.dataset.set){
     const k = el.dataset.set;
-    if(k === 'article') settings.article = el.checked;
-    else { const n = Number(el.value); if(!Number.isNaN(n)) settings[k] = Math.min(100, Math.max(0, n)) / 100; }
+    const n = Number(el.value); if(!Number.isNaN(n)) settings[k] = Math.min(100, Math.max(0, n)) / 100;
     saveJSON('dmpq-settings', settings); cards.forEach(buildKeys); buildPartIndex();
   }
 });
 // 収録弾の一覧・除外・ロビーの大会の設定・公開用ファイル作成・更新履歴・詳しい設定・「？」の説明の開閉を覚えておく（toggle は伝わらないので capture で受ける）
 document.addEventListener('toggle', e => { if(e.target && e.target.id === 'setpick') setPickOpen = e.target.open; if(e.target && e.target.id === 'kickpick') kickPickOpen = e.target.open; if(e.target && e.target.id === 'lobbycfg') lobbyCfgOpen = e.target.open; if(e.target && e.target.id === 'pubmake') pubMakeOpen = e.target.open; if(e.target && e.target.id === 'updates') updOpen = e.target.open; if(e.target && e.target.id === 'qmore') moreOpen = e.target.open;
+  const sd = e.target && e.target.dataset ? e.target.dataset.sdet : undefined; if(sd !== undefined){ if(e.target.open) sOpen.add(sd); else sOpen.delete(sd); }  // 検索のチェックボックスの一覧
   const k = e.target && e.target.dataset ? e.target.dataset.tip : undefined; if(k !== undefined){ if(e.target.open) tipOpen.add(k); else tipOpen.delete(k); } }, true);
 document.addEventListener('keydown', e => {
   if(FRAMED) return;
   if(e.isComposing || e.keyCode === 229) return;
   if(sugKey(e)) return;  // 初心者モードの候補（矢印キー・Enter・Escape）
+  if(ssugKey(e)) return;  // 検索の候補（矢印キー・Enter・Escape）
   if(e.key === 'Escape' && !$('#sheet').hidden){ closeDetail(); return; }
   if(e.key !== 'Enter') return;
   if(CF_API && e.target.id === 'cf-answer'){ e.preventDefault(); cfSubmit(e.target.value); return; }
@@ -5724,12 +6136,12 @@ document.addEventListener('keydown', e => {
   await store.open();
   const saved = playerMode ? null : await store.get('cards');
   if(saved && saved.length){
-    cards = saved.map(prepCard); dataSource = 'csv';
+    cards = saved.map(prepCardUI); dataSource = 'csv';
     const o = await store.get('origin'), h = await store.get('pubHash');
     dataOrigin = typeof o === 'string' && own(ORIGIN_LABEL, o) ? o : null;  // 知らない値は出所不明（公開データの上書きは出所に関係なく hash の違いで決める。見送るのは大会中・クイズ中・取得中の importGen の変化だけ）
     pubHash = typeof h === 'string' ? h : null;
   }
-  else { cards = SAMPLE.map(prepCard); dataSource = 'sample'; }
+  else { cards = SAMPLE.map(prepCardUI); dataSource = 'sample'; }
   rebuild();
   if(playerMode) $('#meta').textContent = `部屋 ${roomParam}`;
   render();
