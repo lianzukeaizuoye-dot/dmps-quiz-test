@@ -288,18 +288,21 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .sheet .close{float:right}
 .sheet h2{font-size:22px;margin-right:60px}
 .sheet .reading{color:var(--sub);font-size:14px;margin-bottom:10px}
-.statsgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.statsgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
 .statsgrid div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center}
 .statsgrid .k{display:block;font-size:11.5px;color:var(--sub);font-weight:700}
 .statsgrid .v{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.statsgrid .wide{grid-column:1/-1}  /* 収録弾はコスト・パワー・レアリティの下の行で横幅いっぱい */
 .textbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
 .textbox.ft{font-style:italic;color:var(--sub)}
 .textbox.ft .ftset{display:block;font-style:normal;font-size:12px}
 /* カード詳細の、まとめて表示するカード（内包カードの組）の切り替え。名前が縦に折れないよう最小幅を持たせて折り返す */
 .grpnav .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .grpnav .btn[aria-current="true"]{background:var(--primary-soft);opacity:1}
-/* カード詳細の本文の《》（ほかのカードへのリンク・名前の検索） */
+/* カード詳細のリンク。reflink：本文の《》（ほかのカードへのリンク・名前の検索）は青字＋下線
+   slink：検索の条件に足すリンク（キーワード能力・種族・カードタイプ。本文に埋め込んだものも含む）は本文と同じ文字色の太字＋下線（font:inherit より後に置く） */
 .reflink,.slink{appearance:none;display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:var(--primary);text-decoration:underline;text-underline-offset:2px;cursor:pointer;overflow-wrap:anywhere}
+.slink{color:inherit;font-weight:700}
 
 /* data */
 pre.tpl{background:var(--surface2);border-radius:8px;padding:10px 12px;font-size:12px;overflow-x:auto;white-space:pre;margin:0 0 10px}
@@ -2331,17 +2334,22 @@ function openDetail(id){
 // refs が true のときだけ、本文の《》をリンクにする（refTextHTML）。refs を渡すのは openDetail だけ（CF 版を除く）。主催者の「カードを見る」も openDetail を通るのでリンクが出る
 // 大会の参加者・CF 版の正解カードはこの端末のカードではないので出さない
 // links が true のときだけ、キーワード能力・種族・カードタイプを、検索の条件に足して検索するボタン（slink）にする。渡すのは検索タブから開いた openDetail だけ（CF 版を除く）
-// キーワード能力（keywords。無ければ出さない）は1行で出す。ボタンの data-v は表示の注釈（raceLabel）ではなく元の値
+// links が true のときは、種族は注釈（raceLabel）なしの元の名前で出し、本文（refs も true のとき）に現れるキーワード能力・種族名も本文の中の slink にする（refTextHTML）
+// キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない）。ボタンの data-v は元の値
+// カードタイプが「ゴッド」（GOD_CARD。召喚するゴッド・クリーチャーを選ぶカード）は、keywords に選べるクリーチャーの能力がまとめて入っているので、links に関係なく「キーワード能力：」の行を出さない（本文への埋め込みはほかのカードと同じ）
+// コスト・パワー・レアリティ（無ければ出さない）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
 function cardBodyHTML(c, refs = false, links = false){
-  const race = Array.isArray(c.race) ? c.race : [], kw = Array.isArray(c.keywords) ? c.keywords : [];
-  const link = (k, v, label, what) => links && v ? `<button class="slink" data-act="slink" data-k="${k}" data-v="${esc(v)}" title="${what}「${esc(v)}」を検索の条件に足す">${esc(label)}</button>` : esc(label);
+  const race = Array.isArray(c.race) ? c.race : [], kwHit = new Set();
+  const link = (k, v, label, what) => links && v ? slinkHTML(k, v, label, what) : esc(label);
+  const text = c.text ? (refs ? refTextHTML(c, links, kwHit) : nl(esc(c.text))) : '';  // 先に本文を作り、本文の中でリンクにしたキーワード能力（kwHit）を行から除く
+  const kw = c.type === GOD_CARD ? [] : (Array.isArray(c.keywords) ? c.keywords : []).filter(k => !kwHit.has(k));
   return `<button class="btn close" data-act="close">閉じる</button>
     <h2>${esc(c.name)}</h2><p class="reading">${esc(c.reading)}</p>
     <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type, 'カードタイプ')}</span></p>
-    ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, raceLabel(r), '種族')).join('／')}</p>` : ''}
+    ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r), '種族')).join('／')}</p>` : ''}
     ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k, 'キーワード能力')).join('、')}</p>` : ''}
-    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div><span class="k">収録弾</span><span class="v">${esc(c.set.join('・')) || '—'}</span></div></div>
-    ${c.text ? `<div class="textbox">${refs ? refTextHTML(c) : nl(esc(c.text))}</div>` : ''}
+    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${esc(c.set.join('・')) || '—'}</span></div></div>
+    ${c.text ? `<div class="textbox">${text}</div>` : ''}
     ${flavorHTML(c)}`;
 }
 // 弾ごとのフレーバー（flavors）が弾によって違えば、違うフレーバーごとの [フレーバー, 弾の名前の配列]（フレーバーの無い弾は入れない）。それ以外は null（flavor だけを使う）
@@ -2363,20 +2371,70 @@ function flavorHTML(c){
 // 一致しなければ、名前に X を含むカードを検索するボタン（sref）。X が空・改行を含む・緩いキーが空（記号だけ）なら、ただの文字のまま。値はすべて esc する
 // 自分自身の判定を先に行う：X が自分の名前か自分の別名なら、ほかのカードの名前と同じでもリンクにしない
 // 名前・別名の索引（refIndex）はカードデータの読み込み・再構築のとき（rebuild）に一度だけ作る。1つの本文でリンクにするのは REF_LINK_MAX 個まで（超えた分はただの文字。主催者から受け取る大きなデータで固まらないように）
+// 本文の種族名・カードタイプ名を探す正規表現の大きさは REF_TERM_LEN・REF_TERM_MAX・REF_TERM_CHARS で抑える（refRaceRe）
+// links が true のときは、《》の外に現れるキーワード能力（c.keywords。空白（半角・全角・タブ）の有無と ’ ' ‘ の違いは同じとみなす。リンクにするのは本文の文字、data-v は元の値）と、
+// 種族名（読み込み済みのカードの種族）も、検索の条件に足すボタン（slink）にする。種族名はカードタイプ名（読み込み済みのカードのカードタイプ）と合わせて最長一致で探す
+// カードタイプ名は誤リンクを防ぐために照合するがリンクにはしない（「ゴッド・クリーチャー」の中の「ゴッド」を種族にしないため。一致した部分はただの文字。同じ名前が種族にもあれば種族のリンク）
+// 同じものが何度出てもすべてリンクにする。キーワード能力と重なる範囲は種族名・カードタイプ名にしない（キーワード能力を優先）。文字・数字を1つも含まない名前（「???」など）は対象外
+// 本文の中でリンクにしたキーワード能力は kwHit（Set）に入れる（cardBodyHTML が「キーワード能力：」の行から除く）。リンクの数は《》と合わせて REF_LINK_MAX 個まで（ただの文字にしたカードタイプ名は数えない）
 // 問題文（maskName・publicQ）には使わない（答えが出るため）
 const REF_LINK_MAX = 1000;
-let refIdx = null;  // {of:作ったときの byId, name:norm した名前 → カード, alias:norm した別名 → カード}
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RACE_WORD_RE = /[\p{L}\p{N}]/u;
+// 本文の種族名・カードタイプ名の正規表現の上限（取り込んだ CSV・受け取ったデータの種族名は長さも数も決まっていないため。実データは種族が約200、長さは最長でも数十文字）
+// REF_TERM_LEN 文字を超える名前は対象外（受け取ったカードデータの種族は1項目 DATA_MAX_FIELD 文字まで通るので、ここで別に絞る。値は参加者に送る正解カードの種族1つの上限 strList(c.race, 8, 50) にそろえた）。名前が REF_TERM_MAX 個を超えるか、正規表現が REF_TERM_CHARS 文字を超えたら、種族名のリンク（とカードタイプ名の照合）はあきらめる
+// （大きすぎる正規表現は作るのに失敗するか、本文の走査が重くなる）
+const REF_TERM_LEN = 50, REF_TERM_MAX = 500, REF_TERM_CHARS = 20000;
+// キーワード能力 k を本文から探す正規表現の部分（1文字ずつエスケープし、文字の間に空白を0個以上許す。’ ' ‘ はどれでも一致。k の中の空白は無視する）
+const kwFuzzy = k => Array.from(k).filter(ch => !/[ \t\u3000]/.test(ch)).map(ch => /['’‘]/.test(ch) ? "['’‘]" : reEsc(ch)).join('[ \\t\u3000]*');
+let refIdx = null;  // {of:作ったときの byId, name:norm した名前 → カード, alias:norm した別名 → カード, raceRe:本文の中の種族名・カードタイプ名の正規表現（初めて使うときに作る。作れなければ null）, termK:名前 → 'race' か 'type'}
 function refIndex(){
   if(refIdx && refIdx.of === byId) return refIdx;  // byId は rebuildCore で作り直すので、変わっていれば作り直す
   const name = new Map(), alias = new Map(), add = (m, k, d) => { if(!k) return; const a = m.get(k); a ? a.push(d) : m.set(k, [d]); };
   for(const d of cards){ add(name, d._norm, d); for(const a of new Set(d.aliases.map(norm))) add(alias, a, d); }  // 同じカードの別名の重なりは1回だけ
-  return refIdx = {of:byId, name, alias};
+  return refIdx = {of:byId, name, alias, raceRe:undefined};
 }
-function refTextHTML(c){
+// 種族名・カードタイプ名を長い順に並べた正規表現（同じ位置では長いほうが一致する＝最長一致）。名前はエスケープする。名前ごとの種類は ix.termK（種族を先に入れるので、両方にある名前は種族。カードタイプ名は照合するだけでリンクにしない）
+// 対象が無い・上限（REF_TERM_MAX・REF_TERM_CHARS）を超えた・作るのに失敗したときは null。null もそのまま覚え、refIndex と同じく byId が変わるまで作り直さない
+function refRaceRe(){
+  const ix = refIndex();
+  if(ix.raceRe !== undefined) return ix.raceRe;
+  const kind = new Map(), add = (v, k) => { if(typeof v === 'string' && v.length <= REF_TERM_LEN && RACE_WORD_RE.test(v) && !kind.has(v)) kind.set(v, k); };
+  for(const d of cards) if(Array.isArray(d.race)) for(const r of d.race) add(r, 'race');
+  for(const d of cards) add(d.type, 'type');
+  ix.termK = kind; ix.raceRe = null;
+  if(!kind.size || kind.size > REF_TERM_MAX) return null;
+  const src = [...kind.keys()].sort((a, b) => b.length - a.length).map(reEsc).join('|');
+  if(src.length > REF_TERM_CHARS) return null;
+  try { ix.raceRe = new RegExp(src, 'g'); } catch { ix.raceRe = null; }
+  return ix.raceRe;
+}
+// 検索の条件に足すボタン（キーワード能力・種族・カードタイプ）。data-v は元の値、label は表示する文字。値はすべて esc する
+const slinkHTML = (k, v, label, what) => `<button class="slink" data-act="slink" data-k="${esc(k)}" data-v="${esc(v)}" title="${esc(what)}「${esc(v)}」を検索の条件に足す">${esc(label)}</button>`;
+const SLINK_WHAT = {kw:'キーワード能力', race:'種族', type:'カードタイプ'};
+function refTextHTML(c, links = false, kwHit = null){
   const t = c.text, re = /《([^《》\n]*)》/g, ix = refIndex(), own = new Set([c._norm, ...c.aliases.map(norm)]), picked = new Map();  // picked: 同じ X の2回目からは選び直さない
   let out = '', last = 0, n = 0, m;
+  const kws = links ? [...new Set((Array.isArray(c.keywords) ? c.keywords : []).filter(k => typeof k === 'string' && kwFuzzy(k)))].sort((a, b) => b.length - a.length) : [];  // 長い順（同じ位置では長いほうが一致する）
+  let kwRe = null;  // i 番目のグループ＝kws[i]。キーワード能力は1枚 KW_MAX 個・1つ KW_LEN 文字まで（prepCardUI）なので大きくならないが、作るのに失敗したらキーワード能力のリンクはあきらめる
+  if(kws.length) try { kwRe = new RegExp(kws.map(k => `(${kwFuzzy(k)})`).join('|'), 'gu'); } catch { kwRe = null; }
+  const raceRe = links ? refRaceRe() : null, termK = raceRe ? ix.termK : null;
+  // 《》の外の文字列 s：キーワード能力 → その間の種族名の順にリンクにする（どちらでもなければ今までどおり esc・nl）。val は一致から [data-k, data-v（元の値）] を返す
+  // val が null を返した一致（カードタイプ名）はリンクにせずただの文字にし、リンクの数にも数えない
+  const scan = (s, rx, val, rest) => {
+    if(!rx || n >= REF_LINK_MAX) return rest(s);
+    let o = '', p = 0, x; rx.lastIndex = 0;
+    while(n < REF_LINK_MAX && (x = rx.exec(s))){
+      o += rest(s.slice(p, x.index)); p = rx.lastIndex;
+      const kv = val(x); if(!kv){ o += rest(x[0]); continue; }
+      const [k, v] = kv; n++; o += slinkHTML(k, v, x[0], SLINK_WHAT[k]); if(k === 'kw' && kwHit) kwHit.add(v);
+    }
+    return o + rest(s.slice(p));
+  };
+  const plain = s => scan(s, kwRe, x => ['kw', kws[x.findIndex((g, i) => i > 0 && g !== undefined) - 1]],
+    u => scan(u, raceRe, x => termK.get(x[0]) === 'race' ? ['race', x[0]] : null, v => nl(esc(v))));
   while((m = re.exec(t))){
-    out += nl(esc(t.slice(last, m.index))); last = re.lastIndex;
+    out += plain(t.slice(last, m.index)); last = re.lastIndex;
     const x = m[1], k = n < REF_LINK_MAX ? norm(x) : '';
     const list = k ? ix.name.get(k) || ix.alias.get(k) : null;
     if(!k || own.has(k)) out += esc(m[0]);  // 自分自身・上限を超えた分・空
@@ -2384,7 +2442,7 @@ function refTextHTML(c){
     else if(mkey(x)){ n++; out += `<button class="reflink" data-act="sref" data-v="${esc(x)}" title="名前に「${esc(x)}」を含むカードを検索">${esc(m[0])}</button>`; }
     else out += esc(m[0]);
   }
-  return out + nl(esc(t.slice(last)));
+  return out + plain(t.slice(last));
 }
 // label はダイアログの名前（aria-label。報告のポップアップでも使う）
 function showSheet(html, label = 'カード詳細'){
@@ -2408,7 +2466,8 @@ const UPDATES = [
     'ティア表のお題とアキネイターの説明を短くしました',
     '答えで先頭の「ザ・」「The」を省いたときは不正解にしました（設定の「省いても正解にする」をなくしました）',
     '検索を新しくしました。カード名・キーワード能力・種族は、入力して出てくる候補から選んで条件を重ねられます（OR・AND・NOR・NAND を切り替えられます）',
-    '検索に文明の「多色」と、収録弾を ND や年ごとにまとめて選ぶボタンを追加しました。検索から開いたカードの詳細で、キーワード能力・種族・カードタイプを押すと検索できます']},
+    '検索に文明の「多色」と、収録弾を ND や年ごとにまとめて選ぶボタンを追加しました。検索から開いたカードの詳細で、キーワード能力・種族・カードタイプを押すと検索できます',
+    '検索から開いたカードの詳細で、テキストの中のキーワード能力と種族も押して検索できるようにしました。コスト・パワー・レアリティを横一列に並べ、収録弾はその下にしました']},
   {d:'2026-12-16', items:[
     'カードの詳細で、テキストの中の《カード名》を押すとそのカードを開けるようにしました（名前の一部のときは、その言葉でカード名を検索します）',
     '検索で、ツインパクトの上下・ゴッドとリンク後・サイキックやドラグハートの表と裏など、つながりのあるカードを1行にまとめました。詳細で組のカードを切り替えて見られます',
