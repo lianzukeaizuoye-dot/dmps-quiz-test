@@ -2032,10 +2032,21 @@ const SET_NO_YEAR = ['プライズ'];
 /* キーワード能力の読みの表（記号 → 読み）。「・」と空白は norm で消え、ひらがなとカタカナは norm で同じになる（「ぶろ」→ブロッカー）。
    S・トリガーは「シールドトリガー」「スーパートリガー」のどちらでも一致する。読み替えは1語につき1種類の記号ずつ（組み合わせは作らない）で、形は KW_FORMS_MAX 個まで */
 const KW_READ = [['W・', ['ダブル']], ['T・', ['トリプル']], ['Q・', ['クアトロ']], ['S・', ['シールド', 'スーパー']], ['G・', ['ジー', 'グレート']]];
+/* 検索の索引の上だけで使う仮想のキーワード能力「能力なし（バニラ）」：カードタイプに「クリーチャー」を含み、本文が空のカード（isVanilla）。
+   c.keywords は書き換えない（CSV の書き出し・クイズ・カード詳細の「キーワード能力：」の行には出さない）。buildSearchIndex が c._kwn と候補の一覧に足す
+   （キーワード能力が1つも無いデータ（keywords 列の無いデータなど）では候補の一覧に足さない。候補は空のまま。ほかのキーワード能力と同じく KW_TOTAL_MAX 個まで） */
+const KW_VANILLA = '能力なし（バニラ）';
+// ツインパクト（_twin）は、もう片面の本文も空のときだけ（呪文の面に能力があるツインパクトは「カードに能力が書かれていない」クリーチャーに当たらないため）
+const blankText = c => !String(c.text ?? '').trim();
+const isVanilla = c => typeof c.type === 'string' && c.type.includes('クリーチャー') && blankText(c) && (!c._twin || blankText(c._twin));
+// キーワード能力の別の読み（label → 読みの配列）。KW_FORMS_MAX とは別に足す。「要塞化」は城をシールドに付けること（城と同じとみなす）
+const KW_EXTRA_READ = new Map([['城', ['要塞化', 'ようさいか']], [KW_VANILLA, ['ばにら', 'のうりょくなし', 'カードに能力が書かれていない']]]);
+// カード詳細の本文の語 → キーワード能力（data-v）。「」の外でもそのカード自身の keywords に関係なく照合する（refTextHTML。検索の索引にそのキーワード能力があるときだけ）
+const KW_TEXT_ALIAS = [['要塞化', '城'], ['カードに能力が書かれていない', KW_VANILLA]];
 function kwKeys(label){
   const f = String(label).normalize('NFKC'), forms = [f];
   for(const [p, alts] of KW_READ) if(f.includes(p)) for(const a of alts) forms.push(f.split(p).join(a));
-  return [...new Set(forms.slice(0, KW_FORMS_MAX).map(norm).filter(Boolean))];
+  return [...new Set([...forms.slice(0, KW_FORMS_MAX), ...(KW_EXTRA_READ.get(String(label)) || [])].map(norm).filter(Boolean))];
 }
 /* グループ（多くの名前に共通する語）：名前を空白・「・」・記号で区切った語と、語の中のカタカナの連続（2文字以上）。
    2文字以上で、漢字・かな・英字を含むもの（数字・記号だけの語は除く）。語は緩いキー（mkey）でまとめ、表示は最初に出てきた形 */
@@ -2059,17 +2070,20 @@ function groupList(names, min){
    nd：データにある ND の弾、years：[年, その年が最初の発売の弾の一覧]（set_dates のある弾だけ。SET_NO_YEAR の弾は除く。新しい順） */
 let SIDX = null;
 function buildSearchIndex(){
-  const names = new Map(), races = new Set(), kws = new Map(), setMin = new Map();
+  const names = new Map(), races = new Set(), kws = new Map(), setMin = new Map(), vanilla = norm(KW_VANILLA);
+  let nVanilla = 0;
   for(const c of cards){
     if(c.name){ let e = names.get(c.name); if(!e) names.set(c.name, e = new Set()); for(const k of c._keys) e.add(k); }
     for(const r of c.race) races.add(r);
     c._racen = c.race.map(norm);
     const kw = Array.isArray(c.keywords) ? c.keywords : [];
     c._kwn = new Set(kw.map(norm));
+    if(isVanilla(c)){ c._kwn.add(vanilla); nVanilla++; }  // 仮想のキーワード能力（KW_VANILLA）は検索の索引だけ
     for(const k of kw){ const n = norm(k); if(!n) continue; const e = kws.get(n); if(e) e.n++; else if(kws.size < KW_TOTAL_MAX) kws.set(n, {label:k, keys:kwKeys(k), n:1}); }
     const ds = Array.isArray(c.set_dates) ? c.set_dates : [];
     c.set.forEach((s, i) => { const d = Number(ds[i]); if(ds.length === c.set.length && d && (!setMin.has(s) || d < setMin.get(s))) setMin.set(s, d); });
   }
+  if(nVanilla && kws.size && (kws.has(vanilla) || kws.size < KW_TOTAL_MAX)){ const e = kws.get(vanilla); if(e) e.n += nVanilla; else kws.set(vanilla, {label:KW_VANILLA, keys:kwKeys(KW_VANILLA), n:nVanilla}); }
   const sets = setsNewestFirst(), byYear = new Map();
   for(const s of sets){ if(!setMin.has(s) || SET_NO_YEAR.includes(s)) continue; const y = Math.floor(setMin.get(s) / 100), a = byYear.get(y); a ? a.push(s) : byYear.set(y, [s]); }
   SIDX = {src:cards,
@@ -2295,8 +2309,11 @@ function runSearch(){
   };
   return res.sort(sorters[search.sort] || sorters.cost);
 }
-// more は同じ組のほかのカードの数（検索の一覧だけ。「ほか n 枚」を出す）
-const rowHTML = (c, more = 0) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(c.cost)}</span><span class="nm"><b>${esc(c.name)}</b><small>${esc(c.type)}${c.rarity ? `／${esc(c.rarity)}` : ''}${more > 0 ? `・ほか${esc(more)}枚` : ''}</small></span>${pips(c.civ)}<span class="pw">${esc(c.power)}</span></button></li>`;
+// more は同じ組のほかのカードの数（検索の一覧だけ。「ほか n 枚」を出す。twinRowName で両面の名前を出した行は、もう片面の1枚を引く）。label は表示する名前（検索の一覧だけ。twinRowName）
+const rowHTML = (c, more = 0, label = c.name) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(c.cost)}</span><span class="nm"><b>${esc(label)}</b><small>${esc(c.type)}${c.rarity ? `／${esc(c.rarity)}` : ''}${more > 0 ? `・ほか${esc(more)}枚` : ''}</small></span>${pips(c.civ)}<span class="pw">${esc(c.power)}</span></button></li>`;
+// 検索の一覧の行の名前：ツインパクト（_twin）は両面の名前を「上面の名前／下面の名前」で出す。上面は呪文でない面、どちらも同じなら id 順（grpLabel と同じ）
+// （実データは id の小さいほうが上面だが、呪文の面の id が小さい組が1つあるため、id 順だけでは決めない）。ツインパクト以外は名前のまま
+const twinRowName = c => c._twin ? [c, c._twin].sort((a, b) => (a.type === '呪文') - (b.type === '呪文') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(x => x.name).join('／') : c.name;
 let lastResults = [];
 // 検索の一覧の行：同じ組（_cg）のカードは1行にまとめる。組のどれか1枚でも条件に合えば、条件に合ったうち今の並び順で最初のカードを代表にして出す
 const groupRows = list => { const seen = new Set(), out = []; for(const c of list){ if(c._cg){ if(seen.has(c._cg)) continue; seen.add(c._cg); } out.push(c); } return out; };
@@ -2311,7 +2328,7 @@ function updateResults(){
   const unit = rows.length !== n ? '件' : '枚';
   box.innerHTML = `
     <div class="reshead"><b>${rows.length !== n ? `${rows.length}件<small style="font-weight:400;color:var(--sub)">（${n}枚）</small>` : `${n}枚`}</b>${n ? `<button class="btn" data-act="search-to-quiz">この${n}枚で出題</button>` : ''}</div>
-    ${n ? `<div class="cardhead"><span>コスト</span><span>名前</span><span>文明</span><span>パワー</span></div><ul class="cardlist">${shown.map(c => rowHTML(c, c._cg ? c._cg.length - 1 : 0)).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
+    ${n ? `<div class="cardhead"><span>コスト</span><span>名前</span><span>文明</span><span>パワー</span></div><ul class="cardlist">${shown.map(c => rowHTML(c, Math.max(0, (c._cg ? c._cg.length - 1 : 0) - (c._twin ? 1 : 0)), twinRowName(c))).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
 }
 
 /* ===== カード詳細 ===== */
@@ -2333,22 +2350,22 @@ function openDetail(id){
 // c: name・reading・type・cost・text・flavor（文字列）、power（文字列・数値・null）、civ・race・set（文字列の配列）、rarity（無ければ表示しない）
 // refs が true のときだけ、本文の《》をリンクにする（refTextHTML）。refs を渡すのは openDetail だけ（CF 版を除く）。主催者の「カードを見る」も openDetail を通るのでリンクが出る
 // 大会の参加者・CF 版の正解カードはこの端末のカードではないので出さない
-// links が true のときだけ、キーワード能力・種族・カードタイプを、検索の条件に足して検索するボタン（slink）にする。渡すのは検索タブから開いた openDetail だけ（CF 版を除く）
-// links が true のときは、種族は注釈（raceLabel）なしの元の名前で出し、本文（refs も true のとき）に現れるキーワード能力・種族名も本文の中の slink にする（refTextHTML）
-// キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない）。ボタンの data-v は元の値
+// links が true のときだけ、キーワード能力・種族・カードタイプ・収録弾（弾ごと）を、ほかの条件をクリアしてその条件1つで検索するボタン（slink）にする。渡すのは検索タブから開いた openDetail だけ（CF 版を除く）
+// links が true のときは、種族は注釈（raceLabel）なしの元の名前で出し、本文（refs も true のとき）に現れるキーワード能力・種族名・カードタイプ名も本文の中の slink にする（refTextHTML）
+// キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない。norm で同じものも除く）。ボタンの data-v は元の値
 // カードタイプが「ゴッド」（GOD_CARD。召喚するゴッド・クリーチャーを選ぶカード）は、keywords に選べるクリーチャーの能力がまとめて入っているので、links に関係なく「キーワード能力：」の行を出さない（本文への埋め込みはほかのカードと同じ）
 // コスト・パワー・レアリティ（無ければ出さない）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
 function cardBodyHTML(c, refs = false, links = false){
   const race = Array.isArray(c.race) ? c.race : [], kwHit = new Set();
-  const link = (k, v, label, what) => links && v ? slinkHTML(k, v, label, what) : esc(label);
+  const link = (k, v, label) => links && v ? slinkHTML(k, v, label) : esc(label);
   const text = c.text ? (refs ? refTextHTML(c, links, kwHit) : nl(esc(c.text))) : '';  // 先に本文を作り、本文の中でリンクにしたキーワード能力（kwHit）を行から除く
-  const kw = c.type === GOD_CARD ? [] : (Array.isArray(c.keywords) ? c.keywords : []).filter(k => !kwHit.has(k));
+  const kw = c.type === GOD_CARD ? [] : (Array.isArray(c.keywords) ? c.keywords : []).filter(k => !kwHit.has(k) && !kwHit.has(norm(k)));
   return `<button class="btn close" data-act="close">閉じる</button>
     <h2>${esc(c.name)}</h2><p class="reading">${esc(c.reading)}</p>
-    <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type, 'カードタイプ')}</span></p>
-    ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r), '種族')).join('／')}</p>` : ''}
-    ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k, 'キーワード能力')).join('、')}</p>` : ''}
-    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${esc(c.set.join('・')) || '—'}</span></div></div>
+    <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>
+    ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
+    ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k)).join('、')}</p>` : ''}
+    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)).join('・') : esc(c.set.join('・'))) || '—'}</span></div></div>
     ${c.text ? `<div class="textbox">${text}</div>` : ''}
     ${flavorHTML(c)}`;
 }
@@ -2371,12 +2388,15 @@ function flavorHTML(c){
 // 一致しなければ、名前に X を含むカードを検索するボタン（sref）。X が空・改行を含む・緩いキーが空（記号だけ）なら、ただの文字のまま。値はすべて esc する
 // 自分自身の判定を先に行う：X が自分の名前か自分の別名なら、ほかのカードの名前と同じでもリンクにしない
 // 名前・別名の索引（refIndex）はカードデータの読み込み・再構築のとき（rebuild）に一度だけ作る。1つの本文でリンクにするのは REF_LINK_MAX 個まで（超えた分はただの文字。主催者から受け取る大きなデータで固まらないように）
-// 本文の種族名・カードタイプ名を探す正規表現の大きさは REF_TERM_LEN・REF_TERM_MAX・REF_TERM_CHARS で抑える（refRaceRe）
+// 本文の種族名・カードタイプ名を探す正規表現の大きさは REF_TERM_LEN・REF_TERM_MAX・REF_TERM_CHARS で抑える（refRaceRe。「」の中の全キーワード能力の正規表現 refKwAll も同じ）
 // links が true のときは、《》の外に現れるキーワード能力（c.keywords。空白（半角・全角・タブ）の有無と ’ ' ‘ の違いは同じとみなす。リンクにするのは本文の文字、data-v は元の値）と、
-// 種族名（読み込み済みのカードの種族）も、検索の条件に足すボタン（slink）にする。種族名はカードタイプ名（読み込み済みのカードのカードタイプ）と合わせて最長一致で探す
-// カードタイプ名は誤リンクを防ぐために照合するがリンクにはしない（「ゴッド・クリーチャー」の中の「ゴッド」を種族にしないため。一致した部分はただの文字。同じ名前が種族にもあれば種族のリンク）
+// 別名の語（KW_TEXT_ALIAS。「要塞化」→城、「カードに能力が書かれていない」→KW_VANILLA。そのカードの keywords に関係なく照合する）と、
+// 種族名（読み込み済みのカードの種族と RACE_PART_WORDS）・カードタイプ名（読み込み済みのカードのカードタイプ）も、検索するボタン（slink）にする。種族名とカードタイプ名は合わせて最長一致で探す
+// 「」の中（「」の入れ子は内側の「」だけ。改行はまたがない）では、そのカードの keywords のあとに、全カードのキーワード能力（検索の索引の一覧。data-v は索引の表記）も探す
+// （「」の外まで全キーワード能力を探さないのは、「解除」「進化」などの一般的な語のキーワード能力が本文のあちこちでリンクになるのを避けるため）
+// カードタイプ名のうち TYPE_PLAIN（クリーチャー・呪文）は照合するがリンクにはしない（一致した部分はただの文字。同じ名前が種族にもあれば種族のリンク）
 // 同じものが何度出てもすべてリンクにする。キーワード能力と重なる範囲は種族名・カードタイプ名にしない（キーワード能力を優先）。文字・数字を1つも含まない名前（「???」など）は対象外
-// 本文の中でリンクにしたキーワード能力は kwHit（Set）に入れる（cardBodyHTML が「キーワード能力：」の行から除く）。リンクの数は《》と合わせて REF_LINK_MAX 個まで（ただの文字にしたカードタイプ名は数えない）
+// 本文の中でリンクにしたキーワード能力は kwHit（Set。data-v と、その norm）に入れる（cardBodyHTML が「キーワード能力：」の行から除く）。リンクの数は《》と合わせて REF_LINK_MAX 個まで（ただの文字にしたカードタイプ名は数えない）
 // 問題文（maskName・publicQ）には使わない（答えが出るため）
 const REF_LINK_MAX = 1000;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2387,20 +2407,26 @@ const RACE_WORD_RE = /[\p{L}\p{N}]/u;
 const REF_TERM_LEN = 50, REF_TERM_MAX = 500, REF_TERM_CHARS = 20000;
 // キーワード能力 k を本文から探す正規表現の部分（1文字ずつエスケープし、文字の間に空白を0個以上許す。’ ' ‘ はどれでも一致。k の中の空白は無視する）
 const kwFuzzy = k => Array.from(k).filter(ch => !/[ \t\u3000]/.test(ch)).map(ch => /['’‘]/.test(ch) ? "['’‘]" : reEsc(ch)).join('[ \\t\u3000]*');
-let refIdx = null;  // {of:作ったときの byId, name:norm した名前 → カード, alias:norm した別名 → カード, raceRe:本文の中の種族名・カードタイプ名の正規表現（初めて使うときに作る。作れなければ null）, termK:名前 → 'race' か 'type'}
+let refIdx = null;  // {of:作ったときの byId, name:norm した名前 → カード, alias:norm した別名 → カード, raceRe:本文の中の種族名・カードタイプ名の正規表現（初めて使うときに作る。作れなければ null）, termK:名前 → 'race' か 'type', kwAll:「」の中の全キーワード能力（refKwAll）}
 function refIndex(){
   if(refIdx && refIdx.of === byId) return refIdx;  // byId は rebuildCore で作り直すので、変わっていれば作り直す
   const name = new Map(), alias = new Map(), add = (m, k, d) => { if(!k) return; const a = m.get(k); a ? a.push(d) : m.set(k, [d]); };
   for(const d of cards){ add(name, d._norm, d); for(const a of new Set(d.aliases.map(norm))) add(alias, a, d); }  // 同じカードの別名の重なりは1回だけ
-  return refIdx = {of:byId, name, alias, raceRe:undefined};
+  return refIdx = {of:byId, name, alias, raceRe:undefined, kwAll:undefined};
 }
-// 種族名・カードタイプ名を長い順に並べた正規表現（同じ位置では長いほうが一致する＝最長一致）。名前はエスケープする。名前ごとの種類は ix.termK（種族を先に入れるので、両方にある名前は種族。カードタイプ名は照合するだけでリンクにしない）
+// 種族の一部の語：単独の種族名ではないが、本文でよく種族の意味で使われる語（「コマンド」は〜・コマンド、「ドラゴン」は〜・ドラゴンなどの種族）。
+// 本文の中では種族名と同じ候補に入れて最長一致で探し（「エンジェル・コマンド」のように種族名全体が一致すればそちらが優先）、「種族に X を含む」で検索する。読み込み済みのカードの種族に含まれる語だけ
+const RACE_PART_WORDS = ['コマンド', 'ドラゴン'];
+// 本文の中で照合するがリンクにしないカードタイプ名。一般的すぎて大半の本文がリンクだらけになるため（「進化クリーチャー」などは最長一致でそちらが一致するのでリンクになる）
+const TYPE_PLAIN = ['クリーチャー', '呪文'];
+// 種族名・カードタイプ名を長い順に並べた正規表現（同じ位置では長いほうが一致する＝最長一致）。名前はエスケープする。名前ごとの種類は ix.termK（種族 → RACE_PART_WORDS → カードタイプの順に入れるので、両方にある名前は種族）
 // 対象が無い・上限（REF_TERM_MAX・REF_TERM_CHARS）を超えた・作るのに失敗したときは null。null もそのまま覚え、refIndex と同じく byId が変わるまで作り直さない
 function refRaceRe(){
   const ix = refIndex();
   if(ix.raceRe !== undefined) return ix.raceRe;
   const kind = new Map(), add = (v, k) => { if(typeof v === 'string' && v.length <= REF_TERM_LEN && RACE_WORD_RE.test(v) && !kind.has(v)) kind.set(v, k); };
   for(const d of cards) if(Array.isArray(d.race)) for(const r of d.race) add(r, 'race');
+  for(const w of RACE_PART_WORDS) if(cards.some(d => Array.isArray(d.race) && d.race.some(r => typeof r === 'string' && r.includes(w)))) add(w, 'race');
   for(const d of cards) add(d.type, 'type');
   ix.termK = kind; ix.raceRe = null;
   if(!kind.size || kind.size > REF_TERM_MAX) return null;
@@ -2409,32 +2435,61 @@ function refRaceRe(){
   try { ix.raceRe = new RegExp(src, 'g'); } catch { ix.raceRe = null; }
   return ix.raceRe;
 }
-// 検索の条件に足すボタン（キーワード能力・種族・カードタイプ）。data-v は元の値、label は表示する文字。値はすべて esc する
-const slinkHTML = (k, v, label, what) => `<button class="slink" data-act="slink" data-k="${esc(k)}" data-v="${esc(v)}" title="${esc(what)}「${esc(v)}」を検索の条件に足す">${esc(label)}</button>`;
-const SLINK_WHAT = {kw:'キーワード能力', race:'種族', type:'カードタイプ'};
+// [照合する語, data-v] の一覧を、照合できる語だけ（同じ語は最初の1つ）にして長い順に並べる（同じ位置では長いほうが一致する）
+const kwPrep = list => { const seen = new Set(), out = []; for(const [w, v] of list) if(typeof w === 'string' && typeof v === 'string' && !seen.has(w) && kwFuzzy(w)){ seen.add(w); out.push([w, v]); } return out.sort((a, b) => b[0].length - a[0].length); };
+// i 番目のグループ＝list[i]。作るのに失敗したら null
+const kwTermRe = list => { if(!list.length) return null; try { return new RegExp(list.map(([w]) => `(${kwFuzzy(w)})`).join('|'), 'gu'); } catch { return null; } };
+// 別名の語（KW_TEXT_ALIAS）のうち、検索の索引にキーワード能力があるもの（data-v は索引の表記）
+const kwAliasTerms = () => { const ix = searchIndex(); return KW_TEXT_ALIAS.filter(([, k]) => ix.kwByNorm.has(norm(k))).map(([w, k]) => [w, ix.kwByNorm.get(norm(k))]); };
+// 「」の中で探す全キーワード能力（検索の索引の一覧。仮想の KW_VANILLA は除く）と別名の語の正規表現 {re, list}。REF_TERM_LEN 文字を超える語は対象外。
+// 語が REF_TERM_MAX 個を超えるか、正規表現が REF_TERM_CHARS 文字を超えるか、作るのに失敗したら null（「」の中も、そのカードの keywords と別名の語だけになる）。refRaceRe と同じく byId が変わるまで作り直さない
+// （実データは156語で正規表現は約7300文字。kwFuzzy で1文字がおよそ8〜9文字になる（記号や ’ ' ‘ はもっと長い））
+function refKwAll(){
+  const ix = refIndex();
+  if(ix.kwAll !== undefined) return ix.kwAll;
+  ix.kwAll = null;
+  const list = kwPrep([...searchIndex().kws.filter(e => e.label !== KW_VANILLA).map(e => [e.label, e.label]), ...kwAliasTerms()].filter(([w]) => typeof w === 'string' && w.length <= REF_TERM_LEN));
+  if(!list.length || list.length > REF_TERM_MAX) return null;
+  if(list.map(([w]) => `(${kwFuzzy(w)})`).join('|').length > REF_TERM_CHARS) return null;
+  const re = kwTermRe(list);
+  return ix.kwAll = re ? {re, list} : null;
+}
+// ほかの条件をクリアして、その条件1つで検索するボタン（キーワード能力・種族・カードタイプ・収録弾。case 'slink'）。data-v は元の値、label は表示する文字。値はすべて esc する
+const SLINK_TITLE = {kw:v => `キーワード能力「${v}」を持つカードを検索`, race:v => `種族に「${v}」を含むカードを検索`, type:v => `カードタイプが「${v}」のカードを検索`, set:v => `収録弾「${v}」のカードを検索`};
+const slinkHTML = (k, v, label) => `<button class="slink" data-act="slink" data-k="${esc(k)}" data-v="${esc(v)}" title="${esc(SLINK_TITLE[k](v))}">${esc(label)}</button>`;
 function refTextHTML(c, links = false, kwHit = null){
   const t = c.text, re = /《([^《》\n]*)》/g, ix = refIndex(), own = new Set([c._norm, ...c.aliases.map(norm)]), picked = new Map();  // picked: 同じ X の2回目からは選び直さない
   let out = '', last = 0, n = 0, m;
-  const kws = links ? [...new Set((Array.isArray(c.keywords) ? c.keywords : []).filter(k => typeof k === 'string' && kwFuzzy(k)))].sort((a, b) => b.length - a.length) : [];  // 長い順（同じ位置では長いほうが一致する）
-  let kwRe = null;  // i 番目のグループ＝kws[i]。キーワード能力は1枚 KW_MAX 個・1つ KW_LEN 文字まで（prepCardUI）なので大きくならないが、作るのに失敗したらキーワード能力のリンクはあきらめる
-  if(kws.length) try { kwRe = new RegExp(kws.map(k => `(${kwFuzzy(k)})`).join('|'), 'gu'); } catch { kwRe = null; }
+  // そのカードの keywords（data-v は元の値）と別名の語。キーワード能力は1枚 KW_MAX 個・1つ KW_LEN 文字まで（prepCardUI）なので大きくならないが、作るのに失敗したらキーワード能力のリンクはあきらめる
+  const mine = links ? kwPrep([...(Array.isArray(c.keywords) ? c.keywords : []).map(k => [k, k]), ...kwAliasTerms()]) : [], kwRe = kwTermRe(mine);
+  const all = links ? refKwAll() : null;
   const raceRe = links ? refRaceRe() : null, termK = raceRe ? ix.termK : null;
-  // 《》の外の文字列 s：キーワード能力 → その間の種族名の順にリンクにする（どちらでもなければ今までどおり esc・nl）。val は一致から [data-k, data-v（元の値）] を返す
-  // val が null を返した一致（カードタイプ名）はリンクにせずただの文字にし、リンクの数にも数えない
+  // 「」の中の範囲（本文 t の位置。「 と 」の間）。links が false なら空
+  const quoted = []; if(links && all){ const qre = /「[^「」\n]*」/g; let q; while((q = qre.exec(t))) quoted.push([q.index + 1, qre.lastIndex - 1]); }
+  // 《》の外の文字列：キーワード能力 → その間の種族名・カードタイプ名の順にリンクにする（どれでもなければ今までどおり esc・nl）。val は一致から [data-k, data-v] を返す
+  // val が null を返した一致（TYPE_PLAIN のカードタイプ名）はリンクにせずただの文字にし、リンクの数にも数えない
   const scan = (s, rx, val, rest) => {
     if(!rx || n >= REF_LINK_MAX) return rest(s);
     let o = '', p = 0, x; rx.lastIndex = 0;
     while(n < REF_LINK_MAX && (x = rx.exec(s))){
       o += rest(s.slice(p, x.index)); p = rx.lastIndex;
       const kv = val(x); if(!kv){ o += rest(x[0]); continue; }
-      const [k, v] = kv; n++; o += slinkHTML(k, v, x[0], SLINK_WHAT[k]); if(k === 'kw' && kwHit) kwHit.add(v);
+      const [k, v] = kv; n++; o += slinkHTML(k, v, x[0]); if(k === 'kw' && kwHit){ kwHit.add(v); kwHit.add(norm(v)); }
     }
     return o + rest(s.slice(p));
   };
-  const plain = s => scan(s, kwRe, x => ['kw', kws[x.findIndex((g, i) => i > 0 && g !== undefined) - 1]],
-    u => scan(u, raceRe, x => termK.get(x[0]) === 'race' ? ['race', x[0]] : null, v => nl(esc(v))));
+  const kwVal = list => x => ['kw', list[x.findIndex((g, i) => i > 0 && g !== undefined) - 1][1]];
+  const terms = u => scan(u, raceRe, x => { const k = termK.get(x[0]); return k === 'race' ? ['race', x[0]] : k === 'type' && !TYPE_PLAIN.includes(x[0]) ? ['type', x[0]] : null; }, v => nl(esc(v)));
+  const outside = s => scan(s, kwRe, kwVal(mine), terms);
+  const inside = s => scan(s, kwRe, kwVal(mine), u => scan(u, all && all.re, kwVal(all ? all.list : []), terms));  // そのカードの keywords を先に（kwHit に元の表記が入るように）
+  // 本文 t の at 文字目からの文字列 s を、「」の中と外に分けてリンクにする
+  const plain = (s, at) => {
+    let o = '', p = 0;
+    for(const [a, z] of quoted){ const x = Math.max(a - at, p), y = Math.min(z - at, s.length); if(y <= x) continue; o += outside(s.slice(p, x)) + inside(s.slice(x, y)); p = y; }
+    return o + outside(s.slice(p));
+  };
   while((m = re.exec(t))){
-    out += plain(t.slice(last, m.index)); last = re.lastIndex;
+    out += plain(t.slice(last, m.index), last); last = re.lastIndex;
     const x = m[1], k = n < REF_LINK_MAX ? norm(x) : '';
     const list = k ? ix.name.get(k) || ix.alias.get(k) : null;
     if(!k || own.has(k)) out += esc(m[0]);  // 自分自身・上限を超えた分・空
@@ -2442,7 +2497,7 @@ function refTextHTML(c, links = false, kwHit = null){
     else if(mkey(x)){ n++; out += `<button class="reflink" data-act="sref" data-v="${esc(x)}" title="名前に「${esc(x)}」を含むカードを検索">${esc(m[0])}</button>`; }
     else out += esc(m[0]);
   }
-  return out + plain(t.slice(last));
+  return out + plain(t.slice(last), last);
 }
 // label はダイアログの名前（aria-label。報告のポップアップでも使う）
 function showSheet(html, label = 'カード詳細'){
@@ -2467,7 +2522,8 @@ const UPDATES = [
     '答えで先頭の「ザ・」「The」を省いたときは不正解にしました（設定の「省いても正解にする」をなくしました）',
     '検索を新しくしました。カード名・キーワード能力・種族は、入力して出てくる候補から選んで条件を重ねられます（OR・AND・NOR・NAND を切り替えられます）',
     '検索に文明の「多色」と、収録弾を ND や年ごとにまとめて選ぶボタンを追加しました。検索から開いたカードの詳細で、キーワード能力・種族・カードタイプを押すと検索できます',
-    '検索から開いたカードの詳細で、テキストの中のキーワード能力と種族も押して検索できるようにしました。コスト・パワー・レアリティを横一列に並べ、収録弾はその下にしました']},
+    '検索から開いたカードの詳細で、テキストの中のキーワード能力と種族も押して検索できるようにしました。コスト・パワー・レアリティを横一列に並べ、収録弾はその下にしました',
+    'カードの詳細のリンクを押すと、検索の条件をクリアしてからその条件で検索するようにしました。収録弾・カードタイプ・「」の中のキーワード能力・「コマンド」「ドラゴン」もリンクになり、種族は「含む」で検索します。要塞化は城として、能力の書かれていないクリーチャーは「能力なし（バニラ）」で検索できます。検索一覧のツインパクトは両面の名前を出します']},
   {d:'2026-12-16', items:[
     'カードの詳細で、テキストの中の《カード名》を押すとそのカードを開けるようにしました（名前の一部のときは、その言葉でカード名を検索します）',
     '検索で、ツインパクトの上下・ゴッドとリンク後・サイキックやドラグハートの表と裏など、つながりのあるカードを1行にまとめました。詳細で組のカードを切り替えて見られます',
@@ -6003,12 +6059,14 @@ document.addEventListener('click', e => {
     // 収録弾をまとめて選ぶ（ND・年ごと）：すべてオンならまとめてオフ、そうでなければまとめてオン。チェックボックスと要約はその場で直す（details は開いたまま）
     case 'sbulk': { const a = sbulkSets(v); if(!a.length) break; const on = !sbulkOn(v);
       search.sets = on ? [...new Set([...search.sets, ...a])] : search.sets.filter(x => !a.includes(x)); scheckRefresh('sets'); } break;
-    // 検索タブから開いたカード詳細のキーワード能力・種族・カードタイプ：詳細を閉じて、その条件を足して検索する（ほかの条件と切り替えは今のまま）。値は今のデータの一覧にあるものだけ
+    // 検索タブから開いたカード詳細のキーワード能力・種族・カードタイプ・収録弾：値を確かめてから、詳細を閉じ、sref と同じくほかの条件をクリアしてその条件1つで検索する（並び順は今のまま）
+    // 値は今のデータの一覧にあるものだけ（確かめられなければ条件はそのまま）。種族は「種族に X を含む」（部分一致のチップ。X は種族名か、読み込み済みの種族に含まれる RACE_PART_WORDS）、収録弾はその弾だけを選ぶ
     case 'slink': { if(CF_API || typeof v !== 'string' || !v) break; const k = t.dataset.k, ix = searchIndex(); searchFix();
-      if(k === 'kw'){ const lab = ix.kwByNorm.get(norm(v)); if(!lab) break; schipAdd('kw', lab); }
-      else if(k === 'race'){ if(!ix.raceSet.has(v)) break; schipAdd('race', v, false); }
-      else if(k === 'type'){ if(!ix.types.includes(v)) break; if(!search.types.includes(v)) search.types.push(v); }
-      else break;
+      const lab = k === 'kw' ? ix.kwByNorm.get(norm(v)) : v;
+      if(!(k === 'kw' ? !!lab : k === 'race' ? ix.raceSet.has(v) || (RACE_PART_WORDS.includes(v) && [...ix.raceSet].some(r => r.includes(v))) : k === 'type' ? ix.types.includes(v) : k === 'set' ? ix.sets.includes(v) : false)) break;
+      if(tab === 'quiz' && quizView === 'tquestion') closePracticeTheme();
+      search = searchDef(search.sort); sdraft = {name:'', kw:'', race:''};
+      if(k === 'kw') schipAdd('kw', lab); else if(k === 'race') schipAdd('race', v, true); else search[k === 'type' ? 'types' : 'sets'] = [v];
       search.limit = 100; closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); } break;
     // カード詳細の本文の《X》（読み込み済みのカードの名前と一致しないもの）：検索タブに移り、ほかの条件をクリアして名前に X を含むカードを検索する（並び順は今のまま）
     // タブの切り替えはナビのボタンと同じ（お題練習の途中なら、そのお題を終える）。CF 版は検索タブが無いので何もしない
