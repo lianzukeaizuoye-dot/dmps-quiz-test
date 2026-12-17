@@ -205,11 +205,12 @@ ul.sug{list-style:none;margin:6px 0 0;padding:0;background:var(--surface);border
 ul.sug li + li{border-top:1px solid var(--line)}
 ul.sug button{appearance:none;display:block;width:100%;text-align:left;padding:10px 14px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;overflow-wrap:anywhere}
 ul.sug li.on button,ul.sug button:hover{background:var(--primary-soft)}
-/* 検索の候補・チップ・OR/AND/NOR/NAND の切り替え（カード名・キーワード能力・種族） */
-.combohead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:6px}
+/* 検索の候補・チップ・OR/AND/NOR/NAND の切り替え（カード名・種族・カードタイプ・キーワード能力）。切り替えは見出しと同じ行の右端に余白を詰めて置く（見出しは左）
+   （幅 320px で1行に収まらない長い見出しなら次の行に回る）。入力欄はその下の行で横幅いっぱい */
+.combohead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:6px}
 .combohead h3{margin:0}
-.seg.smode{grid-auto-columns:minmax(0,1fr);min-width:0;flex:0 1 220px}
-.seg.smode button{min-height:34px;font-size:12px;padding:0 2px;white-space:nowrap}
+.seg.smode{display:flex;flex:none;max-width:100%;margin-left:auto;border-radius:8px}
+.seg.smode button{min-height:26px;font-size:11px;padding:0 4px;white-space:nowrap;letter-spacing:-.03em}
 .schips{display:flex;flex-wrap:wrap;gap:6px}
 .schips:not(:empty){margin-bottom:6px}
 .schip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:32px;padding:0 0 0 12px;border-radius:999px;background:var(--primary);color:var(--on-primary);font-size:14px;font-weight:700}
@@ -225,17 +226,28 @@ ul.ssug li.on label,ul.ssug label:hover{background:var(--primary-soft)}
 /* 候補のうち「グループ」（多くの名前に共通する語。部分一致になる）は、小さいラベルと色でカード名・種族名と区別する */
 ul.ssug li.grp button{color:var(--primary);font-weight:700}
 .sgrp{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid currentColor;border-radius:6px;font-size:11px;font-weight:400;line-height:1.6;vertical-align:middle;white-space:nowrap}
-/* 検索のコスト・パワー・レアリティの行（3列。最小・最大は縦に並べる）。レアリティを開いても行の中で下に伸びるだけで、収録弾はその下の行 */
-.srow3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+/* 検索のコスト・パワーの行（2列。最小・最大は縦に並べる）。レアリティは収録弾と同じく、その下に左寄せで並べる */
+.srow3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
 .srow3 > *{min-width:0}
 .srow3 .rangebox{flex-direction:column;align-items:stretch;gap:4px}
 .srow3 .rangebox > span{display:none}
 .srow3 input{min-width:0;padding:0 8px}
-.srow3 details.setpick summary{padding:0;margin-bottom:4px;font-size:12px}
 .snw{white-space:nowrap}  /* 見出し（レアリティなど）は語の途中で折り返さない。「：すべて」は次の行に回ってよい */
-.srow3 .setlist{padding:0 8px}
 .sbulk{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
 .sbulk .chip{min-height:32px;font-size:13px;padding:0 10px}
+.sbulk .chip.sclear{font-weight:400}
+/* 検索の文明（色の付いた円だけ。文字は円の中の1文字。幅 320px でも横一列）。選んだ円は外側に濃い輪を付ける。
+   ゼロは白い円、多色は虹色の円（カード詳細などの丸印の色は変えないので、ゼロは検索だけのクラス） */
+.scivs{display:flex;flex-wrap:nowrap;gap:6px;padding:4px}
+.sciv{appearance:none;flex:none;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:50%;display:grid;place-items:center;font:inherit;font-size:14px;font-weight:700;line-height:1;color:#fff;cursor:pointer}
+.sciv.on{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+.sciv:focus-visible{outline:3px solid var(--primary);outline-offset:4px}
+.sciv.sciv-zero{background:#fff;color:#222;border-color:#888}
+.sciv.sciv-multi{background:conic-gradient(var(--c-fire),var(--c-light),var(--c-nature),var(--c-water),var(--c-dark),var(--c-fire));text-shadow:0 0 2px #000,0 0 2px #000}
+/* 検索結果の一覧の見出しの行（コスト・名前・文明・パワー）は、押すとその列で並び替えるボタン（見出しの文字の見た目のまま、点線の下線で押せることを示す） */
+.cardhead button{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;white-space:nowrap;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
+.cardhead button.on{color:var(--ink);text-decoration-style:solid}
+.cardhead button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 
 /* result */
 .result{text-align:center;padding:8px 0 4px}
@@ -268,6 +280,9 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
    （クイズのまとめの「復習したいカード」・ティア表の .cardrow は今までどおり） */
 #results .cardrow,.cardhead{display:grid;grid-template-columns:34px minmax(0,1fr) 47px 52px;gap:10px;padding:10px 14px}
 #results .cardrow .pips{flex-wrap:wrap;justify-content:center}
+/* 検索の一覧の行のコストの列：コストのバッジの下にレアリティを小さく出す（列幅からはみ出さないように折り返す） */
+#results .costcol{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+#results .costcol .rar{max-width:100%;font-size:10px;line-height:1.15;font-weight:700;color:var(--sub);text-align:center;overflow-wrap:anywhere}
 #results .cardrow .pw{min-width:0;overflow-wrap:anywhere}
 /* 一覧の見出しの行。画面の上のヘッダー（header.top）のすぐ下に固定する。--top-h はヘッダーの高さで、ResizeObserver がヘッダーの大きさが変わるたびに入れる（setTopH） */
 .cardhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--top-h,0px));z-index:3;padding-top:6px;padding-bottom:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px 12px 0 0;font-size:11px;font-weight:700;color:var(--sub);line-height:1.4;white-space:nowrap;letter-spacing:-.02em}
@@ -275,6 +290,7 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .cardhead span:last-child{text-align:right}
 .cardhead + ul.cardlist{border-top:0;border-radius:0 0 12px 12px}
 .costbadge{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--surface2);font-family:'Dela Gothic One',sans-serif;font-size:15px}
+.costbadge.tw{width:auto;min-width:30px;border-radius:15px;font-size:10px;letter-spacing:-.06em;white-space:nowrap}  /* ツインパクトの行で両面のコストを並べたとき */
 .cardrow .nm{min-width:0}
 .cardrow .nm b{display:block;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
 .cardrow .nm small{color:var(--sub);font-size:12px}
@@ -560,11 +576,13 @@ const tipOpen = new Set();
 // 灰色の説明を、要点1行＋「？」（押すとその場で詳細が開く）にする。lead・detail は固定の文言か、esc 済みの HTML だけを渡す
 const tipHTML = (k, lead, detail, style = '') => `<details class="tip" data-tip="${esc(k)}" ${tipOpen.has(k) ? 'open' : ''}${style ? ` style="${style}"` : ''}><summary><span>${lead}</span><span class="tipq" aria-hidden="true">？</span><span class="visually-hidden">（詳しく）</span></summary><div class="tipbody">${detail}</div></details>`;
 /* 検索の条件（保存しない）。カード名・種族のチップ（nameChips・raceChips）は {v:値, part:部分一致か}、キーワード能力のチップ（kwChips）は名前の文字列（完全一致）。
-   nameMode・kwMode・raceMode はチップの集合への OR / AND / NOR / NAND（SMODES。チップが0個なら絞り込まない）。types・rarities・sets はチェックボックス（その中は OR）。
+   カードタイプのチップ（typeChips）は {v:値, part:部分一致か, grp:カードタイプフィルタ（TYPE_GROUPS）か}。
+   nameMode・kwMode・raceMode・typeMode はチップの集合への OR / AND / NOR / NAND（SMODES。チップが0個なら絞り込まない）。rarities・sets はチェックボックス（その中は OR）。
+   rarGroup はレアリティのまとめ（RAR_GROUPS のキー。空なら無し。rarities とは OR）。prize は「プライズだけ」の絞り込み（収録弾に PRIZE_SET を含むカードだけ）、collab は「コラボカードだけ」の絞り込み（c._collab のカードだけ）。どちらもほかの条件とは AND。sort・sortRev は並び順（SORTS のキー。既定は収録弾順）と逆順か。
    multi は文明の「多色」。text はテキスト・フレーバーの自由入力（トークンと「-除外」） */
 const SMODES = ['or', 'and', 'nor', 'nand'];
-const searchDef = (sort = 'cost') => ({nameChips:[], nameMode:'or', kwChips:[], kwMode:'and', raceChips:[], raceMode:'or', text:'', civs:[], civMode:'any', multi:false,
-  cmin:'', cmax:'', pmin:'', pmax:'', types:[], rarities:[], sets:[], sort, limit:100});
+const searchDef = (sort = 'set', sortRev = false) => ({nameChips:[], nameMode:'or', kwChips:[], kwMode:'and', raceChips:[], raceMode:'or', typeChips:[], typeMode:'or', text:'', civs:[], civMode:'any', multi:false,
+  cmin:'', cmax:'', pmin:'', pmax:'', rarities:[], rarGroup:'', prize:false, collab:false, sets:[], sort, sortRev, limit:100});
 let search = searchDef();
 
 // 本番など（PUB_AUTO でない）は公開データを読まず、CSV の読み込みと大会での受け取りだけなので、「読み込んだCSV」と表示する
@@ -1356,18 +1374,22 @@ function decode(buf){
   try{ return new TextDecoder('shift_jis').decode(buf); }catch(e){ return u; }
 }
 /* @core-end */
-/* 検索だけで使う任意の列（convert_to_csv.py が group の後ろに足す keywords・set_dates）。出題・判定・Worker 版の core には使わないので、
+/* 検索だけで使う任意の列（convert_to_csv.py が group の後ろに足す keywords・set_dates・rarity_base）。出題・判定・Worker 版の core には使わないので、
    core の HEADER_MAP・prepCard は変えずに区間の外から足す（FIELD_SHOW と同じやり方）。カードを作るのは prepCardUI（prepCard のあとに足す）。
    外部入力なので group と同じく長さと件数に上限を設ける。列の無い CSV・保存済みのデータでは空の配列（キーワード能力の候補が空・年のボタンが出ないだけ）
    keywords：キーワード能力。KW_LEN 文字を超える値は捨て、重複を除いて KW_MAX 個まで
-   set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する */
-Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates'});
+   set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する
+   rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめだけに使い、カード詳細などは rarity のまま）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空 */
+Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base'});
+const RARITY_BASE_LEN = 8;
 const KW_MAX = 32, KW_LEN = 40, SET_DATES_MAX = 200;
 function prepCardUI(r){
   const c = prepCard(r);
   c.keywords = [...new Set(splitList(String(r.keywords ?? '').slice(0, KW_MAX * (KW_LEN + 1) * 2)).filter(x => x.length <= KW_LEN))].slice(0, KW_MAX);
   const d = splitList(String(r.set_dates ?? '').slice(0, SET_DATES_MAX * 7));
   c.set_dates = d.length && d.length === c.set.length && d.length <= SET_DATES_MAX && d.every(x => /^[0-9]{6}$/.test(x)) ? d : [];
+  const rb = String(r.rarity_base ?? '').slice(0, RARITY_BASE_LEN + 1).trim();
+  c.rarity_base = rb.length <= RARITY_BASE_LEN && /^[A-Za-z0-9]+$/.test(rb) ? rb : '';
   return c;
 }
 async function handleFile(file){ if(CF_API) return; await importCsvText(decode(await file.arrayBuffer()), file.name); }
@@ -1419,8 +1441,9 @@ async function readLimited(stream, max){
 }
 // 読み込んだデータを CSV に戻す（importRows・prepCardUI に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）は、値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors は JSON
-const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors'];
+// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）・付随元に合わせたレアリティ（rarity_base）は、
+// 値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors は JSON
+const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors', 'rarity_base'];
 function cardsToCsv(list){
   const cell = (c, k) => k === 'flavors' ? (c.flavors ? JSON.stringify(c.flavors) : '') : Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
   const cols = [...CSV_COLS, ...CSV_OPT_COLS.filter(k => list.some(c => Array.isArray(c[k]) ? c[k].length : c[k]))];
@@ -1428,7 +1451,7 @@ function cardsToCsv(list){
 }
 
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
-   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバーがあれば group・keywords・set_dates・flavors を足す）の CSV（cardsToCsv）を gzip したもの。
+   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー・付随元に合わせたレアリティがあれば group・keywords・set_dates・flavors・rarity_base を足す）の CSV（cardsToCsv）を gzip したもの。
    index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開くたびに取得し、手元のデータと中身（hash）が違えば、手元のデータの出所に関係なく取り込んで上書きする。
    取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
    上限は gzip のままならダウンロード20MiB・展開後50MiB（ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
@@ -2019,16 +2042,56 @@ function sugKey(e){
 const ND_SETS = ['BASIC', '轟破と極弾', '無月と終葬', '極罠と聖剣', 'PRECIOUS IDOL FESTIVAL', '虹帝∞命動', "PLAY'S TWINPACT PROJECT PACK",
   "LEGEND OF PLAY'S 2026", '極ジョー！ウィル・オブ・ジョーカーズ！！', '究極正義！サッヴァーク・ジャッジメント！！', '極B・A・D！ブランド・ギア・ゴーアップ！！'];
 const SMODE_LABEL = {or:['OR', 'どれかに一致'], and:['AND', 'すべてに一致'], nor:['NOR', 'どれにも一致しない'], nand:['NAND', 'すべてには一致しない']};
+// 画面に出す順（カード名・読み方 → 種族 → カードタイプ → キーワード能力）
 const SCOMBO = {name:{label:'カード名・読み方', ph:'例：るぴ、がると', chips:'nameChips', mode:'nameMode'},
-  kw:{label:'キーワード能力', ph:'例：ぶろ、だぶる', chips:'kwChips', mode:'kwMode'},
-  race:{label:'種族', ph:'例：どらごん', chips:'raceChips', mode:'raceMode'}};
-const SCHECK = {types:'カードタイプ', rarities:'レアリティ', sets:'収録弾'};
+  race:{label:'種族', ph:'例：どらごん', chips:'raceChips', mode:'raceMode'},
+  type:{label:'カードタイプ', ph:'例：じゅもん、くろす', chips:'typeChips', mode:'typeMode'},
+  kw:{label:'キーワード能力', ph:'例：ぶろ、だぶる', chips:'kwChips', mode:'kwMode'}};
+const SCHECK = {rarities:'レアリティ', sets:'収録弾'};
+/* カードタイプフィルタ（候補と details「カードタイプフィルタ」のボタンに出す。[表示名, カードタイプの文字列 → 当たるか]）。
+   実データのカードタイプ「クリーチャー」と区別するため、クリーチャーを含むものすべては「クリーチャー（すべて）」と表示する（カード詳細のリンクは実データの名前で完全一致のまま）。
+   非獣エレメントは、クリーチャーでも呪文でもないカード（ゴッドの選べるカード GOD_CARD は除く） */
+const TYPE_GROUPS = [
+  ['クリーチャー（すべて）', t => t.includes('クリーチャー')],
+  ['非獣エレメント', t => !!t && !t.includes('クリーチャー') && !t.includes('呪文') && t !== GOD_CARD],
+  ['サイキック', t => t.includes('サイキック')],
+  ['ドラグハート', t => t.includes('ドラグハート')],
+  ['超次元', t => t.includes('サイキック') || t.includes('ドラグハート')],
+  ['進化', t => t.includes('進化')]];
+const TYPE_GROUP = new Map(TYPE_GROUPS);
+/* レアリティのまとめ（キー → [表示名, 当たるレアリティ]）。判定は付随元に合わせたレアリティ（rarity_base。PS のカードだけ値がある）があればそれ、無ければ rarity。
+   rarity_base の列の無いデータでは、PS のカードはどのまとめにも入らない。SR・VIC・MAS などはどのまとめにも入らない */
+const RAR_GROUPS = {uvr:['UVR', ['VR', 'R', 'UC', 'C']], ur:['UR', ['R', 'UC', 'C']], cuc:['CUC', ['UC', 'C']]};
+const rarBase = c => c.rarity_base || c.rarity;
+/* レアリティの個別チェックの並び（上からレア度が高い順）：特殊レアリティ（VIC・PEX・MHZ・MAS・LEG・KDL など。convert_to_csv.py の rarity_base の比べ方と同じく文字列の大きい順）
+   → SR → VR → R → UC → C → PS → 値の無いもの（「-」「‐」など、英数字を含まない値） */
+const RAR_RANK = {SR:1, VR:2, R:3, UC:4, C:5, PS:6};
+const rarSortKey = v => /[A-Za-z0-9]/.test(v) ? (own(RAR_RANK, v) ?? 0) : 7;
+const rarSort = list => list.slice().sort((a, b) => rarSortKey(a) - rarSortKey(b) || (rarSortKey(a) === 0 ? (a < b ? 1 : a > b ? -1 : 0) : (a < b ? -1 : a > b ? 1 : 0)));
+// 検索の文明の円（ゼロを足す。CIVS は core の区間なので変えない）。円の中の文字は SCIV_CH・CIV_ABBR・先頭の1文字
+const SCIVS = [...CIVS, 'ゼロ'], SCIV_CH = {ゼロ:'零'};
+/* 並び順（キー → [見出しの名前, 主の比べ方, 同じ値の中の比べ方]）。逆順（sortRev）は主の比べ方だけ逆にし、同じ値の中の順は変えない。
+   既定は収録弾順（set。見出しのボタンは無い）。コスト・名前・文明・パワーは一覧の見出しの行のボタン（SORT_COLS）で選ぶ。
+   パワーは高い順が先。文明は 光・水・闇・火・自然・ゼロ の単色が先で、多色は後ろ（多色の中は文明の並びの順） */
+const CIV_ORDER = ['光', '水', '闇', '火', '自然', 'ゼロ'];
+const civRank = c => { const a = c.civ.map(x => { const i = CIV_ORDER.indexOf(x); return i < 0 ? CIV_ORDER.length : i; }).sort((x, y) => x - y);
+  return [a.length === 0 ? 2 : a.length === 1 ? 0 : 1, ...a]; };
+const cmpArr = (a, b) => { for(let i = 0; i < Math.max(a.length, b.length); i++){ const d = (a[i] ?? -1) - (b[i] ?? -1); if(d) return d; } return 0; };
+const byReading = (a, b) => (a.reading || a.name).localeCompare(b.reading || b.name, 'ja');
+const SORTS = {
+  cost:['コスト', (a, b) => a.cost - b.cost, byReading],
+  name:['名前', byReading, () => 0],
+  civ:['文明', (a, b) => cmpArr(civRank(a), civRank(b)), (a, b) => a.cost - b.cost || byReading(a, b)],
+  power:['パワー', (a, b) => (b.power ?? -1) - (a.power ?? -1), byReading],
+  set:['収録弾', (a, b) => (a.set[0] || '').localeCompare(b.set[0] || '', 'ja', {numeric:true}), (a, b) => a.cost - b.cost]};
+const SORT_COLS = ['cost', 'name', 'civ', 'power'];
 const SSUG_MAX = 20, SSUG_GROUP_MAX = 3, SGROUP_MAX = 1500, SCHIP_MAX = 30, SYEAR_MAX = 30;
 // キーワード能力の索引の上限（主催者から受け取った大きなデータでタブが固まらないように）：異なるキーワード能力は KW_TOTAL_MAX 個まで（超えた分は候補に出さない）、
 // 1語の読みの形（kwKeys）は KW_FORMS_MAX 個まで。実データは155語・1語の形は最大4つ
 const KW_TOTAL_MAX = 2000, KW_FORMS_MAX = 8;
 // 年のボタンの対象から外す弾（司令塔の決定）。プライズは毎月のように出ていて、最小の年（2019年）でまとめると意味が無いため。個別のチェックでは選べる
-const SET_NO_YEAR = ['プライズ'];
+const PRIZE_SET = 'プライズ';  // プライズ（配布カード）の収録弾の名前（レアリティの欄の「プライズだけ」と、年のボタンの対象外に使う）
+const SET_NO_YEAR = [PRIZE_SET];
 /* キーワード能力の読みの表（記号 → 読み）。「・」と空白は norm で消え、ひらがなとカタカナは norm で同じになる（「ぶろ」→ブロッカー）。
    S・トリガーは「シールドトリガー」「スーパートリガー」のどちらでも一致する。読み替えは1語につき1種類の記号ずつ（組み合わせは作らない）で、形は KW_FORMS_MAX 個まで */
 const KW_READ = [['W・', ['ダブル']], ['T・', ['トリプル']], ['Q・', ['クアトロ']], ['S・', ['シールド', 'スーパー']], ['G・', ['ジー', 'グレート']]];
@@ -2066,7 +2129,8 @@ function groupList(names, min){
 }
 /* 検索の候補の索引。カードデータを読み込み直したとき（rebuild）に一度だけ作る（作った cards と違えば作り直す）
    names：カード名ごとのキー（名前・読み・別名の緩いキー _keys）、races：種族名、kws：キーワード能力（norm で同じものは最初の表記にまとめる）
-   nameGroups・raceGroups：グループ（カード名は3つ以上、種族は2つ以上の名前に出てくる語）、types・rarities・sets：チェックボックスの一覧
+   nameGroups・raceGroups：グループ（カード名は3つ以上、種族は2つ以上の名前に出てくる語）、types：カードタイプの一覧（候補）、tgroups：当たるカードのあるカードタイプフィルタの表示名、
+   rarities・sets：チェックボックスの一覧
    nd：データにある ND の弾、years：[年, その年が最初の発売の弾の一覧]（set_dates のある弾だけ。SET_NO_YEAR の弾は除く。新しい順） */
 let SIDX = null;
 function buildSearchIndex(){
@@ -2078,6 +2142,7 @@ function buildSearchIndex(){
     c._racen = c.race.map(norm);
     const kw = Array.isArray(c.keywords) ? c.keywords : [];
     c._kwn = new Set(kw.map(norm));
+    c._collab = SAME_RE.test(String(c.text ?? ''));  // コラボカード（本文に「（このカードは《X》として扱う）」がある。検索の「コラボカードだけ」に使う。c.text は変えない）
     if(isVanilla(c)){ c._kwn.add(vanilla); nVanilla++; }  // 仮想のキーワード能力（KW_VANILLA）は検索の索引だけ
     for(const k of kw){ const n = norm(k); if(!n) continue; const e = kws.get(n); if(e) e.n++; else if(kws.size < KW_TOTAL_MAX) kws.set(n, {label:k, keys:kwKeys(k), n:1}); }
     const ds = Array.isArray(c.set_dates) ? c.set_dates : [];
@@ -2092,7 +2157,8 @@ function buildSearchIndex(){
     raceSet:races, kwByNorm:new Map([...kws].map(([n, e]) => [n, e.label])),
     kws:[...kws.values()].map(e => ({label:e.label, n:e.n, hay:'\u0001' + e.keys.join('\u0001')})),
     nameGroups:groupList(names.keys(), 3), raceGroups:groupList(races, 2),
-    types:uniqVals(c => [c.type]), rarities:uniqVals(c => [c.rarity]), sets,
+    types:uniqVals(c => [c.type]), rarities:rarSort(uniqVals(c => [c.rarity])), sets,
+    tgroups:TYPE_GROUPS.filter(([, p]) => cards.some(c => p(String(c.type ?? '')))).map(([l]) => l),
     nd:ND_SETS.filter(s => sets.includes(s)), years:[...byYear].sort((a, b) => b[0] - a[0]).slice(0, SYEAR_MAX)};
   return SIDX;
 }
@@ -2109,56 +2175,87 @@ function suggest(list, gs, q){
 function searchSuggest(f, text){
   const ix = searchIndex(), t = String(text).slice(0, MAX_ANSWER);
   if(f === 'kw') return suggest(ix.kws, null, norm(t));
+  // カードタイプ：実データのカードタイプと、まとめ（グループと同じく先頭に出す）
+  if(f === 'type') return suggest(ix.types.map(label => ({label, len:chars(label).length, hay:'\u0001' + mkey(label)})), ix.tgroups.map(label => ({label, key:mkey(label)})), mkey(t));
   return f === 'race' ? suggest(ix.races, ix.raceGroups, mkey(t)) : suggest(ix.names, ix.nameGroups, mkey(t));
 }
 // 打ちかけの文字（絞り込みには使わない。描き直しても残す）と、画面の候補の一覧（f は欄、active は矢印キーで選んでいる位置）
-let sdraft = {name:'', kw:'', race:''}, ssug = {f:'', list:[], active:-1};
+const sdraftDef = () => ({name:'', kw:'', race:'', type:''});
+let sdraft = sdraftDef(), ssug = {f:'', list:[], active:-1};
 const sOpen = new Set();  // 開いているチェックボックスの一覧（details）。描き直しても開いたままにする
-const sCount = k => search[k].length ? `${search[k].length}つを選択中` : 'すべて';
+// 要約（「：すべて」など）。レアリティはまとめ（rarGroup）があればその名前を先に出す
+// レアリティはプライズ・コラボカードの絞り込みがオンなら「・プライズのみ」「・コラボのみ」を足す（ほかに条件が無ければそれだけ）
+const sCount = k => { const g = k === 'rarities' && own(RAR_GROUPS, search.rarGroup) ? RAR_GROUPS[search.rarGroup][0] : '', n = search[k].length;
+  const s = g ? (n ? `${g}・ほか${n}つ` : g) : n ? `${n}つを選択中` : 'すべて';
+  const x = k === 'rarities' ? [...(search.prize === true ? ['プライズのみ'] : []), ...(search.collab === true ? ['コラボのみ'] : [])] : [];
+  return x.length ? (s === 'すべて' ? x : [s, ...x]).join('・') : s; };
 function chipsHTML(f){
   const k = SCOMBO[f].chips;
-  return search[k].map((ch, i) => { const v = f === 'kw' ? ch : ch.v, part = f !== 'kw' && ch.part;
-    return `<span class="schip${part ? ' part' : ''}"><span>${esc(v)}</span>${part ? '<small>を含む</small>' : ''}<button type="button" data-act="schip-del" data-f="${f}" data-i="${i}" aria-label="「${esc(v)}」を外す">×</button></span>`; }).join('');
+  return search[k].map((ch, i) => { const v = f === 'kw' ? ch : ch.v, part = f !== 'kw' && ch.part, grp = f === 'type' && ch.grp;
+    return `<span class="schip${part ? ' part' : ''}"><span>${esc(v)}</span>${part ? '<small>を含む</small>' : grp ? '<small>フィルタ</small>' : ''}<button type="button" data-act="schip-del" data-f="${f}" data-i="${i}" aria-label="「${esc(v)}」を外す">×</button></span>`; }).join('');
 }
 const smodeHTML = f => SMODES.map(m => `<button type="button" class="${search[SCOMBO[f].mode] === m ? 'on' : ''}" data-act="smode" data-f="${f}" data-v="${m}" aria-pressed="${search[SCOMBO[f].mode] === m}" title="${SMODE_LABEL[m][1]}">${SMODE_LABEL[m][0]}</button>`).join('');
-function comboHTML(f, note = ''){
+// 欄の見出しと OR/AND/NOR/NAND の切り替え（同じ行）→ チップ → 入力欄（横幅いっぱい）→ 候補の一覧。extra は入力欄の下に足す HTML（カードタイプフィルタなど）
+function comboHTML(f, note = '', extra = ''){
   const x = SCOMBO[f];
   return `<div class="combo" data-combo="${f}"><div class="combohead"><h3 id="sh-${f}">${x.label}</h3><div class="seg smode" role="group" aria-label="${x.label}の条件の組み合わせ" data-smode="${f}">${smodeHTML(f)}</div></div>
     <div class="schips" id="schips-${f}">${chipsHTML(f)}</div>
-    <input type="search" id="sq-${f}" data-sq="${f}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ssug-${f}" aria-labelledby="sh-${f}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${MAX_ANSWER}" value="${esc(sdraft[f])}" placeholder="${x.ph}">
-    <ul class="sug ssug" id="ssug-${f}" role="listbox" aria-label="${x.label}の候補" hidden></ul>${note}</div>`;
+    <input type="search" id="sq-${f}" data-sq="${f}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ssug-${f}" aria-labelledby="sh-${f}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="${MAX_ANSWER}" value="${esc(sdraft[f] ?? '')}" placeholder="${x.ph}">
+    <ul class="sug ssug" id="ssug-${f}" role="listbox" aria-label="${x.label}の候補" hidden></ul>${extra}${note}</div>`;
 }
 function checkListHTML(k, head = ''){
   const ix = searchIndex(), list = ix[k];
   return `<details class="setpick" data-sdet="${k}" ${sOpen.has(k) ? 'open' : ''}><summary><span class="snw">${SCHECK[k]}</span><wbr>：<b data-ssum="${k}">${sCount(k)}</b></summary>${head}
     <div class="setlist">${list.map(v => `<label class="check"><input type="checkbox" data-sck="${k}" value="${esc(v)}" ${search[k].includes(v) ? 'checked' : ''}>${esc(v)}</label>`).join('') || '<p class="note">ありません</p>'}</div></details>`;
 }
-// 収録弾のまとめてチェックするボタン（ND と年ごと）。押すと該当の弾をまとめてオン（すべてオンならまとめてオフ）
+/* まとめのボタン（収録弾の ND・年ごと、レアリティの UVR・UR・CUC、カードタイプフィルタ）。押すと、その欄の選択をいったん全部クリアしてから、まとめの分だけを選ぶ。
+   押されている（on の）ボタンをもう一度押すと、その欄の選択を全部クリアする。「すべてクリア」はその欄の選択を全部クリアする（case 'sbulk'・'srgrp'・'stgrp'・'sclear'） */
 const sbulkSets = v => { const ix = searchIndex(); if(v === 'nd') return ix.nd; const y = ix.years.find(([yy]) => String(yy) === v); return y ? y[1] : []; };
-const sbulkOn = v => { const a = sbulkSets(v); return a.length > 0 && a.every(s => search.sets.includes(s)); };
+// 押されているのは、選択中の弾がまとめの弾とちょうど同じときだけ（2026年の弾がすべて ND に入っているときなど、ほかのまとめを押した状態で押されて見えないように）
+const sbulkOn = v => { const a = sbulkSets(v); return a.length > 0 && a.length === new Set(search.sets).size && a.every(s => search.sets.includes(s)); };
+const srgrpOn = v => search.rarGroup === v;
+const stgrpOn = v => search.typeChips.some(ch => ch && ch.grp && ch.v === v);
+const sgrpBtn = (act, v, l, on, title = '') => `<button type="button" class="chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}"${title ? ` title="${esc(title)}"` : ''}>${esc(l)}</button>`;
+const sclearBtn = k => `<button type="button" class="chip sclear" data-act="sclear" data-k="${k}">すべてクリア</button>`;
 function sbulkHTML(){
   const ix = searchIndex(), bs = [...(ix.nd.length ? [['nd', 'ND']] : []), ...ix.years.map(([y]) => [String(y), `${y}年`])];
-  return bs.length ? `<div class="sbulk" role="group" aria-label="収録弾をまとめて選ぶ">${bs.map(([v, l]) => `<button type="button" class="chip${sbulkOn(v) ? ' on' : ''}" data-act="sbulk" data-v="${esc(v)}" aria-pressed="${sbulkOn(v)}">${esc(l)}</button>`).join('')}</div>` : '';
+  return `<div class="sbulk" role="group" aria-label="収録弾をまとめて選ぶ">${bs.map(([v, l]) => sgrpBtn('sbulk', v, l, sbulkOn(v))).join('')}${sclearBtn('sets')}</div>`;
+}
+function srgrpHTML(){
+  return `<div class="sbulk" role="group" aria-label="レアリティをまとめて選ぶ">${Object.entries(RAR_GROUPS).map(([v, [l, a]]) => sgrpBtn('srgrp', v, l, srgrpOn(v), `${a.join('・')}（PS は付随元のレアリティ）`)).join('')}${sclearBtn('rarities')}</div>
+    <label class="check"><input type="checkbox" data-sprize ${search.prize === true ? 'checked' : ''}>プライズだけ</label>
+    <label class="check"><input type="checkbox" data-scollab ${search.collab === true ? 'checked' : ''}>コラボカードだけ</label>`;
+}
+function stgrpHTML(){
+  const ix = searchIndex();
+  return `<details class="setpick" data-sdet="type" ${sOpen.has('type') ? 'open' : ''}><summary><span class="snw">カードタイプフィルタ</span></summary>
+    <div class="sbulk" role="group" aria-label="カードタイプフィルタ">${ix.tgroups.map(v => sgrpBtn('stgrp', v, v, stgrpOn(v))).join('')}${sclearBtn('type')}</div></details>`;
+}
+// まとめのボタンの押されている印を今の条件に合わせる（描き直さずに直す）
+function sgrpSync(){
+  for(const [act, on] of [['sbulk', sbulkOn], ['srgrp', srgrpOn], ['stgrp', stgrpOn]])
+    document.querySelectorAll(`[data-act=${act}]`).forEach(b => { const o = on(b.dataset.v); b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); });
 }
 function searchHTML(){
   searchFix(); const ix = searchIndex();
   ssug = {f:'', list:[], active:-1};  // 描き直すと候補の一覧は閉じる
+  const civBtn = v => { const on = search.civs.includes(v);
+    return `<button type="button" class="sciv ${v === 'ゼロ' ? 'sciv-zero' : 'civ-' + (own(CIV_KEY, v) || 'other')}${on ? ' on' : ''}" data-act="sciv" data-v="${esc(v)}" aria-pressed="${on}" aria-label="${esc(v)}" title="${esc(v)}">${esc(own(SCIV_CH, v) || own(CIV_ABBR, v) || chars(v)[0] || '')}</button>`; };
   return `
-  <h2>カード検索</h2><p class="lead">条件を入れると、その場で絞り込みます。カード名・種族は、候補を選ぶとその名前に一致、Enter で入力した文字を含む条件になります。</p>
+  <h2>カード検索</h2><p class="lead">条件を入れると、その場で絞り込みます。カード名・種族・カードタイプは、候補を選ぶとその名前に一致、Enter で入力した文字を含む条件になります。</p>
   <div class="panel" style="display:grid;gap:14px">
     ${comboHTML('name')}
+    ${comboHTML('race')}
+    ${comboHTML('type', '', ix.tgroups.length ? stgrpHTML() : '')}
     ${comboHTML('kw', ix.kws.length ? '' : '<p class="note" style="margin:4px 0 0">このカードデータにはキーワード能力の一覧がありません。</p>')}
     <label class="field">テキスト・フレーバー<input type="search" data-s="text" value="${esc(search.text)}" placeholder="例：ブロッカー -呪文"></label>
-    ${comboHTML('race')}
-    <div><h3>文明</h3><div class="chips">${CIVS.map(v => `<button class="chip ${search.civs.includes(v) ? 'on' : ''}" data-act="sciv" data-v="${v}" aria-pressed="${search.civs.includes(v)}">${pips([v])}${v}</button>`).join('')}<button class="chip ${search.multi ? 'on' : ''}" data-act="smulti" aria-pressed="${search.multi}" title="文明が2つ以上のカード">多色</button></div>
+    <div><h3>文明</h3><div class="scivs" role="group" aria-label="文明">${SCIVS.map(civBtn).join('')}<button type="button" class="sciv sciv-multi${search.multi ? ' on' : ''}" data-act="smulti" aria-pressed="${search.multi}" aria-label="多色" title="多色（文明が2つ以上のカード）">多</button></div>
       <div class="seg" style="margin-top:8px">${[['any','いずれかを含む'],['all','すべてを含む'],['mono','単色のみ']].map(([v, l]) => `<button class="${search.civMode === v ? 'on' : ''}" data-act="scivmode" data-v="${v}">${l}</button>`).join('')}</div></div>
     <div class="srow3">
       <label class="field">コスト<span class="rangebox"><input type="number" inputmode="numeric" data-s="cmin" value="${esc(search.cmin)}" placeholder="最小"><span>〜</span><input type="number" inputmode="numeric" data-s="cmax" value="${esc(search.cmax)}" placeholder="最大"></span></label>
       <label class="field">パワー<span class="rangebox"><input type="number" inputmode="numeric" data-s="pmin" value="${esc(search.pmin)}" placeholder="最小"><span>〜</span><input type="number" inputmode="numeric" data-s="pmax" value="${esc(search.pmax)}" placeholder="最大"></span></label>
-      <div class="field">${checkListHTML('rarities')}</div>
     </div>
-    <div>${checkListHTML('sets', sbulkHTML())}${checkListHTML('types')}</div>
-    <label class="field">並び順<select data-s="sort">${[['cost','コスト順'],['power','パワーが高い順'],['name','読み方順'],['set','収録弾順']].map(([v, l]) => `<option value="${v}" ${search.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div>${checkListHTML('rarities', srgrpHTML())}${checkListHTML('sets', sbulkHTML())}</div>
     <button class="btn ghost" data-act="sreset" style="justify-self:start">条件をクリア</button>
   </div>
   <div id="results"></div>`;
@@ -2173,7 +2270,7 @@ function ssugShow(f){
   if(!list.length){ ssugClose(); return; }
   ul.innerHTML = list.map((e, i) => f === 'kw'
     ? `<li role="option" id="ssug-${f}-${i}" aria-selected="false"><label><input type="checkbox" tabindex="-1" data-skw="${i}" ${search.kwChips.includes(e.label) ? 'checked' : ''}>${esc(e.label)}</label></li>`
-    : `<li role="option" id="ssug-${f}-${i}" aria-selected="false" class="${e.grp ? 'grp' : ''}"><button type="button" tabindex="-1" data-act="ssug-pick" data-f="${f}" data-i="${i}">${esc(e.label)}${e.grp ? '<span class="sgrp">グループ</span>' : ''}</button></li>`).join('');
+    : `<li role="option" id="ssug-${f}-${i}" aria-selected="false" class="${e.grp ? 'grp' : ''}"><button type="button" tabindex="-1" data-act="ssug-pick" data-f="${f}" data-i="${i}">${esc(e.label)}${e.grp ? `<span class="sgrp">${f === 'type' ? 'フィルタ' : 'グループ'}</span>` : ''}</button></li>`).join('');
   ul.hidden = false; el.setAttribute('aria-expanded', 'true'); el.removeAttribute('aria-activedescendant');
 }
 function ssugClose(){
@@ -2187,26 +2284,30 @@ function ssugClose(){
 function scomboRefresh(f){
   const box = document.getElementById('schips-' + f); if(box) box.innerHTML = chipsHTML(f);
   const seg = document.querySelector(`[data-smode="${f}"]`); if(seg) seg.innerHTML = smodeHTML(f);
+  if(f === 'type') sgrpSync();
   search.limit = 100; updateResults();
 }
-// チェックボックスの一覧（types・rarities・sets）の印・要約・まとめのボタンを今の条件に合わせ、結果を出し直す（details は開いたまま）
+// チェックボックスの一覧（rarities・sets）の印・要約・まとめのボタンを今の条件に合わせ、結果を出し直す（details は開いたまま）
 function scheckRefresh(k){
   document.querySelectorAll(`[data-sck="${k}"]`).forEach(el => { el.checked = search[k].includes(el.value); });
   const sum = document.querySelector(`[data-ssum="${k}"]`); if(sum) sum.textContent = sCount(k);
-  if(k === 'sets') document.querySelectorAll('[data-act=sbulk]').forEach(b => { const on = sbulkOn(b.dataset.v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  if(k === 'rarities'){ document.querySelectorAll('[data-sprize]').forEach(el => { el.checked = search.prize === true; }); document.querySelectorAll('[data-scollab]').forEach(el => { el.checked = search.collab === true; }); }
+  sgrpSync();
   search.limit = 100; updateResults();
 }
-// チップを足す（同じ値・同じ一致の種類は足さない。SCHIP_MAX 個まで）
-function schipAdd(f, v, part){
+// チップを足す（同じ値・同じ一致の種類は足さない。SCHIP_MAX 個まで）。grp はカードタイプフィルタ（TYPE_GROUPS の表示名だけ）
+function schipAdd(f, v, part, grp = false){
   v = String(v ?? '').slice(0, MAX_ANSWER).trim();
   const a = search[SCOMBO[f].chips];
   if(!v || a.length >= SCHIP_MAX) return false;
   if(f === 'kw'){ if(!a.includes(v)) a.push(v); return true; }
-  if(part && !(f === 'race' ? norm(v) : mkey(v))) return false;  // 記号だけの部分一致は足さない
-  if(!a.some(x => x.v === v && x.part === part)) a.push({v, part});
+  if(f !== 'type' || !TYPE_GROUP.has(v)) grp = false;
+  if(grp) part = false;
+  if(part && !(f === 'race' || f === 'type' ? norm(v) : mkey(v))) return false;  // 記号だけの部分一致は足さない
+  if(!a.some(x => x.v === v && x.part === part && !!x.grp === grp)) a.push(f === 'type' ? {v, part, grp} : {v, part});
   return true;
 }
-// 候補を選ぶ：カード名・種族はチップにして入力欄を空にする（グループは部分一致）。キーワード能力はチップを付け外しし、一覧は開いたまま
+// 候補を選ぶ：カード名・種族・カードタイプはチップにして入力欄を空にする（カード名・種族のグループは部分一致、カードタイプフィルタはフィルタのチップ）。キーワード能力はチップを付け外しし、一覧は開いたまま
 function ssugPick(f, i){
   const e = ssug.f === f ? ssug.list[i] : null; if(!e) return;
   if(f === 'kw'){
@@ -2215,7 +2316,7 @@ function ssugPick(f, i){
     const cb = document.querySelector(`#ssug-kw [data-skw="${i}"]`); if(cb) cb.checked = a.includes(e.label);
     scomboRefresh('kw'); return;
   }
-  schipAdd(f, e.label, e.grp);
+  if(f === 'type') schipAdd(f, e.label, false, e.grp); else schipAdd(f, e.label, e.grp);
   sdraft[f] = ''; const el = document.getElementById('sq-' + f); if(el){ el.value = ''; el.focus({preventScroll:true}); }
   ssugClose(); scomboRefresh(f);
 }
@@ -2241,9 +2342,14 @@ function ssugKey(e){
   return false;
 }
 // チップの条件：カード名の完全一致は名前、部分一致は名前・読み・別名の緩いキー（mkey）。種族の完全一致は種族名、部分一致は norm。キーワード能力は norm で同じもの
+// カードタイプの完全一致はカードタイプ名、部分一致は norm、まとめは TYPE_GROUPS の判定（表に無い名前は何にも当たらない）
 function chipPred(f, ch){
   if(f === 'kw'){ const k = norm(ch); return c => !!c._kwn && c._kwn.has(k); }
   if(!ch || typeof ch.v !== 'string') return () => false;
+  if(f === 'type'){
+    if(ch.grp){ const p = TYPE_GROUP.get(ch.v); return p ? c => p(String(c.type ?? '')) : () => false; }
+    const k = norm(ch.v); return ch.part ? c => norm(String(c.type ?? '')).includes(k) : c => c.type === ch.v;
+  }
   if(f === 'race'){ const k = norm(ch.v); return ch.part ? c => (c._racen || c.race.map(norm)).some(x => x.includes(k)) : c => c.race.includes(ch.v); }
   const k = mkey(ch.v); return ch.part ? c => c._keys.some(x => x.includes(k)) : c => c.name === ch.v;
 }
@@ -2265,6 +2371,11 @@ function searchFix(){
     else if(Array.isArray(d[k]) && !Array.isArray(search[k])) search[k] = d[k];
   }
   for(const f of Object.keys(SCOMBO)) if(!SMODES.includes(search[SCOMBO[f].mode])) search[SCOMBO[f].mode] = d[SCOMBO[f].mode];
+  if(!own(RAR_GROUPS, search.rarGroup)) search.rarGroup = '';
+  if(typeof search.prize !== 'boolean') search.prize = false;
+  if(typeof search.collab !== 'boolean') search.collab = false;
+  if(!own(SORTS, search.sort)) search.sort = d.sort;  // 知らない並び順（以前の値など）は既定に戻す
+  if(typeof search.sortRev !== 'boolean') search.sortRev = false;
   return search;
 }
 function runSearch(){
@@ -2275,7 +2386,7 @@ function runSearch(){
   const exc = toks.filter(t => t.startsWith('-') && t.length > 1).map(t => norm(t.slice(1))).filter(Boolean);
   const num = v => v === '' ? null : Number(v);
   const cmin = num(search.cmin), cmax = num(search.cmax), pmin = num(search.pmin), pmax = num(search.pmax);
-  const types = new Set(sArr(search.types)), rars = new Set(sArr(search.rarities)), sets = new Set(sArr(search.sets));
+  const rars = new Set(sArr(search.rarities)), sets = new Set(sArr(search.sets)), rg = own(RAR_GROUPS, search.rarGroup) ? RAR_GROUPS[search.rarGroup][1] : null;
   let res = cards.filter(c => {
     for(const [mode, preds] of combos) if(!modeOk(mode, preds, c)) return false;
     if(inc.length || exc.length){
@@ -2295,31 +2406,41 @@ function runSearch(){
     if((pmin !== null || pmax !== null) && c.power == null) return false;
     if(pmin !== null && c.power < pmin) return false;
     if(pmax !== null && c.power > pmax) return false;
-    if(types.size && !types.has(c.type)) return false;
-    if(rars.size && !rars.has(c.rarity)) return false;
+    if(search.prize === true && !c.set.includes(PRIZE_SET)) return false;  // プライズだけ（ほかの条件とは AND）
+    if(search.collab === true && !c._collab) return false;  // コラボカードだけ（ほかの条件とは AND）
+    if((rars.size || rg) && !rars.has(c.rarity) && !(rg && rg.includes(rarBase(c)))) return false;  // レアリティのチェックは rarity、まとめは付随元に合わせたレアリティ（OR）
     if(sets.size && !c.set.some(s => sets.has(s))) return false;
     return true;
   });
-  const byReading = (a, b) => (a.reading || a.name).localeCompare(b.reading || b.name, 'ja');
-  const sorters = {
-    cost:(a, b) => a.cost - b.cost || byReading(a, b),
-    power:(a, b) => (b.power ?? -1) - (a.power ?? -1) || byReading(a, b),
-    name:byReading,
-    set:(a, b) => (a.set[0] || '').localeCompare(b.set[0] || '', 'ja', {numeric:true}) || a.cost - b.cost
-  };
-  return res.sort(sorters[search.sort] || sorters.cost);
+  const [, prim, tie] = own(SORTS, search.sort) || SORTS.set, dir = search.sortRev === true ? -1 : 1;
+  return res.sort((a, b) => dir * prim(a, b) || tie(a, b));
 }
-// more は同じ組のほかのカードの数（検索の一覧だけ。「ほか n 枚」を出す。twinRowName で両面の名前を出した行は、もう片面の1枚を引く）。label は表示する名前（検索の一覧だけ。twinRowName）
-const rowHTML = (c, more = 0, label = c.name) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(c.cost)}</span><span class="nm"><b>${esc(label)}</b><small>${esc(c.type)}${c.rarity ? `／${esc(c.rarity)}` : ''}${more > 0 ? `・ほか${esc(more)}枚` : ''}</small></span>${pips(c.civ)}<span class="pw">${esc(c.power)}</span></button></li>`;
-// 検索の一覧の行の名前：ツインパクト（_twin）は両面の名前を「上面の名前／下面の名前」で出す。上面は呪文でない面、どちらも同じなら id 順（grpLabel と同じ）
-// （実データは id の小さいほうが上面だが、呪文の面の id が小さい組が1つあるため、id 順だけでは決めない）。ツインパクト以外は名前のまま
-const twinRowName = c => c._twin ? [c, c._twin].sort((a, b) => (a.type === '呪文') - (b.type === '呪文') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(x => x.name).join('／') : c.name;
+// label は表示する名前（検索の一覧だけ。twinRowName）。list が true（検索の一覧）のときは、レアリティをコストのバッジの下に小さく出し（カードタイプの横には出さない）、
+// ツインパクトの行は、コスト・カードタイプ・レアリティ・文明・パワーも両面の値を並べる（twinVal。文明は両面の文明をまとめた丸印）。同じ組のほかのカードの数（「ほか n 枚」）は出さない
+function rowHTML(c, label = c.name, list = false){
+  const tw = list && !!c._twin, cost = tw ? twinVal(c, x => x.cost) : c.cost, type = tw ? twinVal(c, x => x.type) : c.type, rarity = tw ? twinVal(c, x => x.rarity) : c.rarity;
+  const civ = tw ? [...new Set(twinFaces(c).flatMap(x => x.civ))] : c.civ, power = tw ? twinVal(c, x => x.power) : c.power;
+  const badge = `<span class="costbadge${tw && String(cost).includes('／') ? ' tw' : ''}">${esc(cost)}</span>`;
+  return `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}">${list ? `<span class="costcol">${badge}${rarity ? `<small class="rar">${esc(rarity)}</small>` : ''}</span>` : badge}<span class="nm"><b>${esc(label)}</b><small>${esc(type)}${!list && rarity ? `／${esc(rarity)}` : ''}</small></span>${pips(civ)}<span class="pw">${esc(power)}</span></button></li>`;
+}
+// ツインパクト（_twin）の両面を上面・下面の順に並べる。上面は呪文でない面、どちらも同じなら id 順（grpLabel と同じ）
+// （実データは id の小さいほうが上面だが、呪文の面の id が小さい組が1つあるため、id 順だけでは決めない）。ツインパクト以外はそのカードだけ
+const twinFaces = c => c._twin ? [c, c._twin].sort((a, b) => (a.type === '呪文') - (b.type === '呪文') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) : [c];
+// 検索の一覧の行の名前：ツインパクトは両面の名前を「上面の名前／下面の名前」で出す。ツインパクト以外は名前のまま
+const twinRowName = c => twinFaces(c).map(x => x.name).join('／');
+// ツインパクトの行の値：両面の値を「上面の値／下面の値」で並べる。両面で同じ値なら1つだけ、空の値（呪文のパワーなど）は出さない
+const twinVal = (c, f) => [...new Set(twinFaces(c).map(x => { const v = f(x); return v == null ? '' : String(v); }).filter(Boolean))].join('／');
 let lastResults = [];
 // 検索の一覧の行：同じ組（_cg）のカードは1行にまとめる。組のどれか1枚でも条件に合えば、条件に合ったうち今の並び順で最初のカードを代表にして出す
 const groupRows = list => { const seen = new Set(), out = []; for(const c of list){ if(c._cg){ if(seen.has(c._cg)) continue; seen.add(c._cg); } out.push(c); } return out; };
 // 一覧の見出しの行を固定する位置（画面の上のヘッダーの高さ。出題範囲の行が出ると変わる）。ヘッダーの大きさが変わったときだけ測る（描き直しのたびに測ると遅い）
 const setTopH = () => { const h = $('header.top'); document.documentElement.style.setProperty('--top-h', (h ? h.offsetHeight : 0) + 'px'); };
 { const h = $('header.top'); if(h && typeof ResizeObserver === 'function') new ResizeObserver(setTopH).observe(h); else window.addEventListener('resize', setTopH); setTopH(); }
+// 一覧の見出しの行。各列の名前は並び替えのボタン（case 'ssort'）。押されている列に向きの印（↑ 小さい順・あいうえお順など／↓ その逆。パワーは最初は ↓ の高い順）
+function cardheadHTML(){
+  return `<div class="cardhead">${SORT_COLS.map(k => { const l = SORTS[k][0], on = search.sort === k, down = (k === 'power') !== (search.sortRev === true);
+    return `<span><button type="button" class="${on ? 'on' : ''}" data-act="ssort" data-v="${k}" aria-pressed="${on}" title="${l}順に並べる（押すたびに 順 → 逆順 → 収録弾順）">${l}${on ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span><span class="visually-hidden">${down ? '（降順）' : '（昇順）'}</span>` : ''}</button></span>`; }).join('')}</div>`;
+}
 function updateResults(){
   const box = $('#results'); if(!box) return;
   lastResults = runSearch();  // 出題（search-to-quiz）はこれまでどおりカード単位
@@ -2328,7 +2449,7 @@ function updateResults(){
   const unit = rows.length !== n ? '件' : '枚';
   box.innerHTML = `
     <div class="reshead"><b>${rows.length !== n ? `${rows.length}件<small style="font-weight:400;color:var(--sub)">（${n}枚）</small>` : `${n}枚`}</b>${n ? `<button class="btn" data-act="search-to-quiz">この${n}枚で出題</button>` : ''}</div>
-    ${n ? `<div class="cardhead"><span>コスト</span><span>名前</span><span>文明</span><span>パワー</span></div><ul class="cardlist">${shown.map(c => rowHTML(c, Math.max(0, (c._cg ? c._cg.length - 1 : 0) - (c._twin ? 1 : 0)), twinRowName(c))).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
+    ${n ? `${cardheadHTML()}<ul class="cardlist">${shown.map(c => rowHTML(c, twinRowName(c), true)).join('')}</ul>${rows.length > shown.length ? `<button class="btn" style="width:100%;margin-top:10px" data-act="more">さらに表示（残り${rows.length - shown.length}${unit}）</button>` : ''}` : '<div class="empty">条件に合うカードはありません。条件を減らしてみてください。</div>'}`;
 }
 
 /* ===== カード詳細 ===== */
@@ -2512,32 +2633,34 @@ function closeDetail(){ $('#sheet').hidden = true; }
 /* ===== データ画面 ===== */
 /* ===== 更新履歴（データタブの下の折りたたみ details#updates。テスト版の利用者向け） =====
    テスト版に反映するたびに先頭へ足す。内部 ID・本番・CF・内部だけの変更は書かない。
-   新しい順に並べる。d は日付、items は1項目を短く（2文まで）、プレイヤーに分かる言葉で短く書く。
+   新しい順に並べる。d は日付、items は1項目を短い一文（末尾の「。」なし）で、プレイヤーに分かる言葉で書く。
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
+  {d:'2026-12-18', items:[
+    '検索の欄を並べ直し、カードタイプの候補とフィルタ・文明の円・一覧の見出しを押しての並び替え・UVR などのレアリティのまとめ・プライズとコラボカードの絞り込みを追加し、一覧ではレアリティをコストの下に出すようにしました']},
   {d:'2026-12-17', items:[
-    '再録されたカードは、弾ごとのフレーバーテキストを持つようにしました（フレーバーの問題は、出題範囲の弾のフレーバーで出します）',
-    'データタブを、公開データの取得し直しと設定だけの表示にしました（CSVの読み込み・形式の説明・公開用ファイルの作成をなくしました）',
+    '再録カードのフレーバーの問題は、出題範囲の弾のフレーバーで出すようにしました',
+    'データタブを、公開データの取得し直しと設定だけの表示にしました',
     'ティア表のお題とアキネイターの説明を短くしました',
-    '答えで先頭の「ザ・」「The」を省いたときは不正解にしました（設定の「省いても正解にする」をなくしました）',
-    '検索を新しくしました。カード名・キーワード能力・種族は、入力して出てくる候補から選んで条件を重ねられます（OR・AND・NOR・NAND を切り替えられます）',
-    '検索に文明の「多色」と、収録弾を ND や年ごとにまとめて選ぶボタンを追加しました。検索から開いたカードの詳細で、キーワード能力・種族・カードタイプを押すと検索できます',
-    '検索から開いたカードの詳細で、テキストの中のキーワード能力と種族も押して検索できるようにしました。コスト・パワー・レアリティを横一列に並べ、収録弾はその下にしました',
-    'カードの詳細のリンクを押すと、検索の条件をクリアしてからその条件で検索するようにしました。収録弾・カードタイプ・「」の中のキーワード能力・「コマンド」「ドラゴン」もリンクになり、種族は「含む」で検索します。要塞化は城として、能力の書かれていないクリーチャーは「能力なし（バニラ）」で検索できます。検索一覧のツインパクトは両面の名前を出します']},
+    '答えの先頭の「ザ・」「The」を省くと不正解になるようにしました',
+    '検索のカード名・キーワード能力・種族は、候補から選んで条件を重ねられるようにしました',
+    '検索に多色と、収録弾を ND や年ごとにまとめて選ぶボタンを追加しました',
+    '検索から開いたカードの詳細で、テキストの中のキーワード能力や種族を押して検索できるようにしました',
+    'カードの詳細のリンクを押すと、検索の条件をクリアしてからその条件で検索するようにしました']},
   {d:'2026-12-16', items:[
-    'カードの詳細で、テキストの中の《カード名》を押すとそのカードを開けるようにしました（名前の一部のときは、その言葉でカード名を検索します）',
-    '検索で、ツインパクトの上下・ゴッドとリンク後・サイキックやドラグハートの表と裏など、つながりのあるカードを1行にまとめました。詳細で組のカードを切り替えて見られます',
-    'カードの詳細で、まとめて表示するカードのボタンの名前がスマホで縦に折れて読みにくかったのを直しました']},
+    'カードの詳細で、テキストの中の《カード名》を押すとそのカードを開けるようにしました',
+    '検索で、ツインパクトやサイキックの表裏など、つながりのあるカードを1行にまとめました',
+    'カードの詳細のボタンの名前が、スマホで縦に折れて読みにくかったのを直しました']},
   {d:'2026-12-15', items:[
-    'クイズ・大会・あそぶを「クイズ」タブにまとめました（遊び方はタブの中で選べます）。出題の重みと出題範囲の絞り込みは、ひとりと大会で共通になりました',
-    '大会のロビーに「部屋を閉じる」を追加しました。部屋の準備中や接続中にもやめられます']},
+    'クイズ・大会・あそぶを「クイズ」タブにまとめました',
+    '大会のロビーに「部屋を閉じる」を追加しました']},
   {d:'2026-12-14', items:[
-    '設定画面を整理しました（よく使う設定を上に、細かい設定は「詳しい設定」に）。前回の設定で始め直せます',
+    '設定画面を整理し、前回の設定で始め直せるようにしました',
     'ページを開くたびに最新のカードデータを読み込むようにしました',
     '問題の報告ボタンと要望画面を追加しました',
     '名前が特に長い2枚のカードは、名前の一部でも正解にしました']},
   {d:'2026-12-11', items:[
-    'コラボカード（ライガーゼロとヴィオラ・ソナタなど）は、どちらの名前で答えても正解にしました',
+    'コラボカードは、どちらの名前で答えても正解にしました',
     '答えの判定を速くしました']},
   {d:'2026-12-10', items:[
     '上級者モード・プロモードを追加しました',
@@ -2545,9 +2668,9 @@ const UPDATES = [
     '出題範囲の表示と著作権表記を追加しました',
     '問題の形式ごとに出題の重み（出やすさ）を調整できるようにしました',
     'カード名の記号（・や！など）は省いて答えても正解になるようにしました',
-    '答えが複数あるクイズで、同じ名前のカード（ツインパクトと単独のカード・色違い）を1つの答えとして数えるようにしました',
-    'ファイブボンバーの誤答を、答えた本人と主催者にだけ表示するようにしました',
-    '種族・タイプに注釈を付けました（アウトレイジとアウトレイジMAXのように名前が似ている種族や、ゴッドの種類）。「クリーチャー」のお題には、タイプ名にクリーチャーを含むカードをすべて入れるようにしました']},
+    '答えが複数あるクイズで、同じ名前のカードを1つの答えとして数えるようにしました',
+    'ファイブボンバーの誤答は、答えた本人と主催者にだけ表示するようにしました',
+    '名前の似た種族やゴッドの種類に注釈を付けました']},
   {d:'2026-12-09', items:[
     '安全対策を強化しました',
     '公式データの修正を反映しました（4724枚）']},
@@ -3589,7 +3712,7 @@ function hostResetPlayers(){
 /* カードデータの受け渡し：主催者が許可したときだけ、ロビー中に join 済みの参加者へ、チャンクに分けて送る
    最後のチャンクまで送った参加者（pid）には、その部屋の間はもう送らない。送り始める回数は、pid ごとと部屋全体の両方に上限がある（中止した分も数える） */
 const DATA_COLS = ['id','name','reading','type','civ','cost','power','text','rarity','set','flavor','twin_id','aliases','race'];
-const DATA_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors'];  // 値のあるカードが1枚でもあるときだけ送る列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー）。受け取る側は DATA_COLS と合わせて読む（古い版は読まずに捨てる）
+const DATA_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors', 'rarity_base'];  // 値のあるカードが1枚でもあるときだけ送る列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー・付随元に合わせたレアリティ）。受け取る側は DATA_COLS と合わせて読む（古い版は読まずに捨てる）
 const DATA_CHUNK = 16000, DATA_MAX_CHUNK = 16384, DATA_MAX_N = 1000, DATA_MAX_TOTAL = 8000000, DATA_MAX_ROWS = 20000, DATA_MAX_FIELD = 10000;
 const DATA_MAX_SENDS = 3, DATA_ROOM_SENDS = 60, DATA_PID_STARTS = 3, DATA_BUF_MAX = 256 * 1024, DATA_STALL = 20000, DATA_SEND_MS = 120000;
 const DATA_TIMEOUT = 30000, DATA_RECV_MS = 300000;  // 参加者側：チャンクの間隔と、受信全体の締め切り
@@ -3601,7 +3724,8 @@ function dataJSON(){
     const rows = cards.map(c => ({id:c.id, name:c.name, reading:c.reading, type:c.type, civ:c.civ.join('/'), cost:String(c.cost), power:c.power == null ? '' : String(c.power),
       text:c.text, rarity:c.rarity, set:c.set.join('/'), flavor:c.flavor, twin_id:c.twin_id, aliases:c.aliases.join('/'), race:c.race.join('/')}));
     if(cards.some(c => c.group)) rows.forEach((r, i) => { r.group = cards[i].group; });
-    for(const k of DATA_OPT_COLS.filter(k => k !== 'group' && k !== 'flavors')) if(cards.some(c => Array.isArray(c[k]) && c[k].length)) rows.forEach((r, i) => { r[k] = (cards[i][k] || []).join('/'); });  // 配列は「/」区切りの文字列で送る（cleanRow は文字列だけを読む）
+    if(cards.some(c => c.rarity_base)) rows.forEach((r, i) => { r.rarity_base = cards[i].rarity_base || ''; });  // 文字列の列（group と同じ）
+    for(const k of DATA_OPT_COLS.filter(k => k !== 'group' && k !== 'flavors' && k !== 'rarity_base')) if(cards.some(c => Array.isArray(c[k]) && c[k].length)) rows.forEach((r, i) => { r[k] = (cards[i][k] || []).join('/'); });  // 配列は「/」区切りの文字列で送る（cleanRow は文字列だけを読む）
     if(cards.some(c => c.flavors)) rows.forEach((r, i) => { r.flavors = cards[i].flavors ? JSON.stringify(cards[i].flavors) : ''; });  // CSV の flavors 列と同じ JSON
     dataCache = {src:cards, json:JSON.stringify(rows).replace(/[\uD800-\uDFFF]/g, ch => '\\u' + ch.charCodeAt(0).toString(16))};
   }
@@ -6048,31 +6172,40 @@ document.addEventListener('click', e => {
     case 'to-setup': quizView = 'setup'; render(); window.scrollTo(0, 0); break;
     case 'detail': openDetail(t.dataset.id); break;
     case 'close': closeDetail(); break;
-    case 'sciv': toggle(search.civs, v); search.limit = 100; render(); break;
+    case 'sciv': if(!SCIVS.includes(v)) break; toggle(search.civs, v); search.limit = 100; render(); break;
     case 'scivmode': search.civMode = v; render(); break;
     case 'smulti': search.multi = !search.multi; search.limit = 100; render(); break;
-    case 'sreset': search = searchDef(); sdraft = {name:'', kw:'', race:''}; render(); break;
-    // 検索のカード名・キーワード能力・種族：切り替え（OR など）・チップを外す・候補を選ぶ（欄と値は許可リストで確かめる）
+    case 'sreset': search = searchDef(); sdraft = sdraftDef(); render(); break;
+    // 並び替え（一覧の見出しの行）：違う列はその順（向きは既定）、同じ列をもう一度押すと逆順、さらにもう一度で既定の収録弾順に戻す（値は SORT_COLS だけ）
+    case 'ssort': if(!SORT_COLS.includes(v)) break;
+      if(search.sort !== v){ search.sort = v; search.sortRev = false; } else if(search.sortRev !== true) search.sortRev = true; else { search.sort = 'set'; search.sortRev = false; }
+      updateResults(); break;
+    // 検索のカード名・種族・カードタイプ・キーワード能力：切り替え（OR など）・チップを外す・候補を選ぶ（欄と値は許可リストで確かめる）
     case 'smode': { const f = t.dataset.f; if(own(SCOMBO, f) && SMODES.includes(v)){ search[SCOMBO[f].mode] = v; scomboRefresh(f); } } break;
     case 'schip-del': { const f = t.dataset.f, i = Number(t.dataset.i); if(own(SCOMBO, f) && Number.isInteger(i) && i >= 0){ search[SCOMBO[f].chips].splice(i, 1); scomboRefresh(f); if(ssug.f === 'kw' && f === 'kw') ssugShow('kw'); } } break;
     case 'ssug-pick': { const f = t.dataset.f; if(own(SCOMBO, f)) ssugPick(f, Number(t.dataset.i)); } break;
-    // 収録弾をまとめて選ぶ（ND・年ごと）：すべてオンならまとめてオフ、そうでなければまとめてオン。チェックボックスと要約はその場で直す（details は開いたまま）
-    case 'sbulk': { const a = sbulkSets(v); if(!a.length) break; const on = !sbulkOn(v);
-      search.sets = on ? [...new Set([...search.sets, ...a])] : search.sets.filter(x => !a.includes(x)); scheckRefresh('sets'); } break;
+    // まとめのボタン（収録弾の ND・年ごと、レアリティの UVR・UR・CUC、カードタイプフィルタ）：押されていればその欄を全部クリア、そうでなければ全部クリアしてからまとめの分だけを選ぶ。
+    // 「すべてクリア」はその欄を全部クリア。チェックボックス・チップ・要約はその場で直す（details は開いたまま）。値は今のデータの一覧・表にあるものだけ
+    case 'sbulk': { const a = sbulkSets(v); if(!a.length) break; search.sets = sbulkOn(v) ? [] : [...a]; scheckRefresh('sets'); } break;
+    case 'srgrp': if(!own(RAR_GROUPS, v)) break; search.rarGroup = srgrpOn(v) ? '' : v; search.rarities = []; scheckRefresh('rarities'); break;
+    case 'stgrp': if(!searchIndex().tgroups.includes(v)) break; search.typeChips = stgrpOn(v) ? [] : [{v, part:false, grp:true}]; scomboRefresh('type'); break;
+    case 'sclear': { const k = t.dataset.k;
+      if(k === 'type'){ search.typeChips = []; scomboRefresh('type'); }
+      else if(own(SCHECK, k)){ search[k] = []; if(k === 'rarities'){ search.rarGroup = ''; search.prize = false; search.collab = false; } scheckRefresh(k); } } break;
     // 検索タブから開いたカード詳細のキーワード能力・種族・カードタイプ・収録弾：値を確かめてから、詳細を閉じ、sref と同じくほかの条件をクリアしてその条件1つで検索する（並び順は今のまま）
     // 値は今のデータの一覧にあるものだけ（確かめられなければ条件はそのまま）。種族は「種族に X を含む」（部分一致のチップ。X は種族名か、読み込み済みの種族に含まれる RACE_PART_WORDS）、収録弾はその弾だけを選ぶ
     case 'slink': { if(CF_API || typeof v !== 'string' || !v) break; const k = t.dataset.k, ix = searchIndex(); searchFix();
       const lab = k === 'kw' ? ix.kwByNorm.get(norm(v)) : v;
       if(!(k === 'kw' ? !!lab : k === 'race' ? ix.raceSet.has(v) || (RACE_PART_WORDS.includes(v) && [...ix.raceSet].some(r => r.includes(v))) : k === 'type' ? ix.types.includes(v) : k === 'set' ? ix.sets.includes(v) : false)) break;
       if(tab === 'quiz' && quizView === 'tquestion') closePracticeTheme();
-      search = searchDef(search.sort); sdraft = {name:'', kw:'', race:''};
-      if(k === 'kw') schipAdd('kw', lab); else if(k === 'race') schipAdd('race', v, true); else search[k === 'type' ? 'types' : 'sets'] = [v];
+      search = searchDef(search.sort, search.sortRev); sdraft = sdraftDef();
+      if(k === 'kw') schipAdd('kw', lab); else if(k === 'race') schipAdd('race', v, true); else if(k === 'type') schipAdd('type', v, false); else search.sets = [v];  // カードタイプは実データの名前で完全一致（まとめにしない）
       search.limit = 100; closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); } break;
     // カード詳細の本文の《X》（読み込み済みのカードの名前と一致しないもの）：検索タブに移り、ほかの条件をクリアして名前に X を含むカードを検索する（並び順は今のまま）
     // タブの切り替えはナビのボタンと同じ（お題練習の途中なら、そのお題を終える）。CF 版は検索タブが無いので何もしない
     case 'sref': if(CF_API || typeof v !== 'string' || !v) break;
       if(tab === 'quiz' && quizView === 'tquestion') closePracticeTheme();
-      search = searchDef(search.sort); sdraft = {name:'', kw:'', race:''}; schipAdd('name', v, true);  // 名前に X を含む（部分一致のチップ1つ）
+      search = searchDef(search.sort, search.sortRev); sdraft = sdraftDef(); schipAdd('name', v, true);  // 名前に X を含む（部分一致のチップ1つ）
       closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); break;
     case 'more': search.limit += 100; updateResults(); break;
     case 'qsets-all': quizCfg.sets = []; saveCfg(); setPickOpen = true; keepScroll('.setlist', render); break;  // すべて選ぶのは「すべて」（空の配列）と同じ
@@ -6159,7 +6292,10 @@ document.addEventListener('change', e => {
   if(el.dataset.s){ search[el.dataset.s] = el.value; updateResults(); return; }
   // 検索のキーワード能力の候補のチェックボックス（候補の番号で引く）
   if(el.dataset.skw !== undefined){ ssugPick('kw', Number(el.dataset.skw)); return; }
-  // 検索のカードタイプ・レアリティ・収録弾のチェックボックス（値は今のデータの一覧にあるものだけ）
+  // 検索のレアリティの欄の「プライズだけ」「コラボカードだけ」
+  if(el.dataset.sprize !== undefined){ search.prize = el.checked === true; scheckRefresh('rarities'); return; }
+  if(el.dataset.scollab !== undefined){ search.collab = el.checked === true; scheckRefresh('rarities'); return; }
+  // 検索のレアリティ・収録弾のチェックボックス（値は今のデータの一覧にあるものだけ）
   if(el.dataset.sck !== undefined){ const k = el.dataset.sck; if(!own(SCHECK, k) || !searchIndex()[k].includes(el.value)) return;
     search[k] = search[k].filter(x => x !== el.value); if(el.checked) search[k].push(el.value); scheckRefresh(k); return; }
   // アキネイター（人が当てる）：質問の種類は許可リストで確かめる
