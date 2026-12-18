@@ -1237,7 +1237,7 @@ function rebuildCore(){
 }
 /* @core-end */
 // 項目の表示（画面だけ。esc・pips を使うので core の区間の外で FIELD に足す。いまはどこからも呼ばれていない）
-const FIELD_SHOW = {civ:c => pips(c.civ) + ' ' + esc(c.civ.join('/')), cost:c => esc(c.cost), power:c => esc(c.power), type:c => esc(c.type), rarity:c => esc(c.rarity), set:c => esc(c.set.join('・'))};
+const FIELD_SHOW = {civ:c => pips(c.civ) + ' ' + esc(c.civ.join('/')), cost:c => esc(costLabel(c.cost)), power:c => esc(c.power), type:c => esc(c.type), rarity:c => esc(c.rarity), set:c => esc(c.set.join('・'))};
 for(const k of Object.keys(FIELD_SHOW)) FIELD[k].show = FIELD_SHOW[k];
 // カードデータを読み込み直したときの処理（索引は rebuildCore。画面・遊ぶタブの状態はここで直す。Worker 版の core には入れない）
 /* 内包カードの組（検索の一覧で1行にまとめ、カード詳細で切り替えて見るカード。画面だけで、出題・判定・core には使わない）
@@ -1874,7 +1874,7 @@ function clueHTML(p){
   switch(p.fmt){
     case 'ft': return `<p class="ask">このフレーバーテキストの${askTarget('カード名')}は？</p><blockquote class="ft">${nl(esc(p.flavor))}</blockquote>`;
     case 'text': return `<p class="ask">このテキストの${askTarget('カード名')}は？</p><div class="cardtext">${nl(esc(p.text))}</div>`;
-    case 'spec': return `<p class="ask">このスペックの${askTarget('カード名')}は？</p><div class="spec">${pips(civ, 'lg')}<div class="spec-num"><span class="k">コスト</span><span class="v">${esc(p.cost)}</span></div><div class="spec-num"><span class="k">パワー</span><span class="v">${esc(p.power)}</span></div></div>`;
+    case 'spec': return `<p class="ask">このスペックの${askTarget('カード名')}は？</p><div class="spec">${pips(civ, 'lg')}<div class="spec-num"><span class="k">コスト</span><span class="v">${esc(costLabel(p.cost))}</span></div><div class="spec-num"><span class="k">パワー</span><span class="v">${esc(p.power)}</span></div></div>`;
     case 'custom': return `<p class="ask">この条件に当てはまる${askTarget('カード名')}は？</p><dl class="facts">${(Array.isArray(p.facts) ? p.facts : []).filter(f => f && typeof f === 'object').map(f => `<dt>${esc(f.label)}</dt><dd>${Array.isArray(f.civ) ? pips(f.civ.map(String)) + ' ' : ''}${esc(f.value)}</dd>`).join('')}</dl>`;
     case 'num': return `<p class="ask">このカードの${askTarget(p.field === 'power' ? 'パワー' : 'コスト')}は？</p><p class="qname">${esc(p.name)}</p><p style="margin:0">${pips(civ)} <span style="color:var(--sub);font-size:14px">${esc(p.type)}</span></p>`;
   }
@@ -2076,6 +2076,8 @@ const rarBase = c => c.rarity_base || c.rarity;
 // 検索のレアリティの個別チェックも rarShow の値で並べて絞り込む（UVR などのまとめ rarBase には入らない）。ほかの「-」「‐」はそのまま
 const BASIC_SET = 'BASIC';
 const rarShow = c => { const r = c.rarity == null ? '' : String(c.rarity); return r === '-' && Array.isArray(c.set) && c.set.includes(BASIC_SET) ? BASIC_SET : r; };
+// コストの表示。公式データは無限（∞）のコストを 10000 で表す（例：《…チーム・エグザイル ～カツドンと仲間たち～》）。値は数値のまま持ち、表示だけ ∞ にする
+const COST_INF = 10000, costLabel = v => Number(v) >= COST_INF ? '∞' : v;
 const rarLabel = c => { const r = rarShow(c), b = c.rarity_base ? String(c.rarity_base) : ''; return b && b !== r ? `${r}(${b})` : r; };
 /* レアリティの個別チェックの並び（上からレア度が高い順）：特殊レアリティ（VIC・PEX・MHZ・MAS・LEG・KDL など。convert_to_csv.py の rarity_base の比べ方と同じく文字列の大きい順）
    → SR → VR → R → UC → C → PS → BASIC（rarShow） → 値の無いもの（「-」「‐」など、英数字を含まない値） */
@@ -2433,7 +2435,7 @@ function runSearch(){
 // ツインパクトの行は、コスト・カードタイプ・レアリティ・文明・パワーも両面の値を並べる（twinVal。文明は、検索の一覧ではコストのバッジの色と読み上げ用の文明名、一覧でない行では両面の文明をまとめた丸印）。同じ組のほかのカードの数（「ほか n 枚」）は出さない
 // レアリティは rarLabel（付随元のレアリティがあれば「PS(SR)」。ツインパクトは面ごと）。一覧で括弧つきのときは .rar に sub を足して小さく1行で出す
 function rowHTML(c, label = c.name, list = false){
-  const tw = list && !!c._twin, cost = tw ? twinVal(c, x => x.cost) : c.cost, type = tw ? twinVal(c, x => x.type) : c.type, rarity = tw ? twinVal(c, rarLabel) : rarLabel(c);
+  const tw = list && !!c._twin, cost = tw ? twinVal(c, x => costLabel(x.cost)) : costLabel(c.cost), type = tw ? twinVal(c, x => x.type) : c.type, rarity = tw ? twinVal(c, rarLabel) : rarLabel(c);
   const civ = tw ? [...new Set(twinFaces(c).flatMap(x => x.civ))] : c.civ, power = tw ? twinVal(c, x => x.power) : c.power, split = tw && String(cost).includes('／');
   // 検索の一覧（list）は、コストのバッジを文明の色で塗り（civBadgeBg）、文明名は読み上げ用の文字で添えて、右側の文明の丸印は出さない
   const bg = list ? civBadgeBg(split ? twinFaces(c).map(x => Array.isArray(x.civ) && x.civ.length ? x.civ : civ) : [civ]) : '';
@@ -2520,7 +2522,7 @@ function cardBodyHTML(c, refs = false, links = false){
     <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>
     ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
     ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k)).join('、')}</p>` : ''}
-    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)).join('・') : esc(c.set.join('・'))) || '—'}</span></div></div>
+    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(costLabel(c.cost))}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)).join('・') : esc(c.set.join('・'))) || '—'}</span></div></div>
     ${c.text ? `<div class="textbox">${text}</div>` : ''}${refs ? sameBackHTML(c) : ''}
     ${flavorHTML(c)}`;
 }
@@ -4778,7 +4780,7 @@ function tierHTML(){
   <button class="btn primary big" data-act="tier-draw" ${n ? '' : 'disabled'}>${t ? '引き直す' : `${TIER_N}枚引く`}</button>
   ${n ? '' : '<p class="note">出題範囲にカードがありません。「ひとりで」の設定で範囲を広げてください。</p>'}
   ${t ? `${play.tierShort ? `<p class="ng">出題範囲のカードが${TIER_N}枚より少ないため、${esc(t.length)}枚だけ出しました。</p>` : ''}
-    <ul class="cardlist" style="margin:16px 0 12px">${t.map((c, i) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(i + 1)}</span><span class="nm"><b>${esc(grpLabel(c))}</b><small>コスト${esc(c.cost)}／${esc(c.type || 'タイプなし')}</small></span>${pips(c.civ)}<span class="pw">${c.power == null ? '—' : esc(c.power)}</span></button></li>`).join('')}</ul>
+    <ul class="cardlist" style="margin:16px 0 12px">${t.map((c, i) => `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}"><span class="costbadge">${esc(i + 1)}</span><span class="nm"><b>${esc(grpLabel(c))}</b><small>コスト${esc(costLabel(c.cost))}／${esc(c.type || 'タイプなし')}</small></span>${pips(c.civ)}<span class="pw">${c.power == null ? '—' : esc(c.power)}</span></button></li>`).join('')}</ul>
     <button class="btn" data-act="tier-copy">テキストをコピー</button>
     ${play.copyText ? `<textarea readonly rows="6" style="width:100%;margin-top:10px;font:inherit" aria-label="コピーする文">${esc(play.copyText)}</textarea>` : ''}` : ''}`;
 }
@@ -5850,7 +5852,7 @@ function clueText(p){
   switch(p.fmt){
     case 'ft': t = `このフレーバーテキストのカード名は？\n${v(p.flavor)}`; break;
     case 'text': t = `このテキストのカード名は？\n${v(p.text)}`; break;
-    case 'spec': t = `このスペックのカード名は？\n文明：${civ}　コスト：${v(p.cost)}　パワー：${v(p.power)}`; break;
+    case 'spec': t = `このスペックのカード名は？\n文明：${civ}　コスト：${v(costLabel(p.cost))}　パワー：${v(p.power)}`; break;
     case 'custom': t = `この条件に当てはまるカード名は？\n${(Array.isArray(p.facts) ? p.facts : []).filter(isObj).map(f => `${v(f.label)}：${v(f.value)}`).join('\n')}`; break;
     case 'num': t = `このカードの${p.field === 'power' ? 'パワー' : 'コスト'}は？\n${v(p.name)}（${civ}　${v(p.type)}）`; break;
   }
