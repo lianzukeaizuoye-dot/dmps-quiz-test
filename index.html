@@ -18,7 +18,7 @@
   --primary:#2A3A9E; --on-primary:#FFFFFF; --primary-soft:#DDE2F7;
   --g-great:#B07D00; --g-good:#1E6FD9; --g-tri:#C25F00; --g-bad:#CF2B2B;
   --target:#B3360B;
-  --c-light:#E0B000; --c-light-ink:#3A2E00; --c-water:#1F7AE0; --c-dark:#5A4475; --c-fire:#DD3324; --c-nature:#2E9A46; --c-zero:#8A8FA3;
+  --c-light:#E0B000; --c-light-ink:#3A2E00; --c-water:#1F7AE0; --c-dark:#5A4475; --c-fire:#DD3324; --c-nature:#2E9A46; --c-zero:#8A8FA3; --c-zero-badge:#D9DCE4;
   color-scheme:light;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
@@ -244,7 +244,7 @@ ul.ssug li.grp button{color:var(--primary);font-weight:700}
 .sciv:focus-visible{outline:3px solid var(--primary);outline-offset:4px}
 .sciv.sciv-zero{background:#fff;color:#222;border-color:#888}
 .sciv.sciv-multi{background:conic-gradient(var(--c-fire),var(--c-light),var(--c-nature),var(--c-water),var(--c-dark),var(--c-fire));text-shadow:0 0 2px #000,0 0 2px #000}
-/* 検索結果の一覧の見出しの行（コスト・名前・文明・パワー）は、押すとその列で並び替えるボタン（見出しの文字の見た目のまま、点線の下線で押せることを示す） */
+/* 検索結果の一覧の見出しの行（コスト・文明・名前・パワー。SORT_HEAD）は、押すとその列で並び替えるボタン（見出しの文字の見た目のまま、点線の下線で押せることを示す） */
 .cardhead button{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;white-space:nowrap;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 .cardhead button.on{color:var(--ink);text-decoration-style:solid}
 .cardhead button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
@@ -272,21 +272,28 @@ dl.answer small{display:block;color:var(--sub);font-size:13px}
 
 /* card list */
 .reshead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 8px}
+/* カード詳細のリンク（case 'slink'）から検索に移ったとき、scrollIntoView でこの行を画面の上のヘッダー（header.top。--top-h はその高さ）のすぐ下に出す */
+.reshead{scroll-margin-top:calc(env(safe-area-inset-top,0px) + var(--top-h,0px))}
 .reshead b{font-size:15px}
 ul.cardlist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 ul.cardlist li + li{border-top:1px solid var(--line)}
 .cardrow{appearance:none;width:100%;display:grid;grid-template-columns:34px 1fr auto auto;align-items:center;gap:10px;padding:10px 14px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer}
-/* 検索の結果の一覧だけ、列（コスト・名前・文明・パワー）を見出しの行（.cardhead）と同じ幅にそろえる。文明の丸印は2つずつ折り返す
-   （クイズのまとめの「復習したいカード」・ティア表の .cardrow は今までどおり） */
-#results .cardrow,.cardhead{display:grid;grid-template-columns:34px minmax(0,1fr) 47px 52px;gap:10px;padding:10px 14px}
-#results .cardrow .pips{flex-wrap:wrap;justify-content:center}
+/* 検索の結果の一覧だけ、列（コスト・名前・パワー）を見出しの行（.cardhead）と同じ幅にそろえる。文明はコストのバッジの色で示すので、文明の丸印の列は無い
+   （クイズのまとめの「復習したいカード」・ティア表の .cardrow は今までどおり文明の丸印を出す） */
+#results .cardrow,.cardhead{display:grid;grid-template-columns:34px minmax(0,1fr) 52px;gap:10px;padding:10px 14px}
+/* 検索の一覧のコストのバッジを文明の色で塗ったもの（背景は civBadgeBg が style で入れる）。どの色の上でも読めるように白字に黒っぽい縁取り */
+#results .costbadge.civbg{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 1px #000}
 /* 検索の一覧の行のコストの列：コストのバッジの下にレアリティを小さく出す（列幅からはみ出さないように折り返す） */
 #results .costcol{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 #results .costcol .rar{max-width:100%;font-size:10px;line-height:1.15;font-weight:700;color:var(--sub);text-align:center;overflow-wrap:anywhere}
+/* 付随元のレアリティを括弧で添えたもの（「PS(SR)」）と「BASIC」（rarLabel）は、34px の列に1行で収まるように文字を小さくして折り返さない */
+#results .costcol .rar.sub{font-size:9px;letter-spacing:-.03em;white-space:nowrap;overflow-wrap:normal}
 #results .cardrow .pw{min-width:0;overflow-wrap:anywhere}
 /* 一覧の見出しの行。画面の上のヘッダー（header.top）のすぐ下に固定する。--top-h はヘッダーの高さで、ResizeObserver がヘッダーの大きさが変わるたびに入れる（setTopH） */
 .cardhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--top-h,0px));z-index:3;padding-top:6px;padding-bottom:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px 12px 0 0;font-size:11px;font-weight:700;color:var(--sub);line-height:1.4;white-space:nowrap;letter-spacing:-.02em}
-.cardhead span:first-child,.cardhead span:nth-child(3){text-align:center}
+.cardhead span:first-child{text-align:center}
+/* 見出しの2つ目の列は、文明の並び替えのボタン（コストの近く）と名前のボタンを横に並べる */
+.cardhead .cn{display:flex;gap:10px;min-width:0}
 .cardhead span:last-child{text-align:right}
 .cardhead + ul.cardlist{border-top:0;border-radius:0 0 12px 12px}
 .costbadge{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--surface2);font-family:'Dela Gothic One',sans-serif;font-size:15px}
@@ -1379,7 +1386,7 @@ function decode(buf){
    外部入力なので group と同じく長さと件数に上限を設ける。列の無い CSV・保存済みのデータでは空の配列（キーワード能力の候補が空・年のボタンが出ないだけ）
    keywords：キーワード能力。KW_LEN 文字を超える値は捨て、重複を除いて KW_MAX 個まで
    set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する
-   rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめだけに使い、カード詳細などは rarity のまま）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空 */
+   rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめと、レアリティの表示の括弧書き（rarLabel。「PS(SR)」）に使う。出題・判定には使わない）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空 */
 Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base'});
 const RARITY_BASE_LEN = 8;
 const KW_MAX = 32, KW_LEN = 40, SET_DATES_MAX = 200;
@@ -2035,12 +2042,12 @@ function sugKey(e){
 }
 
 /* ===== 検索 ===== */
-/* 収録弾の「ND」のまとめ（データ上の収録弾の名前）。出典：公式のお知らせ https://dmps.takaratomy.co.jp/news/16642
-   「【11月24日更新】[New Division]使用可能カードについて」（2026-11-26 のメンテナンスから）。
-   LEGEND OF PLAY'S 2026 は公式では DMPB-08、公式データの series では DMPB-07。DMPB-09（デッキビルダー2026 アークセット）・DMPD-18〜20 はデータに無い。
+/* 収録弾の「ND」のまとめ（データ上の収録弾の名前）。出典：公式のお知らせ https://dmps.takaratomy.co.jp/news/32348
+   「【12月16日更新】[New Division]使用可能カードについて」（2026-12-17 のメンテナンス終了後から）。
+   DMPB-11（デッキビルダー2027 アークセット）・DMPD-18〜20 はデータに無い（お知らせの名前のまま入れてある）。
    プライズは同名カードが ND の弾にあれば使えるが、再録は1行にまとめてあるので、いずれかの弾が ND なら ND として扱えばそのまま満たす。データに無い弾は無視する */
 const ND_SETS = ['BASIC', '轟破と極弾', '無月と終葬', '極罠と聖剣', 'PRECIOUS IDOL FESTIVAL', '虹帝∞命動', "PLAY'S TWINPACT PROJECT PACK",
-  "LEGEND OF PLAY'S 2026", '極ジョー！ウィル・オブ・ジョーカーズ！！', '究極正義！サッヴァーク・ジャッジメント！！', '極B・A・D！ブランド・ギア・ゴーアップ！！'];
+  "LEGEND OF PLAY'S 2027", 'ジョーの炸裂ビッグ１！', 'カブト鬼のマッハ轟破天', 'ゼーロの無月開門', 'アルカディアス賛歌', 'ロマノフ狂詩曲', 'デッキビルダー2027 アークセット'];
 const SMODE_LABEL = {or:['OR', 'どれかに一致'], and:['AND', 'すべてに一致'], nor:['NOR', 'どれにも一致しない'], nand:['NAND', 'すべてには一致しない']};
 // 画面に出す順（カード名・読み方 → 種族 → カードタイプ → キーワード能力）
 const SCOMBO = {name:{label:'カード名・読み方', ph:'例：るぴ、がると', chips:'nameChips', mode:'nameMode'},
@@ -2063,15 +2070,22 @@ const TYPE_GROUP = new Map(TYPE_GROUPS);
    rarity_base の列の無いデータでは、PS のカードはどのまとめにも入らない。SR・VIC・MAS などはどのまとめにも入らない */
 const RAR_GROUPS = {uvr:['UVR', ['VR', 'R', 'UC', 'C']], ur:['UR', ['R', 'UC', 'C']], cuc:['CUC', ['UC', 'C']]};
 const rarBase = c => c.rarity_base || c.rarity;
+// レアリティの表示：付随元に合わせたレアリティ（rarity_base）があり、rarity と違えば括弧で添える（「PS(SR)」。括弧は半角）。それ以外は rarity のまま。
+// 検索の一覧の行（rowHTML）とカード詳細（cardBodyHTML）で使う。表示するときは esc する（rarity_base は prepCardUI で英数字に絞ってあるが、esc は外さない）
+// レアリティが「-」（半角ハイフン）で収録弾に BASIC を含むカード（ベーシックカード）は「BASIC」と表示する（rarShow）。c.rarity・CSV・出題・判定は変えない。
+// 検索のレアリティの個別チェックも rarShow の値で並べて絞り込む（UVR などのまとめ rarBase には入らない）。ほかの「-」「‐」はそのまま
+const BASIC_SET = 'BASIC';
+const rarShow = c => { const r = c.rarity == null ? '' : String(c.rarity); return r === '-' && Array.isArray(c.set) && c.set.includes(BASIC_SET) ? BASIC_SET : r; };
+const rarLabel = c => { const r = rarShow(c), b = c.rarity_base ? String(c.rarity_base) : ''; return b && b !== r ? `${r}(${b})` : r; };
 /* レアリティの個別チェックの並び（上からレア度が高い順）：特殊レアリティ（VIC・PEX・MHZ・MAS・LEG・KDL など。convert_to_csv.py の rarity_base の比べ方と同じく文字列の大きい順）
-   → SR → VR → R → UC → C → PS → 値の無いもの（「-」「‐」など、英数字を含まない値） */
-const RAR_RANK = {SR:1, VR:2, R:3, UC:4, C:5, PS:6};
-const rarSortKey = v => /[A-Za-z0-9]/.test(v) ? (own(RAR_RANK, v) ?? 0) : 7;
+   → SR → VR → R → UC → C → PS → BASIC（rarShow） → 値の無いもの（「-」「‐」など、英数字を含まない値） */
+const RAR_RANK = {SR:1, VR:2, R:3, UC:4, C:5, PS:6, [BASIC_SET]:7};
+const rarSortKey = v => /[A-Za-z0-9]/.test(v) ? (own(RAR_RANK, v) ?? 0) : 8;
 const rarSort = list => list.slice().sort((a, b) => rarSortKey(a) - rarSortKey(b) || (rarSortKey(a) === 0 ? (a < b ? 1 : a > b ? -1 : 0) : (a < b ? -1 : a > b ? 1 : 0)));
 // 検索の文明の円（ゼロを足す。CIVS は core の区間なので変えない）。円の中の文字は SCIV_CH・CIV_ABBR・先頭の1文字
 const SCIVS = [...CIVS, 'ゼロ'], SCIV_CH = {ゼロ:'零'};
 /* 並び順（キー → [見出しの名前, 主の比べ方, 同じ値の中の比べ方]）。逆順（sortRev）は主の比べ方だけ逆にし、同じ値の中の順は変えない。
-   既定は収録弾順（set。見出しのボタンは無い）。コスト・名前・文明・パワーは一覧の見出しの行のボタン（SORT_COLS）で選ぶ。
+   既定は収録弾順（set。見出しのボタンは無い）。コスト・文明・名前・パワーは一覧の見出しの行のボタン（SORT_COLS）で選ぶ。
    パワーは高い順が先。文明は 光・水・闇・火・自然・ゼロ の単色が先で、多色は後ろ（多色の中は文明の並びの順） */
 const CIV_ORDER = ['光', '水', '闇', '火', '自然', 'ゼロ'];
 const civRank = c => { const a = c.civ.map(x => { const i = CIV_ORDER.indexOf(x); return i < 0 ? CIV_ORDER.length : i; }).sort((x, y) => x - y);
@@ -2157,7 +2171,7 @@ function buildSearchIndex(){
     raceSet:races, kwByNorm:new Map([...kws].map(([n, e]) => [n, e.label])),
     kws:[...kws.values()].map(e => ({label:e.label, n:e.n, hay:'\u0001' + e.keys.join('\u0001')})),
     nameGroups:groupList(names.keys(), 3), raceGroups:groupList(races, 2),
-    types:uniqVals(c => [c.type]), rarities:rarSort(uniqVals(c => [c.rarity])), sets,
+    types:uniqVals(c => [c.type]), rarities:rarSort(uniqVals(c => [rarShow(c)])), sets,
     tgroups:TYPE_GROUPS.filter(([, p]) => cards.some(c => p(String(c.type ?? '')))).map(([l]) => l),
     nd:ND_SETS.filter(s => sets.includes(s)), years:[...byYear].sort((a, b) => b[0] - a[0]).slice(0, SYEAR_MAX)};
   return SIDX;
@@ -2408,7 +2422,7 @@ function runSearch(){
     if(pmax !== null && c.power > pmax) return false;
     if(search.prize === true && !c.set.includes(PRIZE_SET)) return false;  // プライズだけ（ほかの条件とは AND）
     if(search.collab === true && !c._collab) return false;  // コラボカードだけ（ほかの条件とは AND）
-    if((rars.size || rg) && !rars.has(c.rarity) && !(rg && rg.includes(rarBase(c)))) return false;  // レアリティのチェックは rarity、まとめは付随元に合わせたレアリティ（OR）
+    if((rars.size || rg) && !rars.has(rarShow(c)) && !(rg && rg.includes(rarBase(c)))) return false;  // レアリティのチェックは rarity（ベーシックカードは BASIC。rarShow）、まとめは付随元に合わせたレアリティ（OR）
     if(sets.size && !c.set.some(s => sets.has(s))) return false;
     return true;
   });
@@ -2416,12 +2430,29 @@ function runSearch(){
   return res.sort((a, b) => dir * prim(a, b) || tie(a, b));
 }
 // label は表示する名前（検索の一覧だけ。twinRowName）。list が true（検索の一覧）のときは、レアリティをコストのバッジの下に小さく出し（カードタイプの横には出さない）、
-// ツインパクトの行は、コスト・カードタイプ・レアリティ・文明・パワーも両面の値を並べる（twinVal。文明は両面の文明をまとめた丸印）。同じ組のほかのカードの数（「ほか n 枚」）は出さない
+// ツインパクトの行は、コスト・カードタイプ・レアリティ・文明・パワーも両面の値を並べる（twinVal。文明は、検索の一覧ではコストのバッジの色と読み上げ用の文明名、一覧でない行では両面の文明をまとめた丸印）。同じ組のほかのカードの数（「ほか n 枚」）は出さない
+// レアリティは rarLabel（付随元のレアリティがあれば「PS(SR)」。ツインパクトは面ごと）。一覧で括弧つきのときは .rar に sub を足して小さく1行で出す
 function rowHTML(c, label = c.name, list = false){
-  const tw = list && !!c._twin, cost = tw ? twinVal(c, x => x.cost) : c.cost, type = tw ? twinVal(c, x => x.type) : c.type, rarity = tw ? twinVal(c, x => x.rarity) : c.rarity;
-  const civ = tw ? [...new Set(twinFaces(c).flatMap(x => x.civ))] : c.civ, power = tw ? twinVal(c, x => x.power) : c.power;
-  const badge = `<span class="costbadge${tw && String(cost).includes('／') ? ' tw' : ''}">${esc(cost)}</span>`;
-  return `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}">${list ? `<span class="costcol">${badge}${rarity ? `<small class="rar">${esc(rarity)}</small>` : ''}</span>` : badge}<span class="nm"><b>${esc(label)}</b><small>${esc(type)}${!list && rarity ? `／${esc(rarity)}` : ''}</small></span>${pips(civ)}<span class="pw">${esc(power)}</span></button></li>`;
+  const tw = list && !!c._twin, cost = tw ? twinVal(c, x => x.cost) : c.cost, type = tw ? twinVal(c, x => x.type) : c.type, rarity = tw ? twinVal(c, rarLabel) : rarLabel(c);
+  const civ = tw ? [...new Set(twinFaces(c).flatMap(x => x.civ))] : c.civ, power = tw ? twinVal(c, x => x.power) : c.power, split = tw && String(cost).includes('／');
+  // 検索の一覧（list）は、コストのバッジを文明の色で塗り（civBadgeBg）、文明名は読み上げ用の文字で添えて、右側の文明の丸印は出さない
+  const bg = list ? civBadgeBg(split ? twinFaces(c).map(x => Array.isArray(x.civ) && x.civ.length ? x.civ : civ) : [civ]) : '';
+  const badge = `<span class="costbadge${split ? ' tw' : ''}${bg ? ' civbg' : ''}"${bg ? ` style="background:${bg}"` : ''}>${esc(cost)}</span>`;
+  const civSr = list && civ.length ? `<span class="visually-hidden">${esc(civSort(civ).join('・'))}</span>` : '';
+  return `<li><button class="cardrow" data-act="detail" data-id="${esc(c.id)}">${list ? `<span class="costcol">${badge}${civSr}${rarity ? `<small class="rar${/[(]|BASIC/.test(rarity) ? ' sub' : ''}">${esc(rarity)}</small>` : ''}</span>` : badge}<span class="nm"><b>${esc(label)}</b><small>${esc(type)}${!list && rarity ? `／${esc(rarity)}` : ''}</small></span>${list ? '' : pips(civ)}<span class="pw">${esc(power)}</span></button></li>`;
+}
+/* 検索の一覧のコストのバッジの背景（style の値。文明の名前は CIV_BG の色に置き換えるので、データの値は入らない）。faces は面ごとの文明の配列（ツインパクトで両面のコストを並べたときは2つ）。
+   単色はその色1色。多色は円を扇形に等分し、12時の位置から時計回りに 光→水→闇→火→自然（CIV_ORDER の順。conic-gradient の既定の向き）。
+   両面のコストを並べたバッジ（.tw）は、左半分を上面・右半分を下面の文明で塗る（面の中で多色なら左から順に等分）。ゼロ・知らない文明は白っぽい灰色。文明の無いカードは塗らない（空文字） */
+const CIV_BG = {光:'var(--c-light)', 水:'var(--c-water)', 闇:'var(--c-dark)', 火:'var(--c-fire)', 自然:'var(--c-nature)'};
+const civIdx = x => { const i = CIV_ORDER.indexOf(x); return i < 0 ? CIV_ORDER.length : i; };
+const civSort = civs => [...new Set(civs)].sort((a, b) => civIdx(a) - civIdx(b));
+function civBadgeBg(faces){
+  const fs = faces.map(civSort).filter(a => a.length), col = v => own(CIV_BG, v) || 'var(--c-zero-badge)', pc = x => +x.toFixed(3) + '%';
+  if(!fs.length) return '';
+  if(fs.length === 1 && fs[0].length === 1) return col(fs[0][0]);
+  const stops = fs.flatMap((a, f) => a.map((v, i) => { const w = 100 / fs.length / a.length, s = 100 / fs.length * f + w * i; return `${col(v)} ${pc(s)} ${pc(s + w)}`; }));
+  return `${fs.length === 1 ? 'conic-gradient(' : 'linear-gradient(90deg,'}${stops.join(',')})`;
 }
 // ツインパクト（_twin）の両面を上面・下面の順に並べる。上面は呪文でない面、どちらも同じなら id 順（grpLabel と同じ）
 // （実データは id の小さいほうが上面だが、呪文の面の id が小さい組が1つあるため、id 順だけでは決めない）。ツインパクト以外はそのカードだけ
@@ -2437,9 +2468,12 @@ const groupRows = list => { const seen = new Set(), out = []; for(const c of lis
 const setTopH = () => { const h = $('header.top'); document.documentElement.style.setProperty('--top-h', (h ? h.offsetHeight : 0) + 'px'); };
 { const h = $('header.top'); if(h && typeof ResizeObserver === 'function') new ResizeObserver(setTopH).observe(h); else window.addEventListener('resize', setTopH); setTopH(); }
 // 一覧の見出しの行。各列の名前は並び替えのボタン（case 'ssort'）。押されている列に向きの印（↑ 小さい順・あいうえお順など／↓ その逆。パワーは最初は ↓ の高い順）
+// 見出しの列は SORT_HEAD（コスト｜文明・名前｜パワー）。一覧の行に文明の列が無いので、文明のボタンは名前の列の左（コストの近く）に置く
+const SORT_HEAD = [['cost'], ['civ', 'name'], ['power']];
 function cardheadHTML(){
-  return `<div class="cardhead">${SORT_COLS.map(k => { const l = SORTS[k][0], on = search.sort === k, down = (k === 'power') !== (search.sortRev === true);
-    return `<span><button type="button" class="${on ? 'on' : ''}" data-act="ssort" data-v="${k}" aria-pressed="${on}" title="${l}順に並べる（押すたびに 順 → 逆順 → 収録弾順）">${l}${on ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span><span class="visually-hidden">${down ? '（降順）' : '（昇順）'}</span>` : ''}</button></span>`; }).join('')}</div>`;
+  const btn = k => { const l = SORTS[k][0], on = search.sort === k, down = (k === 'power') !== (search.sortRev === true);
+    return `<button type="button" class="${on ? 'on' : ''}" data-act="ssort" data-v="${k}" aria-pressed="${on}" title="${l}順に並べる（押すたびに 順 → 逆順 → 収録弾順）">${l}${on ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span><span class="visually-hidden">${down ? '（降順）' : '（昇順）'}</span>` : ''}</button>`; };
+  return `<div class="cardhead">${SORT_HEAD.map(ks => `<span${ks.length > 1 ? ' class="cn"' : ''}>${ks.map(btn).join('')}</span>`).join('')}</div>`;
 }
 function updateResults(){
   const box = $('#results'); if(!box) return;
@@ -2475,7 +2509,7 @@ function openDetail(id){
 // links が true のときは、種族は注釈（raceLabel）なしの元の名前で出し、本文（refs も true のとき）に現れるキーワード能力・種族名・カードタイプ名も本文の中の slink にする（refTextHTML）
 // キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない。norm で同じものも除く）。ボタンの data-v は元の値
 // カードタイプが「ゴッド」（GOD_CARD。召喚するゴッド・クリーチャーを選ぶカード）は、keywords に選べるクリーチャーの能力がまとめて入っているので、links に関係なく「キーワード能力：」の行を出さない（本文への埋め込みはほかのカードと同じ）
-// コスト・パワー・レアリティ（無ければ出さない）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
+// コスト・パワー・レアリティ（無ければ出さない。付随元のレアリティがあれば括弧で添える。rarLabel）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
 function cardBodyHTML(c, refs = false, links = false){
   const race = Array.isArray(c.race) ? c.race : [], kwHit = new Set();
   const link = (k, v, label) => links && v ? slinkHTML(k, v, label) : esc(label);
@@ -2486,8 +2520,8 @@ function cardBodyHTML(c, refs = false, links = false){
     <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>
     ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
     ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k)).join('、')}</p>` : ''}
-    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(c.rarity) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)).join('・') : esc(c.set.join('・'))) || '—'}</span></div></div>
-    ${c.text ? `<div class="textbox">${text}</div>` : ''}
+    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(c.cost)}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)).join('・') : esc(c.set.join('・'))) || '—'}</span></div></div>
+    ${c.text ? `<div class="textbox">${text}</div>` : ''}${refs ? sameBackHTML(c) : ''}
     ${flavorHTML(c)}`;
 }
 // 弾ごとのフレーバー（flavors）が弾によって違えば、違うフレーバーごとの [フレーバー, 弾の名前の配列]（フレーバーの無い弾は入れない）。それ以外は null（flavor だけを使う）
@@ -2532,8 +2566,12 @@ let refIdx = null;  // {of:作ったときの byId, name:norm した名前 → �
 function refIndex(){
   if(refIdx && refIdx.of === byId) return refIdx;  // byId は rebuildCore で作り直すので、変わっていれば作り直す
   const name = new Map(), alias = new Map(), add = (m, k, d) => { if(!k) return; const a = m.get(k); a ? a.push(d) : m.set(k, [d]); };
-  for(const d of cards){ add(name, d._norm, d); for(const a of new Set(d.aliases.map(norm))) add(alias, a, d); }  // 同じカードの別名の重なりは1回だけ
-  return refIdx = {of:byId, name, alias, raceRe:undefined, kwAll:undefined};
+  const sameBack = new Map();  // 同じカード扱いの元のカードの名前（SAME_RE が取り出した名前そのまま）→ そのカードとして扱うコラボカード（sameBackHTML）
+  for(const d of cards){
+    add(name, d._norm, d); for(const a of new Set(d.aliases.map(norm))) add(alias, a, d);  // 同じカードの別名の重なりは1回だけ
+    const m = SAME_RE.exec(String(d.text ?? '')); if(m && m[1] !== d.name) add(sameBack, m[1], d);
+  }
+  return refIdx = {of:byId, name, alias, sameBack, raceRe:undefined, kwAll:undefined};
 }
 // 種族の一部の語：単独の種族名ではないが、本文でよく種族の意味で使われる語（「コマンド」は〜・コマンド、「ドラゴン」は〜・ドラゴンなどの種族）。
 // 本文の中では種族名と同じ候補に入れて最長一致で探し（「エンジェル・コマンド」のように種族名全体が一致すればそちらが優先）、「種族に X を含む」で検索する。読み込み済みのカードの種族に含まれる語だけ
@@ -2620,6 +2658,13 @@ function refTextHTML(c, links = false, kwHit = null){
   }
   return out + plain(t.slice(last), last);
 }
+// 元のカード c の名前と完全一致する「（このカードは《X》として扱う）」を持つコラボカードへのリンク（本文の《》のリンクと同じ見た目・動き。同じ名前のカードは1つだけ）。無ければ空
+// 対応表は refIndex で読み込みごとに一度だけ作る。出すのは本文の《》をリンクにするとき（cardBodyHTML の refs）と同じ
+function sameBackHTML(c){
+  const list = refIndex().sameBack.get(c.name); if(!list) return '';
+  const seen = new Set(), ls = list.filter(d => d !== c && !seen.has(d.name) && seen.add(d.name));
+  return ls.length ? `<p class="sameback">同じカードとして扱う：${ls.map(d => `<button class="reflink" data-act="detail" data-id="${esc(d.id)}">《${esc(d.name)}》</button>`).join('、')}</p>` : '';
+}
 // label はダイアログの名前（aria-label。報告のポップアップでも使う）
 function showSheet(html, label = 'カード詳細'){
   $('#sheet-body').setAttribute('aria-label', label);
@@ -2637,7 +2682,13 @@ function closeDetail(){ $('#sheet').hidden = true; }
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
   {d:'2026-12-18', items:[
-    '検索の欄を並べ直し、カードタイプの候補とフィルタ・文明の円・一覧の見出しを押しての並び替え・UVR などのレアリティのまとめ・プライズとコラボカードの絞り込みを追加し、一覧ではレアリティをコストの下に出すようにしました']},
+    '検索の欄を並べ直し、カードタイプの候補とフィルタ・文明の円・一覧の見出しを押しての並び替え・UVR などのレアリティのまとめ・プライズとコラボカードの絞り込みを追加し、一覧ではレアリティをコストの下に出すようにしました',
+    'LEGEND OF PLAY\'S 2027・アルカディアス賛歌・ロマノフ狂詩曲のカードを追加し、ND の範囲を12月17日の更新に合わせました',
+    'サイキックなどのレアリティに、付随元のカードのレアリティを括弧で添えました',
+    'カード詳細のリンクから検索に移ったとき、件数の行が画面のいちばん上に来るようにしました',
+    '検索の一覧のコストの円を文明の色で塗り、右側の文明の円をなくしました',
+    'ベーシックカードのレアリティを「BASIC」と表示するようにしました',
+    '同じカードとして扱うコラボカードへのリンクを、元のカードの詳細にも出しました']},
   {d:'2026-12-17', items:[
     '再録カードのフレーバーの問題は、出題範囲の弾のフレーバーで出すようにしました',
     'データタブを、公開データの取得し直しと設定だけの表示にしました',
@@ -6200,7 +6251,9 @@ document.addEventListener('click', e => {
       if(tab === 'quiz' && quizView === 'tquestion') closePracticeTheme();
       search = searchDef(search.sort, search.sortRev); sdraft = sdraftDef();
       if(k === 'kw') schipAdd('kw', lab); else if(k === 'race') schipAdd('race', v, true); else if(k === 'type') schipAdd('type', v, false); else search.sets = [v];  // カードタイプは実データの名前で完全一致（まとめにしない）
-      search.limit = 100; closeDetail(); tab = 'search'; render(); window.scrollTo(0, 0); } break;
+      // 結果の件数の行（.reshead）を画面の上のヘッダーのすぐ下に出す（CSS の scroll-margin-top。--top-h は先に測り直す）。件数の行が無ければ一番上へ
+      search.limit = 100; closeDetail(); tab = 'search'; render();
+      { const rh = $('#results .reshead'); if(rh){ setTopH(); rh.scrollIntoView({block:'start'}); } else window.scrollTo(0, 0); } } break;
     // カード詳細の本文の《X》（読み込み済みのカードの名前と一致しないもの）：検索タブに移り、ほかの条件をクリアして名前に X を含むカードを検索する（並び順は今のまま）
     // タブの切り替えはナビのボタンと同じ（お題練習の途中なら、そのお題を終える）。CF 版は検索タブが無いので何もしない
     case 'sref': if(CF_API || typeof v !== 'string' || !v) break;
