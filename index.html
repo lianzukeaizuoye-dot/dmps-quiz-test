@@ -112,6 +112,10 @@ label.field > *{margin-top:4px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .rangebox{display:flex;align-items:center;gap:8px}
 .rangebox span{color:var(--sub)}
+.setrow.imgsec{grid-template-columns:1fr auto}  /* イラスト当ての「段階が変わる間隔」（< 入力欄 >） */
+.setrow.imgsec .btn{padding:0 10px}
+.setrow.imgsec .btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed}  /* 端の値の < >。disabled にするとフォーカスが落ちるので aria-disabled で薄くするだけ（押しても何もしない） */
+.setrow.imgsec input{width:3.5em;text-align:center;padding:0 4px;-moz-appearance:textfield;appearance:textfield}
 /* 問題数などのセグメントの文字を折り返さない。クイズの問題数の欄（.cg）は問題数の列を広めにし、狭い画面では縦に並べる（大会の設定の問題数・制限時間・回答方式の欄（.pg）も狭い画面では縦に並べる） */
 .grid2 .seg button{white-space:nowrap;padding:0 4px}
 .grid2.cg{grid-template-columns:3fr 2fr}
@@ -319,14 +323,26 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .textbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
 .textbox.ft{font-style:italic;color:var(--sub)}
 .textbox.ft .ftset{display:block;font-style:normal;font-size:12px}
-/* カード詳細の「カード画像を見る」（画像 Worker から取った Blob URL） */
+/* カード詳細のカード画像（画像 Worker から取った Blob URL）。読み込み中・失敗は画像と同じ縦横比（360:504）の枠に出す（レイアウトが跳ねないように）。
+   別バージョンがあれば画像の上にタブ（横スクロールする1行） */
 .cimgbox{margin:0 0 10px}
-.cimgbox img{display:block;width:100%;max-width:300px;height:auto;border-radius:10px}
-.cimgbox .note,.cimgbox .ng{margin:0 0 6px}
-/* イラスト当て：ぼかしたイラスト。端のにじみが見えないよう枠で切り、画像を少し拡大する。tall は縦長、twin は横長（ツインパクト） */
-.imgq{overflow:hidden;border-radius:10px;margin:10px auto 0;background:var(--surface2);max-width:260px}
+.cimgpane{max-width:300px}
+.cimgpane img{display:block;width:100%;height:auto;border-radius:10px}
+.cimgph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;aspect-ratio:360/504;padding:12px;text-align:center;background:var(--surface2);border-radius:10px}
+.cimgph .note,.cimgph .ng{margin:0}
+.cimgtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 8px;padding:2px}
+.cimgtabs .btn{flex:none;min-height:36px;padding:0 12px;font-size:13px;white-space:nowrap}
+.cimgtabs .btn[aria-selected="true"]{background:var(--primary-soft);border-color:var(--primary)}
+/* イラスト当て：ぼかし・モザイクで隠したイラスト。端のにじみが見えないよう枠で切り、画像を少し拡大する。tall は縦長、twin は横長（ツインパクト）
+   モザイク（mos）は画像を隠して同じ大きさの canvas に描く。問題の画面の枠（tap）は押すと次の段階に進むボタン */
+.imgq{position:relative;overflow:hidden;border-radius:10px;margin:10px auto 0;background:var(--surface2);max-width:260px}
 .imgq.twin{max-width:420px}
 .imgq img{display:block;width:100%;height:auto;transform:scale(1.08);transition:filter 1.2s linear}
+.imgq.mos img{visibility:hidden}
+.imgq canvas{position:absolute;inset:0;width:100%;height:100%;transform:scale(1.08);image-rendering:pixelated}
+button.imgq{appearance:none;display:block;width:100%;padding:0;border:0;font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button.imgq[aria-disabled="true"]{cursor:default}
+button.imgq:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
 .imgstage{text-align:center;margin:6px 0 0}
 .imgmsg{margin:10px 0 0}
 @media (prefers-reduced-motion: reduce){.imgq img{transition:none}}
@@ -574,6 +590,18 @@ quizCfg.beginner = quizCfg.beginner === true;  // 初心者モード（回答欄
 // 上級者モード（完答でない正解は点数を半分）・プロモード（完答でなければ不正解）。初心者・通常・上級者・プロはどれか1つだけ（真偽値でなければオフ。重なっていたら初心者 → 上級者の順で残す）
 quizCfg.advanced = quizCfg.advanced === true && !quizCfg.beginner;
 quizCfg.pro = quizCfg.pro === true && !quizCfg.beginner && !quizCfg.advanced;
+quizCfg.imgHide = quizCfg.imgHide === 'mosaic' ? 'mosaic' : 'blur';  // イラスト当ての隠し方（ぼかし・モザイク。知らない値はぼかし）
+// イラスト当ての段階が変わる間隔（秒。IMG_SEC_MIN〜IMG_SEC_MAX の整数。整数でない・範囲外の保存値は既定の IMG_SEC_DEF）
+const IMG_SEC_MIN = 1, IMG_SEC_MAX = 30, IMG_SEC_DEF = 12;  // 既定は 12 秒（5 段で約 60 秒）
+const cleanImgSec = v => Number.isInteger(v) && v >= IMG_SEC_MIN && v <= IMG_SEC_MAX ? v : IMG_SEC_DEF;
+quizCfg.imgSec = cleanImgSec(quizCfg.imgSec);
+const imgSecNote = n => `${n}秒ごとに1段ずつ、約${n * 5}秒でくっきりします。`;
+// 設定画面の入力欄・< > の aria-disabled・注記を今の quizCfg.imgSec に合わせる（render しない。フォーカスを動かさないため）
+function imgSecSync(){
+  const i = $('input[data-imgsec]'), dn = $('[data-act=imgsec][data-v="-1"]'), up = $('[data-act=imgsec][data-v="1"]'), note = $('#imgsec-note');
+  if(i) i.value = String(quizCfg.imgSec);
+  if(dn) dn.setAttribute('aria-disabled', String(quizCfg.imgSec <= IMG_SEC_MIN)); if(up) up.setAttribute('aria-disabled', String(quizCfg.imgSec >= IMG_SEC_MAX)); if(note) note.textContent = imgSecNote(quizCfg.imgSec);
+}
 // 「すべて解除」の状態。空の配列（＝すべて）と区別するため、収録弾の名前にならない値だけを入れる（どのカードにも当たらないので範囲は0件）
 /* @core-begin */
 const SETS_NONE = '\u0000none';
@@ -1397,10 +1425,33 @@ function decode(buf){
    外部入力なので group と同じく長さと件数に上限を設ける。列の無い CSV・保存済みのデータでは空の配列（キーワード能力の候補が空・年のボタンが出ないだけ）
    keywords：キーワード能力。KW_LEN 文字を超える値は捨て、重複を除いて KW_MAX 個まで
    set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する
-   rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめと、レアリティの表示の括弧書き（rarLabel。「PS(SR)」）に使う。出題・判定には使わない）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空 */
-Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base'});
+   rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめと、レアリティの表示の括弧書き（rarLabel。「PS(SR)」）に使う。出題・判定には使わない）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空
+   versions：カード詳細の画像のタブ（再録などの別バージョン）。parseVersions を見る */
+Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base', versions:'versions'});
 const RARITY_BASE_LEN = 8;
 const KW_MAX = 32, KW_LEN = 40, SET_DATES_MAX = 200;
+/* 別バージョン（versions 列。[["<card_id>","<label>"], ...] の JSON の文字列。先頭が代表＝その行の id、label は「収録弾 レアリティ」）。
+   外部入力なので確かめる：VERSIONS_RAW_MAX 文字まで・JSON の配列で、要素は [id, label] の2要素の配列。id は画像 Worker の id の形（^[0-9]{1,10}$）の文字列、
+   label は VERSION_LABEL_MAX 文字までの文字列（前後の空白を除く）。形の違う要素・重複する id は捨て、VERSIONS_MAX 件まで。
+   行の id が無ければ先頭に足し（label は空）、先頭でなければ先頭に移す。2件に満たなければ null（列の無い CSV・保存済みのデータと同じく、タブを出さず行の id の画像だけ） */
+const VERSIONS_RAW_MAX = 10000, VERSIONS_MAX = 30, VERSION_LABEL_MAX = 60;
+function parseVersions(v, id){
+  const s = String(v ?? '').trim();
+  if(!s || s.length > VERSIONS_RAW_MAX || !/^[0-9]{1,10}$/.test(id)) return null;
+  let a; try{ a = JSON.parse(s); }catch(e){ return null; }
+  if(!Array.isArray(a)) return null;
+  const seen = new Set(), out = [];
+  for(const x of a){
+    if(!Array.isArray(x) || x.length !== 2 || typeof x[0] !== 'string' || typeof x[1] !== 'string' || !/^[0-9]{1,10}$/.test(x[0]) || seen.has(x[0])) continue;
+    const label = x[1].trim();
+    if(label.length > VERSION_LABEL_MAX) continue;
+    seen.add(x[0]); out.push([x[0], label]);
+  }
+  const i = out.findIndex(x => x[0] === id);
+  if(i > 0) out.unshift(...out.splice(i, 1)); else if(i < 0) out.unshift([id, '']);
+  out.length = Math.min(out.length, VERSIONS_MAX);
+  return out.length >= 2 ? out : null;
+}
 function prepCardUI(r){
   const c = prepCard(r);
   c.keywords = [...new Set(splitList(String(r.keywords ?? '').slice(0, KW_MAX * (KW_LEN + 1) * 2)).filter(x => x.length <= KW_LEN))].slice(0, KW_MAX);
@@ -1408,6 +1459,7 @@ function prepCardUI(r){
   c.set_dates = d.length && d.length === c.set.length && d.length <= SET_DATES_MAX && d.every(x => /^[0-9]{6}$/.test(x)) ? d : [];
   const rb = String(r.rarity_base ?? '').slice(0, RARITY_BASE_LEN + 1).trim();
   c.rarity_base = rb.length <= RARITY_BASE_LEN && /^[A-Za-z0-9]+$/.test(rb) ? rb : '';
+  c.versions = parseVersions(r.versions, c.id);
   return c;
 }
 async function handleFile(file){ if(CF_API) return; await importCsvText(decode(await file.arrayBuffer()), file.name); }
@@ -1459,17 +1511,17 @@ async function readLimited(stream, max){
 }
 // 読み込んだデータを CSV に戻す（importRows・prepCardUI に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）・付随元に合わせたレアリティ（rarity_base）は、
-// 値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors は JSON
-const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors', 'rarity_base'];
+// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）・付随元に合わせたレアリティ（rarity_base）・別バージョン（versions）は、
+// 値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors・versions は JSON（versions は2件以上のカードだけ。それ以外は空）
+const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors', 'rarity_base', 'versions'];
 function cardsToCsv(list){
-  const cell = (c, k) => k === 'flavors' ? (c.flavors ? JSON.stringify(c.flavors) : '') : Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
+  const cell = (c, k) => k === 'flavors' || k === 'versions' ? (c[k] ? JSON.stringify(c[k]) : '') : Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
   const cols = [...CSV_COLS, ...CSV_OPT_COLS.filter(k => list.some(c => Array.isArray(c[k]) ? c[k].length : c[k]))];
   return [cols.join(','), ...list.map(c => cols.map(k => csvCell(cell(c, k))).join(','))].join('\r\n') + '\r\n';
 }
 
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
-   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー・付随元に合わせたレアリティがあれば group・keywords・set_dates・flavors・rarity_base を足す）の CSV（cardsToCsv）を gzip したもの。
+   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー・付随元に合わせたレアリティ・別バージョンがあれば group・keywords・set_dates・flavors・rarity_base・versions を足す）の CSV（cardsToCsv）を gzip したもの。
    index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開くたびに取得し、手元のデータと中身（hash）が違えば、手元のデータの出所に関係なく取り込んで上書きする。
    取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
    上限は gzip のままならダウンロード20MiB・展開後50MiB（ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
@@ -1612,7 +1664,7 @@ const cleanFw = o => Object.fromEntries(FORMATS.map(([k]) => { const v = own(o &
    @core（Worker 側の FORMATS・CF 版の API）には入れず、ここで FORMATS の末尾に足す（quizCfg.fw の cleanFw より前に足すので、重みも保存・読み込みされる）。
    CF 版では足さない（API の fw は FORMATS 以外のキーを受け付けない）。eligible は 'img' を知らないので、呼ぶ前に fmtElig で除く。大会では選べない（fmtPickHTML の solo） */
 const IMG_FMT = 'img';
-if(!CF_API){ FORMATS.push([IMG_FMT, 'イラスト当て', 'ぼかしたイラストからカード名']); FMT_LABEL[IMG_FMT] = 'イラスト当て'; }
+if(!CF_API){ FORMATS.push([IMG_FMT, 'イラスト当て', '隠したイラストからカード名']); FMT_LABEL[IMG_FMT] = 'イラスト当て'; }
 // 形式 f で出せるカード（'img' は範囲のカードを使わないので空）。cfg は quizCfg か前回の設定の写し
 const fmtElig = (f, range, cfg = quizCfg) => f === IMG_FMT ? [] : eligible(f, range, cfg.customFields, cfg.sets);
 // 大会で使う形式（'img' を除く）
@@ -1722,7 +1774,7 @@ function loadLastCfg(){
   const c = {formats:strs(g('formats'), x => !!own(FMT_LABEL, x), ['ft','text','spec']), customFields:strs(g('customFields'), x => !!own(FIELD, x), ['civ','cost','power']),
     civs:strs(g('civs'), x => CIVS.includes(x), []), sets:strs(g('sets'), x => !!x, []), count:[10, 20, 0].includes(g('count')) ? g('count') : 10, mode:g('mode') === 'choice' ? 'choice' : 'free',
     play:['theme', 'nsen'].includes(g('play')) ? g('play') : 'normal', time:PRACTICE_TIMES.includes(g('time')) ? g('time') : 60,
-    narrow:g('narrow'), ncost:g('ncost'), npower:g('npower'), nexcl:g('nexcl'), beginner:g('beginner') === true, fw:cleanFw(g('fw'))};
+    narrow:g('narrow'), ncost:g('ncost'), npower:g('npower'), nexcl:g('nexcl'), beginner:g('beginner') === true, fw:cleanFw(g('fw')), imgHide:g('imgHide') === 'mosaic' ? 'mosaic' : 'blur', imgSec:cleanImgSec(g('imgSec'))};
   c.advanced = g('advanced') === true && !c.beginner; c.pro = g('pro') === true && !c.beginner && !c.advanced;
   return cleanNarrow(c);
 }
@@ -1779,7 +1831,11 @@ function fmtPickHTML(counts, acc, solo = false){
       <button class="opt ${quizCfg.formats.includes(k) ? 'on' : ''}" data-act="fmt" data-v="${k}" aria-pressed="${quizCfg.formats.includes(k)}">
         <span><b>${name}</b><small>${desc}</small></span><span class="cnt">${k === IMG_FMT ? '全カード' : `${counts[k]}問`}</span></button>`).join('')}
     </div>
-    ${img ? `<p class="note" style="margin-top:8px">イラスト当ては文明・収録弾などの範囲の絞り込みが効かず、すべてのカードから出ます。通信が必要です。${quizCfg.mode === 'choice' ? '4択を選んでいても、イラスト当ての問題は自由入力で答えます。' : ''}</p>` : ''}
+    ${img ? `<p class="note" style="margin-top:8px">イラスト当ては文明・収録弾などの範囲の絞り込みが効かず、すべてのカードから出ます。通信が必要です。${quizCfg.mode === 'choice' ? '4択を選んでいても、イラスト当ての問題は自由入力で答えます。' : ''}</p>
+    <div class="panel" style="margin-top:10px"><h3>イラストの隠し方</h3><div class="seg">${[['blur','ぼかし'],['mosaic','モザイク']].map(([v, l]) => `<button class="${quizCfg.imgHide === v ? 'on' : ''}" data-act="imghide" data-v="${v}" aria-pressed="${quizCfg.imgHide === v}">${l}</button>`).join('')}</div>
+      <div class="setrow imgsec"><span>段階が変わる間隔（秒）</span><span class="rangebox"><button class="btn" data-act="imgsec" data-v="-1" aria-label="段階が変わる間隔を短くする" aria-disabled="${quizCfg.imgSec <= IMG_SEC_MIN}">&lt;</button><input type="number" inputmode="numeric" min="${IMG_SEC_MIN}" max="${IMG_SEC_MAX}" step="1" data-imgsec value="${esc(quizCfg.imgSec)}" aria-label="段階が変わる間隔（秒）"><button class="btn" data-act="imgsec" data-v="1" aria-label="段階が変わる間隔を長くする" aria-disabled="${quizCfg.imgSec >= IMG_SEC_MAX}">&gt;</button></span></div>
+      <p class="note" id="imgsec-note">${esc(imgSecNote(quizCfg.imgSec))}</p>
+      <p class="note">イラストを押すと、すぐ次の段階に進みます。</p></div>` : ''}
     ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
       <div class="chips">${Object.entries(FIELD).map(([k, f]) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${k}" aria-pressed="${quizCfg.customFields.includes(k)}">${f.label}</button>`).join('')}</div>
       <p class="note">この組み合わせで答えが1枚に決まるカードは${counts.custom}枚です。</p></div>` : ''}
@@ -1824,8 +1880,8 @@ function startQuiz(){
   if(!Object.keys(pools).length && !img) return;
   imgStop(); imgRelease();
   // sets はフレーバーの問題で選ぶ弾（開始時の収録弾の絞り込み）。fw は形式の重み、level は上級者・プロモード（開始時の設定）、rangeText は画面の上に出す出題範囲（絞っていなければ空）
-  // img はイラスト当て（IMG_FMT）を出すか（pools には入れない。nextQuestion で重みに従って選ぶ）
-  session = {pools, img, total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], sets:[...quizCfg.sets], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
+  // img はイラスト当て（IMG_FMT）を出すか（pools には入れない。nextQuestion で重みに従って選ぶ）。imgHide・imgSec はイラスト当ての隠し方と段階が変わる間隔（秒。開始時の設定）
+  session = {pools, img, imgHide:quizCfg.imgHide === 'mosaic' ? 'mosaic' : 'blur', imgSec:cleanImgSec(quizCfg.imgSec), total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], sets:[...quizCfg.sets], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
   nextQuestion();
 }
 /* @core-begin */
@@ -2530,7 +2586,7 @@ function updateResults(){
 }
 
 /* ===== 画像 Worker（dmps-image。送り方は worker/image/README.md の「公開 API」） =====
-   検索などのカード詳細の「カード画像を見る」（GET /v1/card/:id）と、一人用の出題形式「イラスト当て」（POST /v1/quiz/q・/v1/quiz/reveal）で使う。CF 版では使わない。
+   検索などのカード詳細のカード画像（GET /v1/card/:id）と、一人用の出題形式「イラスト当て」（POST /v1/quiz/q・/v1/quiz/reveal）で使う。CF 版では使わない。
    <img src> で直接読まず、CORS の fetch で取って Blob URL を <img> に入れる（meta referrer が no-referrer なので、<img> では Origin が送られず Worker が受け付けない）。
    Blob URL は使い終わったら revoke する。許可していない Origin（file://・localhost など）では 403 になるが、そのときも「読み込めませんでした」と出すだけで画面は止めない。
    応答の本文は形を確かめてから使い、表示は textContent か esc を通す */
@@ -2553,25 +2609,68 @@ async function imgPost(path, body){
   return {status:r.status, ok:r.body && typeof r.body === 'object' && !Array.isArray(r.body) ? r.body : null};
 }
 
-/* --- カード詳細の「カード画像を見る」（openDetail だけ。大会の参加者の正解カード・CF 版では出さない） ---
-   押したら GET /v1/card/<id>。取れた画像の Blob URL はページを開いている間だけ CIMG_MAX 件まで覚え、古いものから revoke する。
-   応答が来たときに、開いている詳細が同じカードのときだけ差し込む（閉じた・別のカードを開いたときは差し込まない） */
+/* --- カード詳細のカード画像（openDetail だけ。大会の参加者の正解カード・CF 版では出さない） ---
+   詳細を開いたら代表（versions の先頭＝そのカードの id）の画像を GET /v1/card/<id> で取って出す。別バージョン（versions が2件以上）はタブで切り替え、
+   ほかのタブは押したときに初めて取る（先読みしない。Worker のレート制限があるため）。
+   取れた画像の Blob URL はページを開いている間だけ CIMG_MAX 件まで覚え（キーは card_id）、古いものから revoke する。
+   応答が来たときに、開いている詳細のカード（#cimg の data-card）と選んでいるタブ（data-id）が同じときだけ差し込む（閉じた・別のカード・別のタブには差し込まない） */
 const CIMG_MAX = 30, CIMG_BYTES_MAX = 8 * 1024 * 1024;
 const cimgCache = new Map(), cimgBusy = new Set();
-// 画像の欄（Worker の id の形のカードだけ。サンプルのカードなどは出さない）
-const cimgBoxHTML = c => IMG_ID_RE.test(String(c.id)) ? `<div class="cimgbox" id="cimg" data-id="${esc(c.id)}"><button class="btn" data-act="cimg" data-id="${esc(c.id)}">カード画像を見る</button></div>` : '';
-// 開いている詳細の画像の欄に出す（o は {url}・{msg, retry}）。別のカードの詳細・閉じた詳細には出さない
-function cimgPaint(id, o){
-  const box = $('#cimg'), c = byId.get(id);
-  if(!box || box.dataset.id !== id || $('#sheet').hidden || !c) return;
-  box.textContent = '';
-  if(o.url){ const img = document.createElement('img'); img.src = o.url; img.alt = c.name; box.appendChild(img); return; }
-  const p = document.createElement('p'); p.className = o.retry ? 'ng' : 'note'; p.textContent = o.msg; box.appendChild(p);
-  if(o.retry){ const b = document.createElement('button'); b.className = 'btn'; b.dataset.act = 'cimg'; b.dataset.id = id; b.textContent = 'カード画像を見る'; box.appendChild(b); }
+// カード c の画像のバージョン（[id, label] の配列。先頭が代表）。Worker の id の形でないカード（サンプルのカードなど）は空
+const cimgVers = c => !c || !IMG_ID_RE.test(String(c.id)) ? [] : Array.isArray(c.versions) && c.versions.length >= 2 ? c.versions : [[String(c.id), '']];
+const cimgPhHTML = msg => `<div class="cimgph"><p class="note">${esc(msg)}</p></div>`;
+// タブの名前（vs と同じ順）。label が空なら「バージョン n」（n は何番目か）。同じ名前が2つ以上あれば、2つ目から「(2)」「(3)」…を足して見分けられるようにする
+function cimgTabLabels(vs){
+  const seen = new Map();
+  return vs.map(([, l], i) => { const b = l || `バージョン${i + 1}`, n = (seen.get(b) || 0) + 1; seen.set(b, n); return n > 1 ? `${b} (${n})` : b; });
 }
+// 画像の欄。最初は代表の画像の「読み込み中…」（openDetail が showSheet のあとに cardImgShow で取る）。2件以上ならタブ（名前は cimgTabLabels）
+function cimgBoxHTML(c){
+  const vs = cimgVers(c); if(!vs.length) return '';
+  const names = cimgTabLabels(vs);
+  const tabs = vs.length >= 2 ? `<div class="cimgtabs" role="tablist" aria-label="カードのバージョン">${vs.map(([id], i) => `<button type="button" class="btn" role="tab" id="cimgtab-${esc(id)}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" aria-controls="cimg-pane" data-act="cimg-tab" data-id="${esc(id)}">${esc(names[i])}</button>`).join('')}</div>` : '';
+  return `<div class="cimgbox" id="cimg" data-card="${esc(c.id)}" data-id="${esc(vs[0][0])}">${tabs}<div class="cimgpane" id="cimg-pane"${tabs ? ` role="tabpanel" aria-labelledby="cimgtab-${esc(vs[0][0])}"` : ''}>${cimgPhHTML('読み込み中…')}</div></div>`;
+}
+// 開いている詳細の画像の欄の、選んでいるバージョン（id）。開いていない・別のカード・別のタブなら null
+function cimgOpen(id){
+  const box = $('#cimg'); if(!box || $('#sheet').hidden || box.dataset.id !== id) return null;
+  const c = byId.get(box.dataset.card), vs = cimgVers(c), i = vs.findIndex(x => x[0] === id);
+  return i >= 0 ? {box, c, label:vs.length >= 2 ? cimgTabLabels(vs)[i] : vs[i][1]} : null;
+}
+// 開いている詳細の画像の欄に出す（o は {url}・{msg, retry}）。別のカード・別のタブ・閉じた詳細には出さない
+function cimgPaint(id, o){
+  const cur = cimgOpen(id), pane = $('#cimg-pane');
+  if(!cur || !pane) return;
+  pane.textContent = '';
+  if(o.url){ const img = document.createElement('img'); img.src = o.url; img.alt = cur.label ? `${cur.c.name}（${cur.label}）` : cur.c.name; pane.appendChild(img); return; }
+  const ph = document.createElement('div'); ph.className = 'cimgph';
+  const p = document.createElement('p'); p.className = o.retry ? 'ng' : 'note'; p.textContent = o.msg; ph.appendChild(p);
+  if(o.retry){ const b = document.createElement('button'); b.className = 'btn'; b.dataset.act = 'cimg'; b.dataset.id = id; b.textContent = 'もう一度読み込む'; ph.appendChild(b); }
+  pane.appendChild(ph);
+}
+// タブの切り替え（開いている詳細のカードのバージョンだけ。showSheet を呼ばずにタブと画像の欄だけを書き換える）
+function cimgTab(v){
+  const id = String(v ?? ''), box = $('#cimg');
+  if(!box || $('#sheet').hidden || box.dataset.id === id || !cimgVers(byId.get(box.dataset.card)).some(x => x[0] === id)) return;
+  box.dataset.id = id;
+  box.querySelectorAll('[role=tab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.id === id)); b.tabIndex = b.dataset.id === id ? 0 : -1; });
+  const pane = $('#cimg-pane'); if(pane) pane.setAttribute('aria-labelledby', `cimgtab-${id}`);
+  cardImgShow(id);
+}
+// タブの上の ←→・Home・End で隣・端のタブへ移り、そのタブを選ぶ（roving tabindex。選んでいないタブは tabindex="-1"）。扱ったら true
+function cimgTabKey(e){
+  const t = e.target, keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+  if(!keys.includes(e.key) || !t || !t.closest || !t.closest('#cimg [role=tablist]') || t.getAttribute('role') !== 'tab') return false;
+  const tabs = [...document.querySelectorAll('#cimg [role=tab]')], i = tabs.indexOf(t); if(i < 0) return false;
+  e.preventDefault();
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[j].focus(); cimgTab(tabs[j].dataset.id);
+  return true;
+}
+// 選んでいるバージョンの画像を出す（キャッシュに無ければ取る）。開いている詳細の、選んでいるタブの id だけ
 async function cardImgShow(v){
   const id = String(v ?? '');
-  if(CF_API || !IMG_ID_RE.test(id) || !byId.get(id)) return;
+  if(CF_API || !IMG_ID_RE.test(id) || !cimgOpen(id)) return;
   const hit = cimgCache.get(id);
   if(hit){ cimgCache.delete(id); cimgCache.set(id, hit); cimgPaint(id, {url:hit}); return; }  // 使ったものを新しい側へ
   cimgPaint(id, {msg:'読み込み中…'});
@@ -2596,16 +2695,19 @@ async function cardImgShow(v){
 
 /* --- 出題形式「イラスト当て」（IMG_FMT。一人用だけ） ---
    POST /v1/quiz/q で、直近に答えが分かった card_id（最大 IMG_SEEN_MAX 件）を除いてイラスト（WebP の base64）とトークンをもらう（422 なら除かずに1回だけ取り直す）。
-   イラストは最初は強くぼかし、IMG_STEP_MS ごとに1段ずつ弱めて、IMG_BLUR の最後で 0 にする。タイマーは問題が変わる・回答した・終了した・クイズの画面を離れたときに止める
-   （render の最後の imgBlurOn。タイマーは render を呼ばず、画像の filter と段階の表示だけを書き換える。回答欄の入力を消さないため）。
+   イラストは最初は強く隠し、開始時の設定の間隔（session.imgSec 秒。無ければ IMG_STEP_MS）ごとに1段ずつ弱めて、最後の段でくっきり見せる。隠し方は開始時の設定（session.imgHide）で、ぼかし（IMG_BLUR）かモザイク（IMG_MOSAIC）。
+   イラストを押す（imgStep）と、すぐ次の段に進め、次の自動の切り替えまでを同じ間隔で数え直す。タイマーは問題が変わる・回答した・終了した・クイズの画面を離れたときに止める
+   （render の最後の imgBlurOn。タイマーと押したときは render を呼ばず、画像（imgStagePaint）と段階の表示だけを書き換える。回答欄の入力を消さないため）。
    回答（「わからない」を含む）で POST /v1/quiz/reveal に聞いた card_id を手元のカード（byId）に引き当て、どれかの名前に対する判定（judgeName・levelJudge。ほかの形式と同じ基準）の
    いちばん良いものを結果にする（ツインパクトは両面の id が来るので、どちらの面の名前でも正解）。手元に無い・答え合わせに失敗したときは採点しない。
    q.im の st：load（読み込み中）・err（読み込めない）・ok（回答できる）・rev（答え合わせ中）・ng（答え合わせができない。採点しない）・done（採点した） */
-const IMG_BLUR = [20, 14, 9, 5, 2, 0], IMG_STEP_MS = 3000;  // ぼかしの強さ（px）。3秒ごとに1段ずつ弱め、5段（約15秒）で 0
+const IMG_BLUR = [20, 14, 9, 5, 2, 0], IMG_STEP_MS = IMG_SEC_DEF * 1000;  // ぼかしの強さ（px）。既定では12秒ごとに1段ずつ弱め、5段（約60秒）で 0。IMG_STEP_MS は既定の間隔
+const imgStepMs = () => session && Number.isInteger(session.imgSec) && session.imgSec >= IMG_SEC_MIN && session.imgSec <= IMG_SEC_MAX ? session.imgSec * 1000 : IMG_STEP_MS;  // 段階が変わる間隔（ミリ秒）
+const IMG_MOSAIC = [6, 10, 16, 28, 48, 0], IMG_LAST = IMG_BLUR.length - 1;  // モザイクの横のブロック数（0 は原寸＝モザイクなし）。段の数はぼかしと同じ。IMG_LAST は最後の段（くっきり）
 const IMG_SEEN_KEY = 'dmpq-imgseen', IMG_SEEN_MAX = 100;  // 直近に答えが分かった card_id（nsKey で保存先の名前空間を付ける）
 const IMG_RANK = {'◎':3, '○':2, '△':1, [X]:0};
 let imgTimer = 0, imgTimerQ = null, imgCur = '', imgSeen = null;
-const imgNewQ = () => ({fmt:IMG_FMT, card:null, hint:false, pub:{fmt:IMG_FMT, field:null, choices:null}, im:{st:'load', url:'', lay:'', t:'', err:'', stage:0}});
+const imgNewQ = () => ({fmt:IMG_FMT, card:null, hint:false, pub:{fmt:IMG_FMT, field:null, choices:null}, im:{st:'load', url:'', lay:'', t:'', err:'', stage:0, hide:'blur'}});
 const imgShown = () => !CF_API && tab === 'quiz' && !partyOn() && !playOn();  // 一人用のクイズの画面を出しているか
 function imgStop(){ if(imgTimer) clearTimeout(imgTimer); imgTimer = 0; imgTimerQ = null; }
 function imgRelease(){ if(imgCur){ URL.revokeObjectURL(imgCur); imgCur = ''; } }
@@ -2631,15 +2733,19 @@ function imgB64Blob(s){
     return new Blob([u], {type:'image/webp'});
   }catch(e){ return null; }
 }
-const imgStageText = st => st >= IMG_BLUR.length - 1 ? 'ぼかしなし' : `ぼかし ${IMG_BLUR.length - 1 - st}/${IMG_BLUR.length - 1}`;
-const imgFrameHTML = im => { const st = Math.min(Math.max(im.stage, 0), IMG_BLUR.length - 1);
-  return `<div class="imgq ${im.lay === 'twin' ? 'twin' : 'tall'}"><img src="${esc(im.url)}" alt="${st >= IMG_BLUR.length - 1 ? 'カードのイラスト' : 'カードのイラスト（ぼかしあり）'}" style="filter:blur(${IMG_BLUR[st]}px)"></div>`; };
+const imgStageText = (st, hide = 'blur') => { const w = hide === 'mosaic' ? 'モザイク' : 'ぼかし'; return st >= IMG_LAST ? `${w}なし` : `${w} ${IMG_LAST - st}/${IMG_LAST}`; };
+// イラストの枠。tap が真（問題の画面で回答できるとき）なら、押すと次の段に進むボタンにする。結果の画面などは最後の段（くっきり）で出す
+// モザイクは画像を隠して canvas を重ねる（canvas は imgStagePaint が描く。render で作り直すたびに imgBlurOn から描き直す）
+const imgFrameHTML = (im, tap = false) => { const st = Math.min(Math.max(im.stage, 0), IMG_LAST), last = st >= IMG_LAST, mos = im.hide === 'mosaic' && !last;
+  const cls = `imgq ${im.lay === 'twin' ? 'twin' : 'tall'}${mos ? ' mos' : ''}`;
+  const inner = `<img src="${esc(im.url)}" alt="${last ? 'カードのイラスト' : mos ? 'カードのイラスト（モザイクあり）' : 'カードのイラスト（ぼかしあり）'}"${mos ? '' : ` style="filter:blur(${IMG_BLUR[st]}px)"`}>${mos ? '<canvas aria-hidden="true"></canvas>' : ''}`;
+  return tap ? `<button type="button" class="${cls}" data-act="img-step" aria-label="イラストをはっきりさせる"${last ? ' aria-disabled="true"' : ''}>${inner}</button>` : `<div class="${cls}">${inner}</div>`; };
 function imgBoxHTML(q){
   const im = q.im;
   if(im.st === 'load') return '<p class="note imgmsg">イラストを読み込んでいます…</p>';
   if(im.st === 'err') return `<p class="ng imgmsg">${esc(im.err)}</p><div class="row"><button class="btn" data-act="img-retry">もう一度読み込む</button><button class="btn" data-act="img-skip">この問題を飛ばす</button></div>`;
+  if(im.st === 'ok') return `${imgFrameHTML(im, true)}<p class="note imgstage" id="imgq-stage">${esc(imgStageText(im.stage, im.hide))}</p>`;
   const frame = imgFrameHTML(im);
-  if(im.st === 'ok') return `${frame}<p class="note imgstage" id="imgq-stage">${esc(imgStageText(im.stage))}</p>`;
   if(im.st === 'rev') return `${frame}<p class="note imgmsg">答え合わせをしています…</p>`;
   return `${frame}<p class="ng imgmsg">${esc(im.err)}</p><div class="row"><button class="btn primary" data-act="img-skip">次の問題へ</button></div>`;  // ng：採点しない
 }
@@ -2654,21 +2760,51 @@ function imgQuestionHTML(q){
 }
 // 状態を変えたあとに描き直す（一人用のクイズの画面を出していて、その問題がまだ表示中のときだけ。ほかのタブの入力を消さない）
 const imgPaint = q => { if(imgShown() && session && session.q === q && quizView === 'question') render(); };
-// ぼかしのタイマー（render の最後に呼ぶ。shown は一人用の問題の画面を出しているか）。表示中の問題でなければ止める
+// 今の段を画面のイラストと段階の表示に出す（render を呼ばない）。ぼかしは filter、モザイクは canvas に縮小して描き、なめらかにせずに拡大する（原寸の Blob URL の画像から drawImage だけ）
+// 最後の段はモザイクの canvas を外して画像をそのまま見せ、押しても進まない印（aria-disabled）を付ける
+function imgStagePaint(q){
+  const fr = $('#imgq .imgq'), img = fr && fr.querySelector('img'); if(!img) return;
+  const st = Math.min(Math.max(q.im.stage, 0), IMG_LAST), lab = $('#imgq-stage');
+  if(lab) lab.textContent = imgStageText(st, q.im.hide);
+  if(st >= IMG_LAST){
+    const cv = fr.querySelector('canvas'); if(cv) cv.remove();
+    fr.classList.remove('mos'); img.alt = 'カードのイラスト';
+    if(q.im.hide !== 'mosaic') img.style.filter = `blur(${IMG_BLUR[st]}px)`;
+    if(fr.tagName === 'BUTTON') fr.setAttribute('aria-disabled', 'true');
+    return;
+  }
+  if(q.im.hide !== 'mosaic'){ img.style.filter = `blur(${IMG_BLUR[st]}px)`; return; }
+  const cv = fr.querySelector('canvas'); if(!cv || cv.dataset.st === String(st)) return;
+  const draw = () => {
+    if(!cv.isConnected || q.im.stage !== st) return;  // 描き直した・次の段に進んだ
+    const w = img.naturalWidth, h = img.naturalHeight, g = cv.getContext('2d'), sm = document.createElement('canvas'), sg = sm.getContext('2d');
+    if(!w || !h || !g || !sg) return;
+    sm.width = Math.min(IMG_MOSAIC[st], w); sm.height = Math.max(1, Math.min(h, Math.round(sm.width * h / w)));
+    sg.imageSmoothingQuality = 'high'; sg.drawImage(img, 0, 0, sm.width, sm.height);
+    cv.width = w; cv.height = h; g.imageSmoothingEnabled = false; g.drawImage(sm, 0, 0, sm.width, sm.height, 0, 0, w, h);
+    cv.dataset.st = String(st);
+  };
+  if(img.complete && img.naturalWidth) draw(); else img.addEventListener('load', draw, {once:true});
+}
+// 隠し方のタイマー（render の最後に呼ぶ。shown は一人用の問題の画面を出しているか）。表示中の問題でなければ止める。名前は「ぼかし」だけだったときのまま
 function imgBlurOn(shown){
   const q = shown && session ? session.q : null;
-  if(!q || q.fmt !== IMG_FMT || q.im.st !== 'ok' || q.im.stage >= IMG_BLUR.length - 1){ imgStop(); return; }
+  if(q && q.fmt === IMG_FMT && q.im.url && q.im.hide === 'mosaic') imgStagePaint(q);  // render で作り直したモザイクの canvas に描く（答え合わせ中も）
+  if(!q || q.fmt !== IMG_FMT || q.im.st !== 'ok' || q.im.stage >= IMG_LAST){ imgStop(); return; }
   if(imgTimer && imgTimerQ === q) return;
   imgStop(); imgTimerQ = q;
   imgTimer = setTimeout(() => {
     imgTimer = 0; imgTimerQ = null;
     if(!session || session.q !== q || quizView !== 'question' || q.im.st !== 'ok' || !imgShown()) return;
-    q.im.stage++;
-    const img = $('#imgq img'), st = $('#imgq-stage'), last = q.im.stage >= IMG_BLUR.length - 1;
-    if(img){ img.style.filter = `blur(${IMG_BLUR[q.im.stage]}px)`; if(last) img.alt = 'カードのイラスト'; }
-    if(st) st.textContent = imgStageText(q.im.stage);
-    imgBlurOn(true);
-  }, IMG_STEP_MS);
+    imgStep(q);
+  }, imgStepMs());
+}
+// 1段進める（タイマーと、イラストを押したとき）。タイマーを止めてから次の切り替えまでを数え直す。最後の段の後は何もしない
+function imgStep(q){
+  if(q.im.st !== 'ok' || q.im.stage >= IMG_LAST) return;
+  imgStop(); q.im.stage++;
+  imgStagePaint(q);
+  imgBlurOn(true);
 }
 // イラストを取る（呼び出し側が描き直す）。応答が来たときに、同じセッションの同じ問題を表示中でなければ捨てる（Blob URL も作らない）
 async function imgLoad(q){
@@ -2684,7 +2820,7 @@ async function imgLoad(q){
     imgPaint(q); return;
   }
   imgRelease(); imgCur = URL.createObjectURL(blob);
-  Object.assign(q.im, {st:'ok', url:imgCur, lay:o.l, t:o.t, stage:0});
+  Object.assign(q.im, {st:'ok', url:imgCur, lay:o.l, t:o.t, stage:0, hide:s.imgHide === 'mosaic' ? 'mosaic' : 'blur'});
   imgPaint(q);
 }
 // 答え合わせの失敗の文（状態コードごと）
@@ -2696,7 +2832,7 @@ async function imgAnswer(q, val){
   imgStop(); q.im.st = 'rev'; imgPaint(q);
   const r = await imgPost('/v1/quiz/reveal', {t:q.im.t});
   if(session !== s || s.q !== q || q.im.st !== 'rev' || quizView !== 'question') return;  // 終了した・次へ進んだ
-  q.im.stage = IMG_BLUR.length - 1;  // 回答後はぼかしを外す
+  q.im.stage = IMG_LAST;  // 回答後はぼかし・モザイクを外す
   const ids = r.ok && Array.isArray(r.ok.ids) ? r.ok.ids : null;
   if(!ids || !ids.length || ids.length > IMG_IDS_MAX || !ids.every(id => typeof id === 'string' && IMG_ID_RE.test(id))){ q.im.st = 'ng'; q.im.err = imgRevealMsg(r.ok ? 0 : r.status); imgPaint(q); return; }
   imgRemember(ids);
@@ -2727,6 +2863,7 @@ function openDetail(id){
     ${c.aliases.length ? `<p class="note">別名：${esc(c.aliases.join('、'))}</p>` : ''}
     <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>
     ${FB_ON && tab === 'search' ? `<p><button class="btn" data-act="fb-card" data-id="${esc(c.id)}">報告</button></p>` : ''}`);  // カードリスト（検索タブ）のカード詳細だけに報告ボタンを出す
+  if(!CF_API) cardImgShow(c.id);  // カード画像（代表）を自動で読み込む（画像の欄が無いカードでは何もしない）
 }
 // カードの公開情報の表示（一人用の詳細 openDetail、大会の参加者が受け取った正解カード playerCardDetail、CF 版の正解カード cf-card・cf-hcard で共通。値はすべて esc する）
 // c: name・reading・type・cost・text・flavor（文字列）、power（文字列・数値・null）、civ・race・set（文字列の配列）、rarity（無ければ表示しない）
@@ -2737,7 +2874,7 @@ function openDetail(id){
 // キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない。norm で同じものも除く）。ボタンの data-v は元の値
 // カードタイプが「ゴッド」（GOD_CARD。召喚するゴッド・クリーチャーを選ぶカード）は、keywords に選べるクリーチャーの能力がまとめて入っているので、links に関係なく「キーワード能力：」の行を出さない（本文への埋め込みはほかのカードと同じ）
 // コスト・パワー・レアリティ（無ければ出さない。付随元のレアリティがあれば括弧で添える。rarLabel）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
-// img が true のときだけ、文明・タイプの行の下に「カード画像を見る」（cimgBoxHTML）を出す。渡すのは openDetail だけ（CF 版を除く）
+// img が true のときだけ、文明・タイプの行の下にカード画像の欄（cimgBoxHTML。別バージョンのタブ）を出す。渡すのは openDetail だけ（CF 版を除く）
 function cardBodyHTML(c, refs = false, links = false, img = false){
   const race = Array.isArray(c.race) ? c.race : [], kwHit = new Set();
   const link = (k, v, label) => links && v ? slinkHTML(k, v, label) : esc(label);
@@ -2910,8 +3047,9 @@ function closeDetail(){ $('#sheet').hidden = true; }
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
   {d:'2026-12-19', items:[
-    '出題形式に、ぼかしが時間で外れていくイラストからカード名を当てる「イラスト当て」（一人用だけ）を追加しました',
-    '検索のカード詳細に「カード画像を見る」を追加しました']},
+    '出題形式に、時間とともにはっきりしていくイラストからカード名を当てる「イラスト当て」（一人用だけ）を追加しました',
+    'イラスト当てで「ぼかし」と「モザイク」、段階が変わる間隔（1〜30秒）を選べるようにし、画像をタップすると次の段階へ進むようにしました',
+    'カードの詳細を開くとカード画像が出るようにし、再録などの別バージョンはタブで切り替えられるようにしました']},
   {d:'2026-12-18', items:[
     '検索の欄を並べ直し、カードタイプの候補とフィルタ・文明の円・一覧の見出しを押しての並び替え・UVR などのレアリティのまとめ・プライズとコラボカードの絞り込みを追加し、一覧ではレアリティをコストの下に出すようにしました',
     'LEGEND OF PLAY\'S 2027・アルカディアス賛歌・ロマノフ狂詩曲のカードを追加し、ND の範囲を12月17日の更新に合わせました',
@@ -6436,6 +6574,8 @@ document.addEventListener('click', e => {
       quizMode = v; if(PLAY_VIEWS.includes(v)) play.view = v; partyError = ''; render(); window.scrollTo(0, 0); break;
     case 'count': quizCfg.count = Number(v); saveCfg(); render(); break;
     case 'mode': quizCfg.mode = v; saveCfg(); render(); break;
+    case 'imghide': if(v === 'blur' || v === 'mosaic'){ quizCfg.imgHide = v; saveCfg(); render(); } break;  // イラスト当ての隠し方
+    case 'imgsec': if((v === '1' || v === '-1') && t.getAttribute('aria-disabled') !== 'true'){ const n = Math.min(IMG_SEC_MAX, Math.max(IMG_SEC_MIN, cleanImgSec(quizCfg.imgSec) + Number(v))); if(n !== quizCfg.imgSec){ quizCfg.imgSec = n; saveCfg(); imgSecSync(); } } break;  // イラスト当ての段階が変わる間隔の < >（render せず、押したボタンにフォーカスを残す）
     case 'play': if(v === 'normal' || v === 'theme' || v === 'nsen'){ quizCfg.play = v; practiceError = ''; saveCfg(); render(); } break;
     case 'ptime': { const n = Number(v); if(PRACTICE_TIMES.includes(n)){ quizCfg.time = n; saveCfg(); render(); } } break;
     case 'clear-range': searchRange = null; render(); break;
@@ -6457,9 +6597,11 @@ document.addEventListener('click', e => {
     case 'again': startQuiz(); window.scrollTo(0, 0); break;
     case 'to-setup': imgStop(); imgRelease(); quizView = 'setup'; render(); window.scrollTo(0, 0); break;
     // イラスト当て：読み込めなかったイラストを取り直す・読み込めない／採点できない問題を飛ばす（問題数には数えない）
+    case 'img-step': { const q = session && session.q; if(q && q.fmt === IMG_FMT && quizView === 'question' && imgShown()){ imgStep(q); } } break;  // イラスト当て：イラストを押すと次の段へ
     case 'img-retry': { const q = session && session.q; if(q && q.fmt === IMG_FMT && q.im.st === 'err' && quizView === 'question'){ imgLoad(q); render(); } } break;
     case 'img-skip': { const q = session && session.q; if(q && q.fmt === IMG_FMT && (q.im.st === 'err' || q.im.st === 'ng') && quizView === 'question'){ session.idx--; nextQuestion(); window.scrollTo(0, 0); } } break;
-    case 'cimg': cardImgShow(t.dataset.id); break;  // カード詳細の「カード画像を見る」
+    case 'cimg': cardImgShow(t.dataset.id); break;  // カード詳細の画像の「もう一度読み込む」
+    case 'cimg-tab': cimgTab(t.dataset.id); break;  // カード詳細の画像のバージョンのタブ
     case 'detail': openDetail(t.dataset.id); break;
     case 'close': closeDetail(); break;
     case 'sciv': if(!SCIVS.includes(v)) break; toggle(search.civs, v); search.limit = 100; render(); break;
@@ -6582,6 +6724,12 @@ document.addEventListener('change', e => {
   if(FRAMED) return;
   const el = e.target;
   if(el.dataset.s){ search[el.dataset.s] = el.value; updateResults(); return; }
+  // イラスト当ての段階が変わる間隔の入力欄（数字だけの文字列。範囲外は端に丸め、空・1e1・0x10・5.0 などは元の値に戻す）
+  // render せずに入力欄・< >・注記だけを書き換える（Tab で次の欄へ移ったときにフォーカスを動かさない）。値が変わったときだけ保存する
+  if(el.dataset.imgsec !== undefined){ const t = String(el.value).trim();
+    if(/^\d+$/.test(t)){ const n = Math.min(IMG_SEC_MAX, Math.max(IMG_SEC_MIN, Number(t))); if(n !== quizCfg.imgSec){ quizCfg.imgSec = n; saveCfg(); } }
+    el.value = String(quizCfg.imgSec); imgSecSync();
+    return; }
   // 検索のキーワード能力の候補のチェックボックス（候補の番号で引く）
   if(el.dataset.skw !== undefined){ ssugPick('kw', Number(el.dataset.skw)); return; }
   // 検索のレアリティの欄の「プライズだけ」「コラボカードだけ」
@@ -6657,6 +6805,7 @@ document.addEventListener('keydown', e => {
   if(sugKey(e)) return;  // 初心者モードの候補（矢印キー・Enter・Escape）
   if(ssugKey(e)) return;  // 検索の候補（矢印キー・Enter・Escape）
   if(e.key === 'Escape' && !$('#sheet').hidden){ closeDetail(); return; }
+  if(cimgTabKey(e)) return;  // カード詳細の画像のタブ（←→・Home・End）
   if(e.key !== 'Enter') return;
   if(CF_API && e.target.id === 'cf-answer'){ e.preventDefault(); cfSubmit(e.target.value); return; }
   if(CF_API && e.target.id === 'pr-answer'){ e.preventDefault(); cfThemeAnswer(e.target.value); return; }
