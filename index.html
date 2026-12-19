@@ -590,17 +590,21 @@ quizCfg.beginner = quizCfg.beginner === true;  // 初心者モード（回答欄
 // 上級者モード（完答でない正解は点数を半分）・プロモード（完答でなければ不正解）。初心者・通常・上級者・プロはどれか1つだけ（真偽値でなければオフ。重なっていたら初心者 → 上級者の順で残す）
 quizCfg.advanced = quizCfg.advanced === true && !quizCfg.beginner;
 quizCfg.pro = quizCfg.pro === true && !quizCfg.beginner && !quizCfg.advanced;
-quizCfg.imgHide = quizCfg.imgHide === 'mosaic' ? 'mosaic' : 'blur';  // イラスト当ての隠し方（ぼかし・モザイク。知らない値はぼかし）
-// イラスト当ての段階が変わる間隔（秒。IMG_SEC_MIN〜IMG_SEC_MAX の整数。整数でない・範囲外の保存値は既定の IMG_SEC_DEF）
-const IMG_SEC_MIN = 1, IMG_SEC_MAX = 30, IMG_SEC_DEF = 12;  // 既定は 12 秒（5 段で約 60 秒）
+// イラスト当ての隠し方（blur：ぼかし・mosaic：モザイク・none：隠さない。知らない値はぼかし）
+const cleanImgHide = v => v === 'mosaic' || v === 'none' ? v : 'blur';
+quizCfg.imgHide = cleanImgHide(quizCfg.imgHide);
+// イラスト当ての段階が変わる間隔（秒。IMG_SEC_MIN〜IMG_SEC_MAX の整数。整数でない・範囲外の保存値は既定の IMG_SEC_DEF）。0 は隠さない（隠し方の「なし」と同じ扱い）
+const IMG_SEC_MIN = 0, IMG_SEC_MAX = 30, IMG_SEC_DEF = 12;  // 既定は 12 秒（5 段で約 60 秒）
 const cleanImgSec = v => Number.isInteger(v) && v >= IMG_SEC_MIN && v <= IMG_SEC_MAX ? v : IMG_SEC_DEF;
 quizCfg.imgSec = cleanImgSec(quizCfg.imgSec);
-const imgSecNote = n => `${n}秒ごとに1段ずつ、約${n * 5}秒でくっきりします。`;
+// 間隔の注記（hide は隠し方）
+const imgSecNote = (n, hide = 'blur') => hide === 'none' ? '隠し方が「なし」のときは使いません。' : n === 0 ? '0秒は隠さずに出します。' : `${n}秒ごとに1段ずつ、約${n * 5}秒でくっきりします。`;
 // 設定画面の入力欄・< > の aria-disabled・注記を今の quizCfg.imgSec に合わせる（render しない。フォーカスを動かさないため）
 function imgSecSync(){
   const i = $('input[data-imgsec]'), dn = $('[data-act=imgsec][data-v="-1"]'), up = $('[data-act=imgsec][data-v="1"]'), note = $('#imgsec-note');
   if(i) i.value = String(quizCfg.imgSec);
-  if(dn) dn.setAttribute('aria-disabled', String(quizCfg.imgSec <= IMG_SEC_MIN)); if(up) up.setAttribute('aria-disabled', String(quizCfg.imgSec >= IMG_SEC_MAX)); if(note) note.textContent = imgSecNote(quizCfg.imgSec);
+  if(dn) dn.setAttribute('aria-disabled', String(quizCfg.imgSec <= IMG_SEC_MIN)); if(up) up.setAttribute('aria-disabled', String(quizCfg.imgSec >= IMG_SEC_MAX)); if(note) note.textContent = imgSecNote(quizCfg.imgSec, quizCfg.imgHide);
+  const tap = $('#imgtap-note'); if(tap) tap.hidden = quizCfg.imgHide === 'none' || quizCfg.imgSec === 0;  // 隠しなし扱いでは押して進めないので出さない
 }
 // 「すべて解除」の状態。空の配列（＝すべて）と区別するため、収録弾の名前にならない値だけを入れる（どのカードにも当たらないので範囲は0件）
 /* @core-begin */
@@ -1774,7 +1778,7 @@ function loadLastCfg(){
   const c = {formats:strs(g('formats'), x => !!own(FMT_LABEL, x), ['ft','text','spec']), customFields:strs(g('customFields'), x => !!own(FIELD, x), ['civ','cost','power']),
     civs:strs(g('civs'), x => CIVS.includes(x), []), sets:strs(g('sets'), x => !!x, []), count:[10, 20, 0].includes(g('count')) ? g('count') : 10, mode:g('mode') === 'choice' ? 'choice' : 'free',
     play:['theme', 'nsen'].includes(g('play')) ? g('play') : 'normal', time:PRACTICE_TIMES.includes(g('time')) ? g('time') : 60,
-    narrow:g('narrow'), ncost:g('ncost'), npower:g('npower'), nexcl:g('nexcl'), beginner:g('beginner') === true, fw:cleanFw(g('fw')), imgHide:g('imgHide') === 'mosaic' ? 'mosaic' : 'blur', imgSec:cleanImgSec(g('imgSec'))};
+    narrow:g('narrow'), ncost:g('ncost'), npower:g('npower'), nexcl:g('nexcl'), beginner:g('beginner') === true, fw:cleanFw(g('fw')), imgHide:cleanImgHide(g('imgHide')), imgSec:cleanImgSec(g('imgSec'))};
   c.advanced = g('advanced') === true && !c.beginner; c.pro = g('pro') === true && !c.beginner && !c.advanced;
   return cleanNarrow(c);
 }
@@ -1832,10 +1836,10 @@ function fmtPickHTML(counts, acc, solo = false){
         <span><b>${name}</b><small>${desc}</small></span><span class="cnt">${k === IMG_FMT ? '全カード' : `${counts[k]}問`}</span></button>`).join('')}
     </div>
     ${img ? `<p class="note" style="margin-top:8px">イラスト当ては文明・収録弾などの範囲の絞り込みが効かず、すべてのカードから出ます。通信が必要です。${quizCfg.mode === 'choice' ? '4択を選んでいても、イラスト当ての問題は自由入力で答えます。' : ''}</p>
-    <div class="panel" style="margin-top:10px"><h3>イラストの隠し方</h3><div class="seg">${[['blur','ぼかし'],['mosaic','モザイク']].map(([v, l]) => `<button class="${quizCfg.imgHide === v ? 'on' : ''}" data-act="imghide" data-v="${v}" aria-pressed="${quizCfg.imgHide === v}">${l}</button>`).join('')}</div>
+    <div class="panel" style="margin-top:10px"><h3>イラストの隠し方</h3><div class="seg">${[['blur','ぼかし'],['mosaic','モザイク'],['none','なし']].map(([v, l]) => `<button class="${quizCfg.imgHide === v ? 'on' : ''}" data-act="imghide" data-v="${v}" aria-pressed="${quizCfg.imgHide === v}">${l}</button>`).join('')}</div>
       <div class="setrow imgsec"><span>段階が変わる間隔（秒）</span><span class="rangebox"><button class="btn" data-act="imgsec" data-v="-1" aria-label="段階が変わる間隔を短くする" aria-disabled="${quizCfg.imgSec <= IMG_SEC_MIN}">&lt;</button><input type="number" inputmode="numeric" min="${IMG_SEC_MIN}" max="${IMG_SEC_MAX}" step="1" data-imgsec value="${esc(quizCfg.imgSec)}" aria-label="段階が変わる間隔（秒）"><button class="btn" data-act="imgsec" data-v="1" aria-label="段階が変わる間隔を長くする" aria-disabled="${quizCfg.imgSec >= IMG_SEC_MAX}">&gt;</button></span></div>
-      <p class="note" id="imgsec-note">${esc(imgSecNote(quizCfg.imgSec))}</p>
-      <p class="note">イラストを押すと、すぐ次の段階に進みます。</p></div>` : ''}
+      <p class="note" id="imgsec-note">${esc(imgSecNote(quizCfg.imgSec, quizCfg.imgHide))}</p>
+      <p class="note" id="imgtap-note"${quizCfg.imgHide === 'none' || quizCfg.imgSec === 0 ? ' hidden' : ''}>イラストを押すと、すぐ次の段階に進みます。</p></div>` : ''}
     ${quizCfg.formats.includes('custom') ? `<div class="panel" style="margin-top:10px"><h3>カスタムで使う項目</h3>
       <div class="chips">${Object.entries(FIELD).map(([k, f]) => `<button class="chip ${quizCfg.customFields.includes(k) ? 'on' : ''}" data-act="cfield" data-v="${k}" aria-pressed="${quizCfg.customFields.includes(k)}">${f.label}</button>`).join('')}</div>
       <p class="note">この組み合わせで答えが1枚に決まるカードは${counts.custom}枚です。</p></div>` : ''}
@@ -1881,7 +1885,7 @@ function startQuiz(){
   imgStop(); imgRelease();
   // sets はフレーバーの問題で選ぶ弾（開始時の収録弾の絞り込み）。fw は形式の重み、level は上級者・プロモード（開始時の設定）、rangeText は画面の上に出す出題範囲（絞っていなければ空）
   // img はイラスト当て（IMG_FMT）を出すか（pools には入れない。nextQuestion で重みに従って選ぶ）。imgHide・imgSec はイラスト当ての隠し方と段階が変わる間隔（秒。開始時の設定）
-  session = {pools, img, imgHide:quizCfg.imgHide === 'mosaic' ? 'mosaic' : 'blur', imgSec:cleanImgSec(quizCfg.imgSec), total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], sets:[...quizCfg.sets], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
+  session = {pools, img, imgHide:cleanImgHide(quizCfg.imgHide), imgSec:cleanImgSec(quizCfg.imgSec), total:quizCfg.count || Infinity, mode:quizCfg.mode, customFields:[...quizCfg.customFields], sets:[...quizCfg.sets], idx:0, used:new Set(), log:[], q:null, last:null, fw:cleanFw(quizCfg.fw), level:levelOf(quizCfg), beginner:quizCfg.beginner === true, rangeText:rangeLabel(narrowOf(quizCfg))};
   nextQuestion();
 }
 /* @core-begin */
@@ -2695,14 +2699,14 @@ async function cardImgShow(v){
 
 /* --- 出題形式「イラスト当て」（IMG_FMT。一人用だけ） ---
    POST /v1/quiz/q で、直近に答えが分かった card_id（最大 IMG_SEEN_MAX 件）を除いてイラスト（WebP の base64）とトークンをもらう（422 なら除かずに1回だけ取り直す）。
-   イラストは最初は強く隠し、開始時の設定の間隔（session.imgSec 秒。無ければ IMG_STEP_MS）ごとに1段ずつ弱めて、最後の段でくっきり見せる。隠し方は開始時の設定（session.imgHide）で、ぼかし（IMG_BLUR）かモザイク（IMG_MOSAIC）。
+   イラストは最初は強く隠し、開始時の設定の間隔（session.imgSec 秒。無ければ IMG_STEP_MS）ごとに1段ずつ弱めて、最後の段でくっきり見せる。隠し方は開始時の設定（session.imgHide）で、ぼかし（IMG_BLUR）かモザイク（IMG_MOSAIC）。「なし」か間隔 0 秒なら最初からくっきり出し、タイマーは動かさない。
    イラストを押す（imgStep）と、すぐ次の段に進め、次の自動の切り替えまでを同じ間隔で数え直す。タイマーは問題が変わる・回答した・終了した・クイズの画面を離れたときに止める
    （render の最後の imgBlurOn。タイマーと押したときは render を呼ばず、画像（imgStagePaint）と段階の表示だけを書き換える。回答欄の入力を消さないため）。
    回答（「わからない」を含む）で POST /v1/quiz/reveal に聞いた card_id を手元のカード（byId）に引き当て、どれかの名前に対する判定（judgeName・levelJudge。ほかの形式と同じ基準）の
    いちばん良いものを結果にする（ツインパクトは両面の id が来るので、どちらの面の名前でも正解）。手元に無い・答え合わせに失敗したときは採点しない。
    q.im の st：load（読み込み中）・err（読み込めない）・ok（回答できる）・rev（答え合わせ中）・ng（答え合わせができない。採点しない）・done（採点した） */
 const IMG_BLUR = [20, 14, 9, 5, 2, 0], IMG_STEP_MS = IMG_SEC_DEF * 1000;  // ぼかしの強さ（px）。既定では12秒ごとに1段ずつ弱め、5段（約60秒）で 0。IMG_STEP_MS は既定の間隔
-const imgStepMs = () => session && Number.isInteger(session.imgSec) && session.imgSec >= IMG_SEC_MIN && session.imgSec <= IMG_SEC_MAX ? session.imgSec * 1000 : IMG_STEP_MS;  // 段階が変わる間隔（ミリ秒）
+const imgStepMs = () => session && Number.isInteger(session.imgSec) && session.imgSec > 0 && session.imgSec <= IMG_SEC_MAX ? session.imgSec * 1000 : IMG_STEP_MS;  // 段階が変わる間隔（ミリ秒）。0 秒は隠しなし扱いでタイマーを使わないので、ここでは 0 を除く
 const IMG_MOSAIC = [6, 10, 16, 28, 48, 0], IMG_LAST = IMG_BLUR.length - 1;  // モザイクの横のブロック数（0 は原寸＝モザイクなし）。段の数はぼかしと同じ。IMG_LAST は最後の段（くっきり）
 const IMG_SEEN_KEY = 'dmpq-imgseen', IMG_SEEN_MAX = 100;  // 直近に答えが分かった card_id（nsKey で保存先の名前空間を付ける）
 const IMG_RANK = {'◎':3, '○':2, '△':1, [X]:0};
@@ -2733,8 +2737,8 @@ function imgB64Blob(s){
     return new Blob([u], {type:'image/webp'});
   }catch(e){ return null; }
 }
-const imgStageText = (st, hide = 'blur') => { const w = hide === 'mosaic' ? 'モザイク' : 'ぼかし'; return st >= IMG_LAST ? `${w}なし` : `${w} ${IMG_LAST - st}/${IMG_LAST}`; };
-// イラストの枠。tap が真（問題の画面で回答できるとき）なら、押すと次の段に進むボタンにする。結果の画面などは最後の段（くっきり）で出す
+const imgStageText = (st, hide = 'blur') => { if(hide === 'none') return '隠しなし'; const w = hide === 'mosaic' ? 'モザイク' : 'ぼかし'; return st >= IMG_LAST ? `${w}なし` : `${w} ${IMG_LAST - st}/${IMG_LAST}`; };
+// イラストの枠。tap が真（問題の画面で回答でき、隠しなし扱いでないとき）なら、押すと次の段に進むボタンにする。結果の画面などは最後の段（くっきり）で出す
 // モザイクは画像を隠して canvas を重ねる（canvas は imgStagePaint が描く。render で作り直すたびに imgBlurOn から描き直す）
 const imgFrameHTML = (im, tap = false) => { const st = Math.min(Math.max(im.stage, 0), IMG_LAST), last = st >= IMG_LAST, mos = im.hide === 'mosaic' && !last;
   const cls = `imgq ${im.lay === 'twin' ? 'twin' : 'tall'}${mos ? ' mos' : ''}`;
@@ -2744,7 +2748,7 @@ function imgBoxHTML(q){
   const im = q.im;
   if(im.st === 'load') return '<p class="note imgmsg">イラストを読み込んでいます…</p>';
   if(im.st === 'err') return `<p class="ng imgmsg">${esc(im.err)}</p><div class="row"><button class="btn" data-act="img-retry">もう一度読み込む</button><button class="btn" data-act="img-skip">この問題を飛ばす</button></div>`;
-  if(im.st === 'ok') return `${imgFrameHTML(im, true)}<p class="note imgstage" id="imgq-stage">${esc(imgStageText(im.stage, im.hide))}</p>`;
+  if(im.st === 'ok') return `${imgFrameHTML(im, im.hide !== 'none')}<p class="note imgstage" id="imgq-stage">${esc(imgStageText(im.stage, im.hide))}</p>`;
   const frame = imgFrameHTML(im);
   if(im.st === 'rev') return `${frame}<p class="note imgmsg">答え合わせをしています…</p>`;
   return `${frame}<p class="ng imgmsg">${esc(im.err)}</p><div class="row"><button class="btn primary" data-act="img-skip">次の問題へ</button></div>`;  // ng：採点しない
@@ -2820,7 +2824,9 @@ async function imgLoad(q){
     imgPaint(q); return;
   }
   imgRelease(); imgCur = URL.createObjectURL(blob);
-  Object.assign(q.im, {st:'ok', url:imgCur, lay:o.l, t:o.t, stage:0, hide:s.imgHide === 'mosaic' ? 'mosaic' : 'blur'});
+  // 隠し方が「なし」か間隔が 0 秒なら、最初から最後の段（くっきり）で出す（タイマーは動かさず、イラストは押せるボタンにしない）
+  const hide = s.imgSec === 0 ? 'none' : cleanImgHide(s.imgHide);
+  Object.assign(q.im, {st:'ok', url:imgCur, lay:o.l, t:o.t, stage:hide === 'none' ? IMG_LAST : 0, hide});
   imgPaint(q);
 }
 // 答え合わせの失敗の文（状態コードごと）
@@ -3048,7 +3054,7 @@ function closeDetail(){ $('#sheet').hidden = true; }
 const UPDATES = [
   {d:'2026-12-19', items:[
     '出題形式に、時間とともにはっきりしていくイラストからカード名を当てる「イラスト当て」（一人用だけ）を追加しました',
-    'イラスト当てで「ぼかし」と「モザイク」、段階が変わる間隔（1〜30秒）を選べるようにし、画像をタップすると次の段階へ進むようにしました',
+    'イラスト当てで隠し方（ぼかし・モザイク・なし）と段階が変わる間隔（0〜30秒、0秒は隠さない）を選べるようにし、画像をタップすると次の段階へ進むようにしました',
     'カードの詳細を開くとカード画像が出るようにし、再録などの別バージョンはタブで切り替えられるようにしました']},
   {d:'2026-12-18', items:[
     '検索の欄を並べ直し、カードタイプの候補とフィルタ・文明の円・一覧の見出しを押しての並び替え・UVR などのレアリティのまとめ・プライズとコラボカードの絞り込みを追加し、一覧ではレアリティをコストの下に出すようにしました',
@@ -6574,7 +6580,7 @@ document.addEventListener('click', e => {
       quizMode = v; if(PLAY_VIEWS.includes(v)) play.view = v; partyError = ''; render(); window.scrollTo(0, 0); break;
     case 'count': quizCfg.count = Number(v); saveCfg(); render(); break;
     case 'mode': quizCfg.mode = v; saveCfg(); render(); break;
-    case 'imghide': if(v === 'blur' || v === 'mosaic'){ quizCfg.imgHide = v; saveCfg(); render(); } break;  // イラスト当ての隠し方
+    case 'imghide': if(v === 'blur' || v === 'mosaic' || v === 'none'){ quizCfg.imgHide = v; saveCfg(); render(); } break;  // イラスト当ての隠し方
     case 'imgsec': if((v === '1' || v === '-1') && t.getAttribute('aria-disabled') !== 'true'){ const n = Math.min(IMG_SEC_MAX, Math.max(IMG_SEC_MIN, cleanImgSec(quizCfg.imgSec) + Number(v))); if(n !== quizCfg.imgSec){ quizCfg.imgSec = n; saveCfg(); imgSecSync(); } } break;  // イラスト当ての段階が変わる間隔の < >（render せず、押したボタンにフォーカスを残す）
     case 'play': if(v === 'normal' || v === 'theme' || v === 'nsen'){ quizCfg.play = v; practiceError = ''; saveCfg(); render(); } break;
     case 'ptime': { const n = Number(v); if(PRACTICE_TIMES.includes(n)){ quizCfg.time = n; saveCfg(); render(); } } break;
