@@ -594,11 +594,11 @@ quizCfg.pro = quizCfg.pro === true && !quizCfg.beginner && !quizCfg.advanced;
 const cleanImgHide = v => v === 'mosaic' || v === 'none' ? v : 'blur';
 quizCfg.imgHide = cleanImgHide(quizCfg.imgHide);
 // イラスト当ての段階が変わる間隔（秒。IMG_SEC_MIN〜IMG_SEC_MAX の整数。整数でない・範囲外の保存値は既定の IMG_SEC_DEF）。0 は隠さない（隠し方の「なし」と同じ扱い）
-const IMG_SEC_MIN = 0, IMG_SEC_MAX = 30, IMG_SEC_DEF = 12;  // 既定は 12 秒（5 段で約 60 秒）
+const IMG_SEC_MIN = 0, IMG_SEC_MAX = 30, IMG_SEC_DEF = 8;  // 既定は 8 秒（IMG_LAST＝7 段で約 56 秒）
 const cleanImgSec = v => Number.isInteger(v) && v >= IMG_SEC_MIN && v <= IMG_SEC_MAX ? v : IMG_SEC_DEF;
 quizCfg.imgSec = cleanImgSec(quizCfg.imgSec);
 // 間隔の注記（hide は隠し方）
-const imgSecNote = (n, hide = 'blur') => hide === 'none' ? '隠し方が「なし」のときは使いません。' : n === 0 ? '0秒は隠さずに出します。' : `${n}秒ごとに1段ずつ、約${n * 5}秒でくっきりします。`;
+const imgSecNote = (n, hide = 'blur') => hide === 'none' ? '隠し方が「なし」のときは使いません。' : n === 0 ? '0秒は隠さずに出します。' : `${n}秒ごとに1段ずつ、約${n * IMG_LAST}秒でくっきりします。`;
 // 設定画面の入力欄・< > の aria-disabled・注記を今の quizCfg.imgSec に合わせる（render しない。フォーカスを動かさないため）
 function imgSecSync(){
   const i = $('input[data-imgsec]'), dn = $('[data-act=imgsec][data-v="-1"]'), up = $('[data-act=imgsec][data-v="1"]'), note = $('#imgsec-note');
@@ -2705,9 +2705,9 @@ async function cardImgShow(v){
    回答（「わからない」を含む）で POST /v1/quiz/reveal に聞いた card_id を手元のカード（byId）に引き当て、どれかの名前に対する判定（judgeName・levelJudge。ほかの形式と同じ基準）の
    いちばん良いものを結果にする（ツインパクトは両面の id が来るので、どちらの面の名前でも正解）。手元に無い・答え合わせに失敗したときは採点しない。
    q.im の st：load（読み込み中）・err（読み込めない）・ok（回答できる）・rev（答え合わせ中）・ng（答え合わせができない。採点しない）・done（採点した） */
-const IMG_BLUR = [20, 14, 9, 5, 2, 0], IMG_STEP_MS = IMG_SEC_DEF * 1000;  // ぼかしの強さ（px）。既定では12秒ごとに1段ずつ弱め、5段（約60秒）で 0。IMG_STEP_MS は既定の間隔
+const IMG_BLUR = [20, 14, 9.8, 6.9, 4.8, 3.4, 2.4, 0], IMG_STEP_MS = IMG_SEC_DEF * 1000;  // ぼかしの強さ（px）。20px から段ごとに 0.7 倍（小数1桁に丸め）。既定では8秒ごとに1段ずつ弱め、7段（約56秒）で 0。IMG_STEP_MS は既定の間隔
 const imgStepMs = () => session && Number.isInteger(session.imgSec) && session.imgSec > 0 && session.imgSec <= IMG_SEC_MAX ? session.imgSec * 1000 : IMG_STEP_MS;  // 段階が変わる間隔（ミリ秒）。0 秒は隠しなし扱いでタイマーを使わないので、ここでは 0 を除く
-const IMG_MOSAIC = [6, 10, 16, 28, 48, 0], IMG_LAST = IMG_BLUR.length - 1;  // モザイクの横のブロック数（0 は原寸＝モザイクなし）。段の数はぼかしと同じ。IMG_LAST は最後の段（くっきり）
+const IMG_MOSAIC = [6, 9, 12, 17, 25, 36, 51, 0], IMG_LAST = IMG_BLUR.length - 1;  // モザイクの横のブロック数（0 は原寸＝モザイクなし）。ブロックの大きさを段ごとに 0.7 倍（6/0.7^k を四捨五入）。段の数はぼかしと同じ。IMG_LAST は最後の段（くっきり）
 const IMG_SEEN_KEY = 'dmpq-imgseen', IMG_SEEN_MAX = 100;  // 直近に答えが分かった card_id（nsKey で保存先の名前空間を付ける）
 const IMG_RANK = {'◎':3, '○':2, '△':1, [X]:0};
 let imgTimer = 0, imgTimerQ = null, imgCur = '', imgSeen = null;
@@ -3052,6 +3052,8 @@ function closeDetail(){ $('#sheet').hidden = true; }
    新しい順に並べる。d は日付、items は1項目を短い一文（末尾の「。」なし）で、プレイヤーに分かる言葉で書く。
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
+  {d:'2026-12-20', items:[
+    'イラスト当てのぼかし・モザイクを、段ごとに0.7倍ずつ弱まる7段にし、段階が変わる間隔の既定を8秒にして約1分弱でくっきりするようにしました']},
   {d:'2026-12-19', items:[
     '出題形式に、時間とともにはっきりしていくイラストからカード名を当てる「イラスト当て」（一人用だけ）を追加しました',
     'イラスト当てで隠し方（ぼかし・モザイク・なし）と段階が変わる間隔（0〜30秒、0秒は隠さない）を選べるようにし、画像をタップすると次の段階へ進むようにしました',
