@@ -326,7 +326,7 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 /* カード詳細のカード画像（画像 Worker から取った Blob URL）。読み込み中・失敗は画像と同じ縦横比（360:504）の枠に出す（レイアウトが跳ねないように）。
    別バージョンがあれば画像の上にタブ（横スクロールする1行） */
 .cimgbox{margin:0 0 10px}
-.cimgpane{max-width:300px}
+.cimgpane{max-width:300px;margin:0 auto}
 .cimgpane img{display:block;width:100%;height:auto;border-radius:10px}
 .cimgph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;aspect-ratio:360/504;padding:12px;text-align:center;background:var(--surface2);border-radius:10px}
 .cimgph .note,.cimgph .ng{margin:0}
@@ -1135,17 +1135,19 @@ const FIELD = {
   rarity:{label:'レアリティ', get:c => c.rarity || null},
   set:{label:'収録弾', get:c => c.set.length ? c.set.join('/') : null}
 };
-// フレーバーの問題に使えるフレーバー（空と重複を除く）。弾ごとのフレーバー（flavors）があれば、S（出題範囲の収録弾の Set。null ならすべての弾）に入る弾のものだけ。無ければ flavor
-const ftAll = (c, S = null) => c.flavors ? [...new Set(c.flavors.filter((f, i) => f && (!S || S.has(c.set[i]))))] : c.flavor ? [c.flavor] : [];
+// フレーバーの問題に使えるフレーバー（空と重複を除く）。弾ごとのフレーバー（flavors）があれば、S（出題範囲の収録弾の Set。null ならすべての弾）に入る弾のものだけ。無ければ flavor。
+// 版ごとのフレーバー（vflavors。[弾名, フレーバー] の配列。prepCardUI の parseVflavors）があれば、弾名が S に入る（S が null ならすべて）版のフレーバーも足す
+const ftAll = (c, S = null) => [...new Set([...(c.flavors ? c.flavors.filter((f, i) => f && (!S || S.has(c.set[i]))) : c.flavor ? [c.flavor] : []),
+  ...(Array.isArray(c.vflavors) ? c.vflavors.filter(([s, f]) => f && (!S || S.has(s))).map(x => x[1]) : [])])];
 // フレーバーの比べ方（名前を伏せて norm）。rebuildCore の FMT_KEY.ft で作った値（_ftk）を使い回す
-const ftKey = (c, f) => { const k = c._ftk && c._ftk.get(f); return k !== undefined ? k : norm(maskName(f, c)); };
+const ftKey = (c, f) => { const k = c._ftk && c._ftk.get(f); return k !== undefined ? k : norm(ftMask(f, c)); };
 // 出題範囲の収録弾（quizCfg.sets と同じ形。空の配列・無しはすべて）→ Set か null
 const setsOf = sets => Array.isArray(sets) && sets.length ? new Set(sets) : null;
 // フレーバーの問題に出せるフレーバー：ftAll のうち、ほかの名前のカードと重ならないもの（uniqueIds で1枚とみなせた値 UNIQ.ft.ok）
 function ftOf(c, S = null){ const l = ftAll(c, S), ok = UNIQ.ft && UNIQ.ft.ok; return ok ? l.filter(f => ok.has(ftKey(c, f))) : l; }
 const FMT_KEY = {
-  // 弾ごとのフレーバー（flavors）があれば、すべての弾のフレーバーの値の配列。無ければ今までどおり flavor の値（空なら null）
-  ft:c => { c._ftk = new Map(ftAll(c).map(f => [f, norm(maskName(f, c))])); const v = [...c._ftk.values()]; return c.flavors ? v : v.length ? v[0] : null; },
+  // フレーバー（ftAll。弾ごと・版ごとのフレーバーを含む）が2つ以上あれば、すべての値の配列。1つならその値、無ければ null
+  ft:c => { c._ftk = new Map(ftAll(c).map(f => [f, norm(ftMask(f, c))])); const v = [...c._ftk.values()]; return v.length > 1 ? v : v.length ? v[0] : null; },
   text:c => { const t = norm(maskName(sameText(c, c.text), c)); return chars(t).length >= 12 ? t : null; },  // 同じカード扱いの組は、答えになる一文を除いた本文で比べる（組の本文が一致する）
   spec:c => (c.power == null || !c.civ.length) ? null : civKey(c) + '|' + c.cost + '|' + c.power
 };
@@ -1430,8 +1432,9 @@ function decode(buf){
    keywords：キーワード能力。KW_LEN 文字を超える値は捨て、重複を除いて KW_MAX 個まで
    set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する
    rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめと、レアリティの表示の括弧書き（rarLabel。「PS(SR)」）に使う。出題・判定には使わない）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空
-   versions：カード詳細の画像のタブ（再録などの別バージョン）。parseVersions を見る */
-Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base', versions:'versions'});
+   versions：カード詳細の画像のタブ（再録などの別バージョン）。parseVersions を見る
+   vflavors：版ごとのフレーバー（versions と同じ順・同じ数）。カード詳細の表示とフレーバーの問題（core の ftAll）に使う。parseVflavors を見る */
+Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base', versions:'versions', vflavors:'vflavors'});
 const RARITY_BASE_LEN = 8;
 const KW_MAX = 32, KW_LEN = 40, SET_DATES_MAX = 200;
 /* 別バージョン（versions 列。[["<card_id>","<label>"], ...] の JSON の文字列。先頭が代表＝その行の id、label は「収録弾 レアリティ」）。
@@ -1456,6 +1459,22 @@ function parseVersions(v, id){
   out.length = Math.min(out.length, VERSIONS_MAX);
   return out.length >= 2 ? out : null;
 }
+/* 版ごとのフレーバー（convert_to_csv.py の vflavors 列。versions と同じ順・同じ数の [弾名, フレーバー] の JSON の文字列。versions が2件以上の行だけにある）。
+   外部入力なので確かめる：vs（parseVersions の結果）があり、versions 列が VERSIONS_RAW_MAX 文字まで（parseVersions と同じ）で、そのままの順・数で使われていて（parseVersions が要素を捨てた・並べ替えた行は、版との対応がずれるので使わない）、
+   FLAVORS_RAW_MAX 文字まで・JSON の配列で、長さが vs と同じで、要素がすべて [文字列, 文字列] の2要素の配列。弾名は VFLAVOR_SET_MAX 文字まで（参加者に送る収録弾の上限（cleanCard）と同じ）、
+   フレーバーは FLAVOR_MAX 文字まで。どれかが違えば null（列の無い CSV・保存済みのデータと同じく、flavor・flavors だけを使う）。
+   弾名は前後の空白を除き、フレーバーは flavor と同じく「\n」を改行にして前後の空白を除く */
+const VFLAVOR_SET_MAX = 100;
+function parseVflavors(v, rawVersions, vs){
+  const s = String(v ?? '').trim();
+  const rs = String(rawVersions ?? '').trim();
+  if(!s || !vs || s.length > FLAVORS_RAW_MAX || rs.length > VERSIONS_RAW_MAX) return null;
+  let rv, a;
+  try{ rv = JSON.parse(rs); a = JSON.parse(s); }catch(e){ return null; }
+  if(!Array.isArray(rv) || rv.length !== vs.length || !rv.every((x, i) => Array.isArray(x) && x[0] === vs[i][0])) return null;
+  if(!Array.isArray(a) || a.length !== vs.length || !a.every(x => Array.isArray(x) && x.length === 2 && typeof x[0] === 'string' && typeof x[1] === 'string' && x[0].length <= VFLAVOR_SET_MAX && x[1].length <= FLAVOR_MAX)) return null;
+  return a.map(([set, f]) => [set.trim(), f.replace(/\\n/g, '\n').trim()]);
+}
 function prepCardUI(r){
   const c = prepCard(r);
   c.keywords = [...new Set(splitList(String(r.keywords ?? '').slice(0, KW_MAX * (KW_LEN + 1) * 2)).filter(x => x.length <= KW_LEN))].slice(0, KW_MAX);
@@ -1464,6 +1483,7 @@ function prepCardUI(r){
   const rb = String(r.rarity_base ?? '').slice(0, RARITY_BASE_LEN + 1).trim();
   c.rarity_base = rb.length <= RARITY_BASE_LEN && /^[A-Za-z0-9]+$/.test(rb) ? rb : '';
   c.versions = parseVersions(r.versions, c.id);
+  c.vflavors = parseVflavors(r.vflavors, r.versions, c.versions);
   return c;
 }
 async function handleFile(file){ if(CF_API) return; await importCsvText(decode(await file.arrayBuffer()), file.name); }
@@ -1515,17 +1535,17 @@ async function readLimited(stream, max){
 }
 // 読み込んだデータを CSV に戻す（importRows・prepCardUI に通すと同じカードになる。RFC 4180 のエスケープ。text・flavor の LF は「\n」に戻し、CR は引用符の中に残す）
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）・付随元に合わせたレアリティ（rarity_base）・別バージョン（versions）は、
-// 値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors・versions は JSON（versions は2件以上のカードだけ。それ以外は空）
-const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors', 'rarity_base', 'versions'];
+// 内包カードの組（group）・キーワード能力（keywords）・収録弾の発売年月（set_dates）・弾ごとのフレーバー（flavors）・付随元に合わせたレアリティ（rarity_base）・別バージョン（versions）・
+// 版ごとのフレーバー（vflavors）は、値のあるカードが1枚でもあれば末尾にその列を足す（無ければ今までどおりの14列）。flavors・versions・vflavors は JSON（versions・vflavors は2件以上のカードだけ。それ以外は空）
+const CSV_OPT_COLS = ['group', 'keywords', 'set_dates', 'flavors', 'rarity_base', 'versions', 'vflavors'];
 function cardsToCsv(list){
-  const cell = (c, k) => k === 'flavors' || k === 'versions' ? (c[k] ? JSON.stringify(c[k]) : '') : Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
+  const cell = (c, k) => k === 'flavors' || k === 'versions' || k === 'vflavors' ? (c[k] ? JSON.stringify(c[k]) : '') : Array.isArray(c[k]) ? c[k].join('/') : k === 'text' || k === 'flavor' ? String(c[k] ?? '').replace(/\n/g, '\\n') : c[k];
   const cols = [...CSV_COLS, ...CSV_OPT_COLS.filter(k => list.some(c => Array.isArray(c[k]) ? c[k].length : c[k]))];
   return [cols.join(','), ...list.map(c => cols.map(k => csvCell(cell(c, k))).join(','))].join('\r\n') + '\r\n';
 }
 
 /* ===== 暗号化しない公開カードデータ（cards.csv.gz） =====
-   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー・付随元に合わせたレアリティ・別バージョンがあれば group・keywords・set_dates・flavors・rarity_base・versions を足す）の CSV（cardsToCsv）を gzip したもの。
+   中身は取り込んだカードから作り直した14列（内包カードの組・キーワード能力・収録弾の発売年月・弾ごとのフレーバー・付随元に合わせたレアリティ・別バージョン・版ごとのフレーバーがあれば group・keywords・set_dates・flavors・rarity_base・versions・vflavors を足す）の CSV（cardsToCsv）を gzip したもの。
    index.html と同じ場所（公開リポジトリ）に置いてあれば、ページを開くたびに取得し、手元のデータと中身（hash）が違えば、手元のデータの出所に関係なく取り込んで上書きする。
    取りに行くのは PUB_AUTO のページ（テスト用ページとローカル開発）だけ。本番では取得も状態の表示もしない（置いてあっても読まないが、URL を知っていれば誰でも取れる）。
    上限は gzip のままならダウンロード20MiB・展開後50MiB（ブラウザが展開して届いたら50MiB）。中身は CSV の読み込みと同じ importCsvText を通す */
@@ -1939,20 +1959,25 @@ function nextQuestion(){
   session.q = q; session.idx++; quizView = 'question'; render();
 }
 /* @core-begin */
-function maskName(t, c){
+// extra はほかに伏せる語（ftMask のツインパクトの相方の名前・別名）。c の名前・別名と合わせて長い順に伏せる
+function maskName(t, c, extra = []){
   // 《》で囲まれた読み込み済みカードの名前（覚醒後・リンク先など）も伏せる。名前の一部だけのものは残す
   t = t.replace(/《([^《》]*)》/g, (s, x) => NAME_SET.has(norm(x)) ? '《〇〇》' : s);
   // 冠詞は NFKC でそろえた名前で見る（全角の「ＴＨＥ」・半角の「ｻﾞ」）。伏せるのは元の名前の、冠詞と区切りのあとの部分（NFKC で同じになる位置から切り出す）
   const nn = c.name.normalize('NFKC'), m = nn.match(ARTICLE_RE), last = c.name.trim().split(/\s+/).pop();
   let rest = '';
   if(m){ const r = nn.slice(m[0].length); for(let i = 1; i <= c.name.length; i++) if(c.name.slice(i).normalize('NFKC') === r){ rest = c.name.slice(i); break; } }
-  const words = [c.name, ...[rest, ...c.aliases, last].filter(w => w.length >= 2)].filter(Boolean);
+  const words = [c.name, ...[rest, ...c.aliases, last].filter(w => w.length >= 2), ...extra].filter(Boolean);
   return words.sort((a, b) => b.length - a.length).reduce((s, w) => s.split(w).join('〇〇'), t);
 }
+// フレーバーの問題の伏せ字。maskName に加えて、ツインパクトの相方（_twin）の名前と別名（2文字以上）も伏せる
+// （合体レコードのフレーバーは両面にあり、相方の名前で答えても正解になるため）。相方の名前の一部（空白区切りの最後の語など）は伏せない。
+// 両面で伏せる語がそろうので、相方の名前を含むフレーバーも両面で同じ値になる（uniqueIds で1枚とみなす）
+const ftMask = (f, c) => maskName(f, c, c._twin ? [c._twin.name, ...c._twin.aliases.filter(w => w.length >= 2)] : []);
 // sets は出題範囲の収録弾（eligible に渡したものと同じ）。フレーバーの問題は、範囲の弾の出せるフレーバー（ftOf）から選ぶ（2つ以上ならランダム）
 function publicQ(q, customFields, sets){
   const c = q.card, p = {fmt:q.fmt, field:q.field || null, choices:q.choices || null};
-  if(q.fmt === 'ft'){ const l = ftOf(c, setsOf(sets)); p.flavor = maskName(l.length > 1 ? l[Math.floor(Math.random() * l.length)] : l.length ? l[0] : c.flavor, c); }
+  if(q.fmt === 'ft'){ const l = ftOf(c, setsOf(sets)); p.flavor = ftMask(l.length > 1 ? l[Math.floor(Math.random() * l.length)] : l.length ? l[0] : c.flavor, c); }
   else if(q.fmt === 'text') p.text = maskName(sameText(c, c.text), c);  // 同じカード扱いの組は「（このカードは《X》として扱う）」を伏せる（答えになるため）
   else if(q.fmt === 'spec'){ p.civ = c.civ; p.cost = c.cost; p.power = c.power; }
   else if(q.fmt === 'custom') p.facts = customFields.map(f => ({label:FIELD[f].label, civ:f === 'civ' ? c.civ : null, value:f === 'civ' ? c.civ.join('/') : f === 'set' ? c.set.join('・') : String(FIELD[f].get(c))}));
@@ -2891,7 +2916,7 @@ function cardBodyHTML(c, refs = false, links = false, img = false){
     <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>${img ? cimgBoxHTML(c) : ''}
     ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
     ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k)).join('、')}</p>` : ''}
-    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(costLabel(c.cost))}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)).join('・') : esc(c.set.join('・'))) || '—'}</span></div></div>
+    <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(costLabel(c.cost))}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)) : c.set.map(esc)).join('<br>') || '—'}</span></div></div>
     ${c.text ? `<div class="textbox">${text}</div>` : ''}${refs ? sameBackHTML(c) : ''}
     ${flavorHTML(c)}`;
 }
@@ -2903,11 +2928,25 @@ function flavorGroups(c){
   fl.forEach((f, i) => { if(f){ const a = by.get(f); a ? a.push(c.set[i]) : by.set(f, [c.set[i]]); } });
   return [...by];
 }
-// フレーバーの表示。弾ごとに違えば、違うフレーバーごとに弾の名前を添えてすべて出す（flavorGroups）。それ以外は flavor だけ
-function flavorHTML(c){
+// 版ごとのフレーバー（vflavors）があれば、空でない違うフレーバーごとの [フレーバー, その文を持つ版のタブの名前（cimgTabLabels(c.versions)）の配列]（最初に出てきた順）。
+// vflavors が無い・空でないフレーバーが無ければ null
+function vflavorGroups(c){
+  if(!Array.isArray(c.vflavors) || !Array.isArray(c.versions) || c.vflavors.length !== c.versions.length) return null;
+  const names = cimgTabLabels(c.versions), by = new Map();
+  c.vflavors.forEach(([, f], i) => { if(f){ const a = by.get(f); a ? a.push(names[i]) : by.set(f, [names[i]]); } });
+  return by.size ? [...by] : null;
+}
+// 表示するフレーバーの一覧（[フレーバー, 見出しの配列。見出しを付けないときは null]）。版ごとのフレーバー（vflavorGroups）があれば、違うフレーバーが2つ以上なら版のタブの名前を見出しにしてすべて、
+// 1つだけなら見出しなしでその文だけ。無ければ今までどおり、弾ごとに違えば弾の名前を見出しにしてすべて（flavorGroups）、それ以外は flavor だけ
+function flavorList(c){
+  const v = vflavorGroups(c);
+  if(v) return v.length > 1 ? v : [[v[0][0], null]];
   const g = flavorGroups(c);
-  if(!g) return c.flavor ? `<div class="textbox ft">${nl(esc(c.flavor))}</div>` : '';
-  return g.map(([f, ss]) => `<div class="textbox ft"><span class="ftset">${esc(ss.join('・'))}</span>${nl(esc(f))}</div>`).join('');
+  return g || (c.flavor ? [[c.flavor, null]] : []);
+}
+// フレーバーの表示（flavorList。見出しは .ftset）
+function flavorHTML(c){
+  return flavorList(c).map(([f, h]) => `<div class="textbox ft">${h ? `<span class="ftset">${esc(h.join('・'))}</span>` : ''}${nl(esc(f))}</div>`).join('');
 }
 // カード詳細の本文（読み込み済みのカード c）。《X》の X が読み込み済みのカードの名前（norm で一致。NAME_SET・maskName と同じ）なら、そのカードの詳細を開くボタン
 // （名前で見つからなければ別名でも探す。同じ名前のカードが複数なら pickFace と同じく単独のカードを先に選ぶ）。自分の名前（同じ名前のカード・別名を含む）はリンクにしない
@@ -3053,7 +3092,9 @@ function closeDetail(){ $('#sheet').hidden = true; }
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
   {d:'2026-12-20', items:[
-    'イラスト当てのぼかし・モザイクを、段ごとに0.7倍ずつ弱まる7段にし、段階が変わる間隔の既定を8秒にして約1分弱でくっきりするようにしました']},
+    'イラスト当てのぼかし・モザイクを、段ごとに0.7倍ずつ弱まる7段にし、段階が変わる間隔の既定を8秒にして約1分弱でくっきりするようにしました',
+    'カード詳細の画像を中央に置き、収録弾を弾ごとに改行して表示するようにしました',
+    '同じ弾に複数のバージョンがあるカードのフレーバーテキストをすべて詳細に表示し、フレーバー当てにも出題するようにしました（ツインパクトは両面に表示）']},
   {d:'2026-12-19', items:[
     '出題形式に、時間とともにはっきりしていくイラストからカード名を当てる「イラスト当て」（一人用だけ）を追加しました',
     'イラスト当てで隠し方（ぼかし・モザイク・なし）と段階が変わる間隔（0〜30秒、0秒は隠さない）を選べるようにし、画像をタップすると次の段階へ進むようにしました',
@@ -6265,8 +6306,8 @@ function fbSoloData(){
   }
   return {mode:'normal', conditions:cond.join('\n'), question:lines.join('\n')};
 }
-// 報告のフレーバーの行。弾ごとに違えば「弾の名前：フレーバー」を並べる（flavorGroups と同じまとめ方）。それ以外は flavor だけ
-const fbFlavorLines = c => { const g = flavorGroups(c); return g ? [`フレーバー：\n${g.map(([f, ss]) => `${ss.join('・')}：${f}`).join('\n')}`] : c.flavor ? [`フレーバー：\n${c.flavor}`] : []; };
+// 報告のフレーバーの行。見出しがあれば「見出し：フレーバー」を並べる（flavorList と同じまとめ方。版ごとのフレーバーは版のタブの名前、弾ごとのフレーバーは弾の名前）。それ以外は flavor だけ
+const fbFlavorLines = c => { const l = flavorList(c); return l.length ? [`フレーバー：\n${l.map(([f, h]) => h ? `${h.join('・')}：${f}` : f).join('\n')}`] : []; };
 // カードリスト：カードの情報（名前・id・収録弾・文明・コスト・種族など）
 function fbCardData(c){
   const race = Array.isArray(c.race) ? c.race : [];
