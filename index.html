@@ -1135,7 +1135,7 @@ const FIELD = {
   rarity:{label:'レアリティ', get:c => c.rarity || null},
   set:{label:'収録弾', get:c => c.set.length ? c.set.join('/') : null}
 };
-// フレーバーの問題に使えるフレーバー（空と重複を除く）。弾ごとのフレーバー（flavors）があれば、S（出題範囲の収録弾の Set。null ならすべての弾）に入る弾のものだけ。無ければ flavor。
+// フレーバーの問題に使えるフレーバー（空と重複を除く。検索の照合（runSearch）でも S なしで使う）。弾ごとのフレーバー（flavors）があれば、S（出題範囲の収録弾の Set。null ならすべての弾）に入る弾のものだけ。無ければ flavor。
 // 版ごとのフレーバー（vflavors。[弾名, フレーバー] の配列。prepCardUI の parseVflavors）があれば、弾名が S に入る（S が null ならすべて）版のフレーバーも足す
 const ftAll = (c, S = null) => [...new Set([...(c.flavors ? c.flavors.filter((f, i) => f && (!S || S.has(c.set[i]))) : c.flavor ? [c.flavor] : []),
   ...(Array.isArray(c.vflavors) ? c.vflavors.filter(([s, f]) => f && (!S || S.has(s))).map(x => x[1]) : [])])];
@@ -1433,7 +1433,7 @@ function decode(buf){
    set_dates：収録弾（set）と同じ順・同じ数の発売年月（YYYYMM）。^[0-9]{6}$ でない値があるか、数が set と合わない行は全体を無視する
    rarity_base：付随元に合わせたレアリティ（PS のカードだけ。検索のレアリティのまとめと、レアリティの表示の括弧書き（rarLabel。「PS(SR)」）に使う。出題・判定には使わない）。英数字 RARITY_BASE_LEN 文字までの値だけ受け付け、それ以外は空
    versions：カード詳細の画像のタブ（再録などの別バージョン）。parseVersions を見る
-   vflavors：版ごとのフレーバー（versions と同じ順・同じ数）。カード詳細の表示とフレーバーの問題（core の ftAll）に使う。parseVflavors を見る */
+   vflavors：版ごとのフレーバー（versions と同じ順・同じ数）。カード詳細の表示・フレーバーの問題（core の ftAll）・検索のテキスト・フレーバーの照合（runSearch）に使う。parseVflavors を見る */
 Object.assign(HEADER_MAP, {keywords:'keywords', 'キーワード能力':'keywords', set_dates:'set_dates', rarity_base:'rarity_base', versions:'versions', vflavors:'vflavors'});
 const RARITY_BASE_LEN = 8;
 const KW_MAX = 32, KW_LEN = 40, SET_DATES_MAX = 200;
@@ -2532,8 +2532,8 @@ function runSearch(){
   let res = cards.filter(c => {
     for(const [mode, preds] of combos) if(!modeOk(mode, preds, c)) return false;
     if(inc.length || exc.length){
-      // フレーバーは弾ごとのフレーバー（flavors）があれば全部の弾を見る（弾の間は norm で消えない \u0000 で区切り、弾をまたいで一致しないようにする）
-      const hay = norm(c.text + (c.flavors ? c.flavors.join('\u0000') : c.flavor) + c.type);
+      // フレーバーは出題と同じ集め方（ftAll：弾ごとのフレーバー（flavors）か flavor と、版ごとのフレーバー（vflavors））。フレーバーの間は norm で消えない \u0000 で区切り、またいで一致しないようにする
+      const hay = norm(c.text + ftAll(c).join('\u0000') + c.type);
       if(!inc.every(t => hay.includes(t))) return false;
       if(exc.some(t => hay.includes(t))) return false;
     }
