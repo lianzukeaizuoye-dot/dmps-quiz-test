@@ -317,6 +317,15 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .dtop{position:sticky;top:0;z-index:2;height:0;display:flex;justify-content:space-between;align-items:flex-start;margin:-6px -6px 0}
 .dtop .btn{min-height:40px;height:40px}
 .sheet .close{width:40px;min-width:40px;padding:0;border-radius:50%;font-size:18px;line-height:1;margin-left:auto}
+/* カード詳細の名前・読み・種族・文明とタイプの行・版のタブ（.dhead）は、シートをスクロールしても上に貼り付ける（✖︎ の .dtop より下に重ねる）。
+   背景はシートと同じ色で、左右と上はシートの余白まで広げて下の内容が透けないようにする（上の 12px は、.dtop の高さ 0 と -6px で見出しがシートの上端から 12px 下にあるため）。
+   sticky はスクロールする箱の余白（.sheet の上の 18px）の内側に貼り付くので、top を -18px にしてシートの上端に貼り付ける（余白の帯から下の内容が見えないように）。
+   .dhead とシート（.sheet。スクロールする箱）の間の要素には overflow を付けない（iOS Safari で sticky が効かなくなる）。
+   display:flow-root で、中の最後の要素（タブが無いときの .dcivrow）の margin-bottom を外に抜けさせない（背景の内側に入れる）。
+   シートの高さの半分を超えるとき（とても長い名前など）は貼り付けない（.loose。dheadFit） */
+.dhead{display:flow-root;position:-webkit-sticky;position:sticky;top:-18px;z-index:1;background:var(--bg);margin:-12px -18px 0;padding:12px 18px 0}
+.dhead.loose{position:static}
+.dhead .cimgtabs{margin:0;padding:2px 2px 8px}
 .sheet h2{font-size:22px;margin:0 40px;text-align:center}
 .sheet .reading{color:var(--sub);font-size:14px;margin-bottom:8px;text-align:center}
 /* カード詳細の名前・読みの下の種族と、文明（丸印）・カードタイプの行は中央。報告ボタンは文明・タイプの行の右端（✖︎ の下） */
@@ -345,7 +354,7 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 .textbox.ft,.ftnow .ftbody{font-style:italic;color:var(--sub)}
 .textbox.ft .ftset{display:block;font-style:normal;font-size:12px}
 /* カード詳細のカード画像（画像 Worker から取った Blob URL）。読み込み中・失敗は画像と同じ縦横比（360:504）の枠に出す（レイアウトが跳ねないように）。
-   別バージョンがあれば画像の上にタブ（横スクロールする1行） */
+   別バージョンがあれば画像の上にタブ（横スクロールする1行。上に貼り付ける .dhead の中） */
 .cimgbox{margin:0 0 10px}
 .cimgpane{max-width:300px;margin:0 auto}
 .cimgpane img{display:block;width:100%;height:auto;border-radius:10px}
@@ -1336,7 +1345,7 @@ function buildCardGroups(){
 }
 function rebuild(){
   rebuildCore();
-  refIndex();  // カード詳細の本文の《》の索引（refTextHTML）
+  refIndex();  // カード詳細の本文の《》の索引（refTextHTML）。同じカード扱い（sameBackHTML）・関連カード（relatedHTML）・検索の同じカード扱いの組（searchSameIndex）でも使う
   buildCardGroups();  // 検索の一覧・カード詳細でまとめるカードの組（_cg）
   buildSearchIndex();  // 検索の候補・チェックボックスの一覧（SIDX）
   // カードデータを読み込み直したら、アキネイターは最初からやり直す（ティア表のお題も引き直してもらう）
@@ -2306,6 +2315,7 @@ let SIDX = null;
 function buildSearchIndex(){
   const names = new Map(), races = new Set(), kws = new Map(), setMin = new Map(), vanilla = norm(KW_VANILLA);
   let nVanilla = 0;
+  const collabs = [];
   for(const c of cards){
     if(c.name){ let e = names.get(c.name); if(!e) names.set(c.name, e = new Set()); for(const k of c._keys) e.add(k); }
     for(const r of c.race) races.add(r);
@@ -2313,11 +2323,13 @@ function buildSearchIndex(){
     const kw = Array.isArray(c.keywords) ? c.keywords : [];
     c._kwn = new Set(kw.map(norm));
     c._collab = SAME_RE.test(String(c.text ?? ''));  // コラボカード（本文に「（このカードは《X》として扱う）」がある。検索の「コラボカードだけ」に使う。c.text は変えない）
+    c._ssame = null; if(c._collab) collabs.push(c);
     if(isVanilla(c)){ c._kwn.add(vanilla); nVanilla++; }  // 仮想のキーワード能力（KW_VANILLA）は検索の索引だけ
     for(const k of kw){ const n = norm(k); if(!n) continue; const e = kws.get(n); if(e) e.n++; else if(kws.size < KW_TOTAL_MAX) kws.set(n, {label:k, keys:kwKeys(k), n:1}); }
     const ds = Array.isArray(c.set_dates) ? c.set_dates : [];
     c.set.forEach((s, i) => { const d = Number(ds[i]); if(ds.length === c.set.length && d && (!setMin.has(s) || d < setMin.get(s))) setMin.set(s, d); });
   }
+  searchSameIndex(collabs);
   if(nVanilla && kws.size && (kws.has(vanilla) || kws.size < KW_TOTAL_MAX)){ const e = kws.get(vanilla); if(e) e.n += nVanilla; else kws.set(vanilla, {label:KW_VANILLA, keys:kwKeys(KW_VANILLA), n:nVanilla}); }
   const sets = setsNewestFirst(), byYear = new Map();
   for(const s of sets){ if(!setMin.has(s) || SET_NO_YEAR.includes(s)) continue; const y = Math.floor(setMin.get(s) / 100), a = byYear.get(y); a ? a.push(s) : byYear.set(y, [s]); }
@@ -2333,6 +2345,28 @@ function buildSearchIndex(){
   return SIDX;
 }
 const searchIndex = () => SIDX && SIDX.src === cards ? SIDX : buildSearchIndex();
+/* 検索のカード名のチップで、同じカード扱いの組（もとのカード X と、本文に「（このカードは《X》として扱う）」があるコラボカード）を、組のどの名前で検索しても組の全員に当てるための組（_ssame）。
+   COLLAB_SAME に関係なく作る（答えの判定の組 _sameAll とは別。検索は「コラボカードだけ」（_collab）・sameBackHTML と同じく表示の機能のため）。
+   組は名前（norm）でつなぐ（union-find）：コラボカードの名前と X の名前。X の名前のカードが無ければつながない。組には、組の名前（norm）と同じ名前の全カード（ツインパクトの面も。もう片面は入れない）が入る。
+   組ごとに {names:組のカードの名前（表記そのまま。完全一致用）, keys:組のカードの緩いキー（_keys。部分一致用）} を1つ作ってカード間で共有し、組でなければ null。組が SAME_MAX 枚を超えたら作らない */
+function searchSameIndex(collabs){
+  if(!collabs.length) return;
+  const ix = refIndex(), up = new Map();
+  const find = n => { let r = n; while(up.get(r) !== r) r = up.get(r); while(n !== r){ const x = up.get(n); up.set(n, r); n = x; } return r; };
+  const join = (a, b) => { if(!up.has(a)) up.set(a, a); if(!up.has(b)) up.set(b, b); const ra = find(a), rb = find(b); if(ra !== rb) up.set(ra, rb); };
+  for(const c of collabs){
+    const m = SAME_RE.exec(String(c.text ?? '')), xn = m ? norm(m[1]) : '';
+    if(xn && c._norm && xn !== c._norm && ix.name.has(xn)) join(c._norm, xn);
+  }
+  const comp = new Map();
+  for(const n of up.keys()){ const r = find(n), a = comp.get(r); a ? a.push(n) : comp.set(r, [n]); }
+  for(const ns of comp.values()){
+    const g = ns.flatMap(n => ix.name.get(n) || []);
+    if(g.length < 2 || g.length > SAME_MAX) continue;
+    const o = {names:new Set(g.map(c => c.name)), keys:[...new Set(g.flatMap(c => c._keys))]};
+    for(const c of g) c._ssame = o;
+  }
+}
 // 候補：前方一致 → 部分一致の順、同じなら短い名前・名前の順。グループ（gs）は先頭に SSUG_GROUP_MAX 件まで（前方一致 → 部分一致、多い順）
 function suggest(list, gs, q){
   if(!q) return [];
@@ -2511,7 +2545,7 @@ function ssugKey(e){
   if(e.key === 'Escape'){ e.preventDefault(); ssugClose(); return true; }
   return false;
 }
-// チップの条件：カード名の完全一致は名前、部分一致は名前・読み・別名の緩いキー（mkey）。種族の完全一致は種族名、部分一致は norm。キーワード能力は norm で同じもの
+// チップの条件：カード名の完全一致は名前、部分一致は名前・読み・別名の緩いキー（mkey。同じカード扱いの組は組の全カードの名前・キー）。種族の完全一致は種族名、部分一致は norm。キーワード能力は norm で同じもの
 // カードタイプの完全一致はカードタイプ名、部分一致は norm、まとめは TYPE_GROUPS の判定（表に無い名前は何にも当たらない）
 function chipPred(f, ch){
   if(f === 'kw'){ const k = norm(ch); return c => !!c._kwn && c._kwn.has(k); }
@@ -2521,7 +2555,8 @@ function chipPred(f, ch){
     const k = norm(ch.v); return ch.part ? c => norm(String(c.type ?? '')).includes(k) : c => c.type === ch.v;
   }
   if(f === 'race'){ const k = norm(ch.v); return ch.part ? c => (c._racen || c.race.map(norm)).some(x => x.includes(k)) : c => c.race.includes(ch.v); }
-  const k = mkey(ch.v); return ch.part ? c => c._keys.some(x => x.includes(k)) : c => c.name === ch.v;
+  // 同じカード扱いの組（_ssame。searchSameIndex）のカードは、組のどれかの名前・キーに当たれば当てる
+  const k = mkey(ch.v); return ch.part ? c => (c._ssame ? c._ssame.keys : c._keys).some(x => x.includes(k)) : c => c.name === ch.v || (!!c._ssame && c._ssame.names.has(ch.v));
 }
 // チップの集合に対する OR / AND / NOR / NAND（チップが0個なら絞り込まない）
 function modeOk(mode, preds, c){
@@ -2681,12 +2716,14 @@ function cimgTabLabels(vs){
   const seen = new Map();
   return vs.map(([, l], i) => { const b = l || `バージョン${i + 1}`, n = (seen.get(b) || 0) + 1; seen.set(b, n); return n > 1 ? `${b} (${n})` : b; });
 }
-// 画像の欄。最初は代表の画像の「読み込み中…」（openDetail が showSheet のあとに cardImgShow で取る）。2件以上ならタブ（名前は cimgTabLabels）
-function cimgBoxHTML(c){
-  const vs = cimgVers(c); if(!vs.length) return '';
+// 画像の欄の部品（画像の欄が無いカードは null）。最初は代表の画像の「読み込み中…」（openDetail が showSheet のあとに cardImgShow で取る）。2件以上ならタブ（名前は cimgTabLabels）
+// attr は #cimg（data-card・data-id。cimgOpen・cimgTab が見る）の属性、tabs は版のタブ（1件なら ''）、pane は画像を出す欄（#cimg-pane）。
+// 版のタブはカード詳細の上の固定する部分（.dhead）に置くので、#cimg は詳細の本体全体を包む（cardBodyHTML。タブと #cimg-pane が同じ #cimg の中にあるように）
+function cimgParts(c){
+  const vs = cimgVers(c); if(!vs.length) return null;
   const names = cimgTabLabels(vs);
   const tabs = vs.length >= 2 ? `<div class="cimgtabs" role="tablist" aria-label="カードのバージョン">${vs.map(([id], i) => `<button type="button" class="btn" role="tab" id="cimgtab-${esc(id)}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" aria-controls="cimg-pane" data-act="cimg-tab" data-id="${esc(id)}">${esc(names[i])}</button>`).join('')}</div>` : '';
-  return `<div class="cimgbox" id="cimg" data-card="${esc(c.id)}" data-id="${esc(vs[0][0])}">${tabs}<div class="cimgpane" id="cimg-pane"${tabs ? ` role="tabpanel" aria-labelledby="cimgtab-${esc(vs[0][0])}"` : ''}>${cimgPhHTML('読み込み中…')}</div></div>`;
+  return {attr:` id="cimg" data-card="${esc(c.id)}" data-id="${esc(vs[0][0])}"`, tabs, pane:`<div class="cimgbox"><div class="cimgpane" id="cimg-pane"${tabs ? ` role="tabpanel" aria-labelledby="cimgtab-${esc(vs[0][0])}"` : ''}>${cimgPhHTML('読み込み中…')}</div></div>`};
 }
 // 開いている詳細の画像の欄の、選んでいるバージョン（id）。開いていない・別のカード・別のタブなら null
 function cimgOpen(id){
@@ -2923,10 +2960,11 @@ function openDetail(id){
     : `<button class="btn" data-act="detail" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div></div>` : '';
   // カードリスト（検索タブ）のカード詳細だけに報告ボタンを出す（文明・タイプの行の右端。cardBodyHTML の top）
   const fb = FB_ON && tab === 'search' ? `<button class="btn" data-act="fb-card" data-id="${esc(c.id)}">報告</button>` : '';
-  showSheet(`${cardBodyHTML(c, !CF_API, !CF_API && tab === 'search', !CF_API, fb)}
+  // 組・もう片面・別名・成績も cardBodyHTML の tail に渡す（画像の欄があるときの #cimg の中に入れ、最後までスクロールしても上の固定する部分が外れないように）
+  showSheet(cardBodyHTML(c, !CF_API, !CF_API && tab === 'search', !CF_API, fb, `
     ${grp || (twin ? `<p><button class="btn" data-act="detail" data-id="${esc(twin.id)}">もう片面「${esc(twin.name)}」を見る</button></p>` : '')}
     ${c.aliases.length ? `<p class="note">別名：${esc(c.aliases.join('、'))}</p>` : ''}
-    <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>`);
+    <p class="note">クイズの成績：正解${esc(s.r)}回、ミス${esc(s.w)}回</p>`));
   ftNowFit();  // 今の版のフレーバーが3行に収まるか（収まれば ▼ を出さない）
   if(!CF_API) cardImgShow(c.id);  // カード画像（代表）を自動で読み込む（画像の欄が無いカードでは何もしない）
 }
@@ -2940,23 +2978,27 @@ function openDetail(id){
 // キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない。norm で同じものも除く）。ボタンの data-v は元の値
 // カードタイプが「ゴッド」（GOD_CARD。召喚するゴッド・クリーチャーを選ぶカード）は、keywords に選べるクリーチャーの能力がまとめて入っているので、links に関係なく「キーワード能力：」の行を出さない（本文への埋め込みはほかのカードと同じ）
 // コスト・パワー・レアリティ（無ければ出さない。付随元のレアリティがあれば括弧で添える。rarLabel）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
-// img が true のときだけ、文明・タイプの行の下にカード画像の欄（cimgBoxHTML。別バージョンのタブ）を、コスト・パワー・レアリティの欄の上に今表示している版のフレーバー（ftNowHTML）を出す。渡すのは openDetail だけ（CF 版を除く）
+// img が true のときだけ、文明・タイプの行の下にカード画像の欄（cimgParts。別バージョンのタブ）を、コスト・パワー・レアリティの欄の上に今表示している版のフレーバー（ftNowHTML）を出す。渡すのは openDetail だけ（CF 版を除く）
 // 全版のフレーバーの一覧（flavorHTML）は img に関係なく本文の下に出す
-// top は文明・タイプの行の右端（✖︎ の下）に出す HTML（openDetail の報告ボタン。呼び出し側で esc 済みのもの）
-function cardBodyHTML(c, refs = false, links = false, img = false, top = ''){
+// top は文明・タイプの行の右端（✖︎ の下）に出す HTML（openDetail の報告ボタン。呼び出し側で esc 済みのもの）、tail は最後に足す HTML（openDetail の組・もう片面・別名・成績。esc 済みのもの）
+// 名前・読み・種族・文明とタイプの行・版のタブ（.dhead）は、シートをスクロールしても上に貼り付ける（sticky）。画像の欄があるときは、タブと画像を同じ #cimg に入れるため、
+// #cimg が .dhead から tail までを包む（sticky は親の箱の中でしか貼り付かないので、最後まで包む）。画像の欄が無いとき（大会・CF の正解カードなど）は包まず、.dhead はシートの直下
+// refs が true のときは、本文の下に同じカード扱い（sameBackHTML）と関連カード（relatedHTML。ツインパクトと、片面と同じ名前の単独のカード・コラボカードの相互リンク）を出す
+function cardBodyHTML(c, refs = false, links = false, img = false, top = '', tail = ''){
   const race = Array.isArray(c.race) ? c.race : [], kwHit = new Set();
   const link = (k, v, label) => links && v ? slinkHTML(k, v, label) : esc(label);
   const text = c.text ? (refs ? refTextHTML(c, links, kwHit) : nl(esc(c.text))) : '';  // 先に本文を作り、本文の中でリンクにしたキーワード能力（kwHit）を行から除く
   const kw = c.type === GOD_CARD ? [] : (Array.isArray(c.keywords) ? c.keywords : []).filter(k => !kwHit.has(k) && !kwHit.has(norm(k)));
-  return `${CLOSE_HTML}
+  const ci = img ? cimgParts(c) : null;
+  return `${CLOSE_HTML}${ci ? `<div class="dbody"${ci.attr}>` : ''}<div class="dhead">
     <h2>${esc(c.name)}</h2><p class="reading">${esc(c.reading)}</p>
     ${race.length ? `<p class="dcenter drace">${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
-    <div class="dcivrow${top ? ' hastop' : ''}"><p class="dcenter dciv">${pips(c.civ)}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>${top}</div>${img ? cimgBoxHTML(c) : ''}
+    <div class="dcivrow${top ? ' hastop' : ''}"><p class="dcenter dciv">${pips(c.civ)}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>${top}</div>${ci ? ci.tabs : ''}</div>${ci ? ci.pane : ''}
     ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k)).join('、')}</p>` : ''}
     ${img ? ftNowHTML(c) : ''}
     <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(costLabel(c.cost))}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)) : c.set.map(esc)).join('<br>') || '—'}</span></div></div>
-    ${c.text ? `<div class="textbox">${text}</div>` : ''}${refs ? sameBackHTML(c) : ''}
-    ${flavorHTML(c)}`;
+    ${c.text ? `<div class="textbox">${text}</div>` : ''}${refs ? sameBackHTML(c) + relatedHTML(c) : ''}
+    ${flavorHTML(c)}${tail}${ci ? '</div>' : ''}`;
 }
 // 弾ごとのフレーバー（flavors）が弾によって違えば、違うフレーバーごとの [フレーバー, 弾の名前の配列]（フレーバーの無い弾は入れない）。それ以外は null（flavor だけを使う）
 // 収録弾が1つで flavors が2つ以上（parseFlavors）なら、空でない違うフレーバーごとの [フレーバー, null]（見出しなし。最初に出てきた順）
@@ -3046,11 +3088,13 @@ function refIndex(){
   if(refIdx && refIdx.of === byId) return refIdx;  // byId は rebuildCore で作り直すので、変わっていれば作り直す
   const name = new Map(), alias = new Map(), add = (m, k, d) => { if(!k) return; const a = m.get(k); a ? a.push(d) : m.set(k, [d]); };
   const sameBack = new Map();  // 同じカード扱いの元のカードの名前（SAME_RE が取り出した名前そのまま）→ そのカードとして扱うコラボカード（sameBackHTML）
+  const sameN = new Map();  // 同じカード扱いの元のカードの名前の norm → そのカードとして扱うコラボカード（relatedHTML。自分の名前と同じものは除く）
   for(const d of cards){
     add(name, d._norm, d); for(const a of new Set(d.aliases.map(norm))) add(alias, a, d);  // 同じカードの別名の重なりは1回だけ
     const m = SAME_RE.exec(String(d.text ?? '')); if(m && m[1] !== d.name) add(sameBack, m[1], d);
+    const xn = m ? norm(m[1]) : ''; if(xn && xn !== d._norm) add(sameN, xn, d);
   }
-  return refIdx = {of:byId, name, alias, sameBack, raceRe:undefined, kwAll:undefined};
+  return refIdx = {of:byId, name, alias, sameBack, sameN, raceRe:undefined, kwAll:undefined};
 }
 // 種族の一部の語：単独の種族名ではないが、本文でよく種族の意味で使われる語（「コマンド」は〜・コマンド、「ドラゴン」は〜・ドラゴンなどの種族）。
 // 本文の中では種族名と同じ候補に入れて最長一致で探し（「エンジェル・コマンド」のように種族名全体が一致すればそちらが優先）、「種族に X を含む」で検索する。読み込み済みのカードの種族に含まれる語だけ
@@ -3139,10 +3183,30 @@ function refTextHTML(c, links = false, kwHit = null){
 }
 // 元のカード c の名前と完全一致する「（このカードは《X》として扱う）」を持つコラボカードへのリンク（本文の《》のリンクと同じ見た目・動き。同じ名前のカードは1つだけ）。無ければ空
 // 対応表は refIndex で読み込みごとに一度だけ作る。出すのは本文の《》をリンクにするとき（cardBodyHTML の refs）と同じ
+const sameBackList = c => { const list = refIndex().sameBack.get(c.name); if(!list) return []; const seen = new Set(); return list.filter(d => d !== c && !seen.has(d.name) && seen.add(d.name)); };
+// 同じカード扱い・関連カードの行に出すリンクは SAME_MAX 個まで（手で作った CSV で行が大きくなりすぎないように）。超えた分は出さず「ほか n 件」と添える
+const refLinksLine = (cls, head, links) => links.length ? `<p class="${cls}">${head}${links.slice(0, SAME_MAX).join('、')}${links.length > SAME_MAX ? `、ほか${esc(links.length - SAME_MAX)}件` : ''}</p>` : '';
 function sameBackHTML(c){
-  const list = refIndex().sameBack.get(c.name); if(!list) return '';
-  const seen = new Set(), ls = list.filter(d => d !== c && !seen.has(d.name) && seen.add(d.name));
-  return ls.length ? `<p class="sameback">同じカードとして扱う：${ls.map(d => `<button class="reflink" data-act="detail" data-id="${esc(d.id)}">《${esc(d.name)}》</button>`).join('、')}</p>` : '';
+  return refLinksLine('sameback', '同じカードとして扱う：', sameBackList(c).map(d => `<button class="reflink" data-act="detail" data-id="${esc(d.id)}">《${esc(d.name)}》</button>`));
+}
+// 関連カード（ツインパクトの相互リンク。sameBackHTML と同じ見た目・動きで、その下に1行）。対応表は refIndex（name・sameN）で読み込みごとに一度だけ作る。無ければ空
+// ・単独のカード：片面と同じ名前（norm）のツインパクトと、本文の「（このカードは《X》として扱う）」の X と同じ名前の面を持つツインパクト。押すと同じ名前の面の詳細を開き、
+//   名前は両面の名前（twinRowName。検索の一覧の行と同じ順）。同じツインパクトは1つだけ
+// ・ツインパクト（どちらの面から開いても同じ。ただし開いた面の「同じカードとして扱う」の行に出ているものは除く。面の順は twinFaces）：両面の名前それぞれと同じ名前の単独のカードと、その名前として扱うコラボカード。同じ名前のカードは1つだけ
+// 自分・もう片面・内包カードの組（_cg。grpnav のボタンと重なる）・sameBackHTML の行に出ている名前のカードは出さない
+function relatedHTML(c){
+  const ix = refIndex(), cg = c._cg || [], seen = new Set(sameBackList(c).map(d => d.name)), out = [];
+  const put = (d, key, label) => { if(d === c || d === c._twin || cg.includes(d) || seen.has(key)) return; seen.add(key); out.push(`<button class="reflink" data-act="detail" data-id="${esc(d.id)}">《${esc(label)}》</button>`); };
+  if(c._twin){
+    for(const f of twinFaces(c)){
+      for(const d of ix.name.get(f._norm) || []) if(!d._twin) put(d, d.name, d.name);
+      for(const d of ix.sameN.get(f._norm) || []) if(!d._twin) put(d, d.name, d.name);
+    }
+  } else {
+    const m = SAME_RE.exec(String(c.text ?? '')), xn = m ? norm(m[1]) : '';
+    for(const n of xn && xn !== c._norm ? [c._norm, xn] : [c._norm]) for(const f of ix.name.get(n) || []) if(f._twin) put(f, ' twin' + f._grp, twinRowName(f));
+  }
+  return refLinksLine('related', '関連カード：', out);
 }
 // label はダイアログの名前（aria-label。報告のポップアップでも使う）
 function showSheet(html, label = 'カード詳細'){
@@ -3150,9 +3214,22 @@ function showSheet(html, label = 'カード詳細'){
   $('#sheet-body').innerHTML = html;
   $('#sheet').hidden = false;
   $('#sheet-body').scrollTop = 0;
+  dheadFit();
   $('#sheet .close').focus({preventScroll:true});
 }
 function closeDetail(){ $('#sheet').hidden = true; }
+// カード詳細の上の固定する部分（.dhead）が、シートの高さの半分を超えるとき（とても長い名前・読みなど）は貼り付けない（.loose。ふつうにスクロールする）。
+// 開いたとき（showSheet）と、画面の大きさが変わったとき（向きの変更など）に測る。閉じているときは何もしない
+// シートの scroll-padding-top を貼り付けた部分の高さにする（キーボードでフォーカスしたリンクが下に隠れないように）。貼り付けないとき・カード詳細でない（報告のポップアップなど）ときは 0
+function dheadFit(){
+  const b = $('#sheet-body'), h = $('#sheet-body .dhead'); if($('#sheet').hidden) return;
+  b.style.scrollPaddingTop = '0px';
+  if(!h) return;
+  h.classList.remove('loose');
+  if(h.offsetHeight > b.clientHeight / 2) h.classList.add('loose');
+  else b.style.scrollPaddingTop = `${h.offsetHeight}px`;
+}
+addEventListener('resize', dheadFit);
 
 /* ===== データ画面 ===== */
 /* ===== 更新履歴（データタブの下の折りたたみ details#updates。テスト版の利用者向け） =====
@@ -3165,7 +3242,10 @@ const UPDATES = [
     'カード詳細のカード名・読み・種族を中央に並べ、文明は色の円だけにし、報告ボタンを文明の行の右端に移しました',
     'カード詳細で、いま表示しているバージョンのフレーバーテキストをコスト・パワーの上に出すようにしました（長いものは▼で全文表示）',
     'カードリストの並べ替えで、文明とコストのボタンを左端の列にまとめました',
-    '公式データにまだ無いカード「宇宙 タコチュ」を仮に追加しました']},
+    '公式データにまだ無いカード「宇宙 タコチュ」を仮に追加しました',
+    'カード詳細のカード名・種族・文明の行・バージョンのタブを、下へスクロールしても上に残るようにしました',
+    'ツインパクトと、同じ名前の単独のカードやコラボカードを、カード詳細の「関連カード」から行き来できるようにしました',
+    'カードリストのカード名の検索で、同じカードとして扱うカード（例：ボーンおどり・チャージャーとさんばか・チャージャー）がどちらの名前でも出るようにしました']},
   {d:'2026-12-20', items:[
     'イラスト当てのぼかし・モザイクを、段ごとに0.7倍ずつ弱まる7段にし、段階が変わる間隔の既定を8秒にして約1分弱でくっきりするようにしました',
     'カード詳細の画像を中央に置き、収録弾を弾ごとに改行して表示するようにしました',
