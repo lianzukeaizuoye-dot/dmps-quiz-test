@@ -248,7 +248,7 @@ ul.ssug li.grp button{color:var(--primary);font-weight:700}
 .sciv:focus-visible{outline:3px solid var(--primary);outline-offset:4px}
 .sciv.sciv-zero{background:#fff;color:#222;border-color:#888}
 .sciv.sciv-multi{background:conic-gradient(var(--c-fire),var(--c-light),var(--c-nature),var(--c-water),var(--c-dark),var(--c-fire));text-shadow:0 0 2px #000,0 0 2px #000}
-/* 検索結果の一覧の見出しの行（コスト・文明・名前・パワー。SORT_HEAD）は、押すとその列で並び替えるボタン（見出しの文字の見た目のまま、点線の下線で押せることを示す） */
+/* 検索結果の一覧の見出しの行（文明・コスト・名前・パワー。SORT_HEAD）は、押すとその列で並び替えるボタン（見出しの文字の見た目のまま、点線の下線で押せることを示す） */
 .cardhead button{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;white-space:nowrap;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 .cardhead button.on{color:var(--ink);text-decoration-style:solid}
 .cardhead button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
@@ -294,10 +294,10 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 #results .costcol .rar.sub{font-size:9px;letter-spacing:-.03em;white-space:nowrap;overflow-wrap:normal}
 #results .cardrow .pw{min-width:0;overflow-wrap:anywhere}
 /* 一覧の見出しの行。画面の上のヘッダー（header.top）のすぐ下に固定する。--top-h はヘッダーの高さで、ResizeObserver がヘッダーの大きさが変わるたびに入れる（setTopH） */
-.cardhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--top-h,0px));z-index:3;padding-top:6px;padding-bottom:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px 12px 0 0;font-size:11px;font-weight:700;color:var(--sub);line-height:1.4;white-space:nowrap;letter-spacing:-.02em}
+.cardhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--top-h,0px));z-index:3;padding-top:6px;padding-bottom:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px 12px 0 0;font-size:11px;font-weight:700;color:var(--sub);line-height:1.4;white-space:nowrap;letter-spacing:-.02em;align-items:center}
 .cardhead span:first-child{text-align:center}
-/* 見出しの2つ目の列は、文明の並び替えのボタン（コストの近く）と名前のボタンを横に並べる */
-.cardhead .cn{display:flex;gap:10px;min-width:0}
+/* 見出しの左端の列（コストのバッジの列）は、文明とコストの並び替えのボタンを縦に並べる（列幅 34px に収まらないので左右に少しはみ出させる）。2つ目の列は名前だけ */
+.cardhead .cc{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 -8px}
 .cardhead span:last-child{text-align:right}
 .cardhead + ul.cardlist{border-top:0;border-radius:0 0 12px 12px}
 .costbadge{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--surface2);font-family:'Dela Gothic One',sans-serif;font-size:15px}
@@ -311,17 +311,38 @@ ul.cardlist li + li{border-top:1px solid var(--line)}
 /* sheet */
 .sheet-wrap{position:fixed;inset:0;z-index:20;background:rgba(10,14,30,.5);display:flex;align-items:flex-end;justify-content:center}
 .sheet-wrap[hidden]{display:none}
-.sheet{background:var(--bg);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(24px + env(safe-area-inset-bottom,0px))}
-.sheet .close{float:right}
-.sheet h2{font-size:22px;margin-right:60px}
-.sheet .reading{color:var(--sub);font-size:14px;margin-bottom:10px}
+/* 高さは dvh（iOS Safari で URL バーが出ている間もシートの上端が隠れない。dvh の無いブラウザは前の vh を使う）。中のスクロールを後ろのページに伝えない */
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;border-radius:18px 18px 0 0;padding:18px 18px calc(24px + env(safe-area-inset-bottom,0px))}
+/* 閉じるボタン（✖︎）は右上の丸いボタンで、シートをスクロールしても上に貼り付ける（.dtop は高さ 0 にして、下の見出しを押し下げない） */
+.dtop{position:sticky;top:0;z-index:2;height:0;display:flex;justify-content:space-between;align-items:flex-start;margin:-6px -6px 0}
+.dtop .btn{min-height:40px;height:40px}
+.sheet .close{width:40px;min-width:40px;padding:0;border-radius:50%;font-size:18px;line-height:1;margin-left:auto}
+.sheet h2{font-size:22px;margin:0 40px;text-align:center}
+.sheet .reading{color:var(--sub);font-size:14px;margin-bottom:8px;text-align:center}
+/* カード詳細の名前・読みの下の種族と、文明（丸印）・カードタイプの行は中央。報告ボタンは文明・タイプの行の右端（✖︎ の下） */
+.dcenter{text-align:center}
+.drace{margin:-4px 0 6px;font-weight:700}
+.dciv{margin:0}
+.dcivrow{position:relative;margin:0 0 10px;min-height:36px;display:flex;align-items:center;justify-content:center}
+.dcivrow.hastop{padding:0 64px}  /* 右端に報告ボタンがあるときだけ、中央の文明・タイプがボタンに重ならないように左右をあける */
+.dcivrow [data-act=fb-card]{position:absolute;right:-6px;top:50%;transform:translateY(-50%);min-height:34px;height:34px;padding:0 12px;font-size:13px}
+/* 今表示している版のフレーバー（ftNowHTML）。長いときは3行で切り、下に向けて薄くして、▼ で全文。3行に収まるとき（.short）は ▼ を出さず、薄くもしない。
+   切るのは枠（.ftbody。余白あり）の中の .fttext（余白なし）で、-webkit-line-clamp を使う（高さを「行の高さ×3」で決めると、字体で行の高さが変わったときに
+   4行目の頭が見える。余白のある要素を切ると、下の余白に4行目が見える） */
+.ftnow{text-align:center;margin:0 0 4px}
+.ftnow .fttext{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,rgba(0,0,0,.35));mask-image:linear-gradient(#000 55%,rgba(0,0,0,.35))}
+.ftnow.open .fttext,.ftnow.short .fttext{display:block;-webkit-line-clamp:none;-webkit-mask-image:none;mask-image:none}
+.ftmore{display:block;margin:2px auto 0;background:none;border:0;color:var(--sub);font-size:14px;padding:4px 16px;cursor:pointer}
+.ftnow.short .ftmore{display:none}
+.ftnow.open .ftmore{transform:rotate(180deg)}
 .statsgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
 .statsgrid div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center}
 .statsgrid .k{display:block;font-size:11.5px;color:var(--sub);font-weight:700}
 .statsgrid .v{font-weight:700;font-size:16px;overflow-wrap:anywhere}
 .statsgrid .wide{grid-column:1/-1}  /* 収録弾はコスト・パワー・レアリティの下の行で横幅いっぱい */
-.textbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
-.textbox.ft{font-style:italic;color:var(--sub)}
+/* 今の版のフレーバー（.ftnow .ftbody）は .textbox.ft と同じ見た目（class は付けない。.textbox・.textbox.ft は本文と全版のフレーバーの一覧だけにする） */
+.textbox,.ftnow .ftbody{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:15px}
+.textbox.ft,.ftnow .ftbody{font-style:italic;color:var(--sub)}
 .textbox.ft .ftset{display:block;font-style:normal;font-size:12px}
 /* カード詳細のカード画像（画像 Worker から取った Blob URL）。読み込み中・失敗は画像と同じ縦横比（360:504）の枠に出す（レイアウトが跳ねないように）。
    別バージョンがあれば画像の上にタブ（横スクロールする1行） */
@@ -892,15 +913,22 @@ function prepCard(r){
   return c;
 }
 /* 弾ごとのフレーバー（convert_to_csv.py の flavors 列。set と同じ順・同じ数の、JSON の文字列の配列。再録でフレーバーが弾ごとに違うカードだけにある）。
-   外部入力なので確かめる：JSON として読めて、配列で、長さが set の数と同じで、要素がすべて FLAVOR_MAX 文字までの文字列。どれかが違えば null（flavor だけを使う）。無い列も null
+   収録弾が1つだけのカードは、2つ以上 FLAVORS_ONE_MAX 個までのフレーバーを入れてよい（同じ弾で複数のフレーバーを持つカード。手で書いたカード（manual_cards.csv）など）。
+   このときは、どのフレーバーもその1つの弾のフレーバーとして扱う（flavorSet。詳細では見出しなしで全部、フレーバーの問題・検索ではどれも使う）
+   外部入力なので確かめる：JSON として読めて、配列で、長さが set の数と同じ（flavorsLenOk）で、要素がすべて FLAVOR_MAX 文字までの文字列。どれかが違えば null（flavor だけを使う）。無い列も null
    要素は flavor と同じく「\n」を改行にして前後の空白を除く */
 // FLAVOR_MAX は参加者に送るフレーバーの上限（cleanCard）と同じ。FLAVORS_RAW_MAX は参加者に渡すカードデータの1つの値の上限（DATA_MAX_FIELD）と同じ（渡したデータが元と同じになるように）
-const FLAVOR_MAX = 1000, FLAVORS_RAW_MAX = 10000;
+// FLAVORS_ONE_MAX は参加者に送る収録弾の数の上限（cleanCard の set）と同じ
+const FLAVOR_MAX = 1000, FLAVORS_RAW_MAX = 10000, FLAVORS_ONE_MAX = 30;
+// flavors の長さ len が、収録弾の数 n のカードで使えるか（n と同じ。n が1なら2〜FLAVORS_ONE_MAX も可）
+const flavorsLenOk = (len, n) => len === n || (n === 1 && len >= 2 && len <= FLAVORS_ONE_MAX);
+// flavors の i 番目のフレーバーの弾（収録弾が1つなら、どのフレーバーもその弾）
+const flavorSet = (c, i) => c.set.length === 1 ? c.set[0] : c.set[i];
 function parseFlavors(v, n){
   const s = String(v ?? '').trim();
   if(!s || !n || s.length > FLAVORS_RAW_MAX) return null;
   let a; try{ a = JSON.parse(s); }catch(e){ return null; }
-  if(!Array.isArray(a) || a.length !== n || !a.every(x => typeof x === 'string' && x.length <= FLAVOR_MAX)) return null;
+  if(!Array.isArray(a) || !flavorsLenOk(a.length, n) || !a.every(x => typeof x === 'string' && x.length <= FLAVOR_MAX)) return null;
   return a.map(x => x.replace(/\\n/g, '\n').trim());
 }
 // _keys は答えとの照合に使う緩いキー（mkey）、_skeys は同じ文字列の今の norm（緩いキーで別のカードと重なったときの見分け用）、_norm・_mkey は名前の norm・mkey
@@ -1137,7 +1165,7 @@ const FIELD = {
 };
 // フレーバーの問題に使えるフレーバー（空と重複を除く。検索の照合（runSearch）でも S なしで使う）。弾ごとのフレーバー（flavors）があれば、S（出題範囲の収録弾の Set。null ならすべての弾）に入る弾のものだけ。無ければ flavor。
 // 版ごとのフレーバー（vflavors。[弾名, フレーバー] の配列。prepCardUI の parseVflavors）があれば、弾名が S に入る（S が null ならすべて）版のフレーバーも足す
-const ftAll = (c, S = null) => [...new Set([...(c.flavors ? c.flavors.filter((f, i) => f && (!S || S.has(c.set[i]))) : c.flavor ? [c.flavor] : []),
+const ftAll = (c, S = null) => [...new Set([...(c.flavors ? c.flavors.filter((f, i) => f && (!S || S.has(flavorSet(c, i)))) : c.flavor ? [c.flavor] : []),
   ...(Array.isArray(c.vflavors) ? c.vflavors.filter(([s, f]) => f && (!S || S.has(s))).map(x => x[1]) : [])])];
 // フレーバーの比べ方（名前を伏せて norm）。rebuildCore の FMT_KEY.ft で作った値（_ftk）を使い回す
 const ftKey = (c, f) => { const k = c._ftk && c._ftk.get(f); return k !== undefined ? k : norm(ftMask(f, c)); };
@@ -2596,12 +2624,12 @@ const groupRows = list => { const seen = new Set(), out = []; for(const c of lis
 const setTopH = () => { const h = $('header.top'); document.documentElement.style.setProperty('--top-h', (h ? h.offsetHeight : 0) + 'px'); };
 { const h = $('header.top'); if(h && typeof ResizeObserver === 'function') new ResizeObserver(setTopH).observe(h); else window.addEventListener('resize', setTopH); setTopH(); }
 // 一覧の見出しの行。各列の名前は並び替えのボタン（case 'ssort'）。押されている列に向きの印（↑ 小さい順・あいうえお順など／↓ その逆。パワーは最初は ↓ の高い順）
-// 見出しの列は SORT_HEAD（コスト｜文明・名前｜パワー）。一覧の行に文明の列が無いので、文明のボタンは名前の列の左（コストの近く）に置く
-const SORT_HEAD = [['cost'], ['civ', 'name'], ['power']];
+// 見出しの列は SORT_HEAD（文明・コスト｜名前｜パワー）。一覧の行に文明の列が無い（文明はコストのバッジの色）ので、文明のボタンはコストのボタンの上（左端の列に縦に並べる。.cc）に置く
+const SORT_HEAD = [['civ', 'cost'], ['name'], ['power']];
 function cardheadHTML(){
   const btn = k => { const l = SORTS[k][0], on = search.sort === k, down = (k === 'power') !== (search.sortRev === true);
     return `<button type="button" class="${on ? 'on' : ''}" data-act="ssort" data-v="${k}" aria-pressed="${on}" title="${l}順に並べる（押すたびに 順 → 逆順 → 収録弾順）">${l}${on ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span><span class="visually-hidden">${down ? '（降順）' : '（昇順）'}</span>` : ''}</button>`; };
-  return `<div class="cardhead">${SORT_HEAD.map(ks => `<span${ks.length > 1 ? ' class="cn"' : ''}>${ks.map(btn).join('')}</span>`).join('')}</div>`;
+  return `<div class="cardhead">${SORT_HEAD.map(ks => `<span${ks.length > 1 ? ' class="cc"' : ''}>${ks.map(btn).join('')}</span>`).join('')}</div>`;
 }
 function updateResults(){
   const box = $('#results'); if(!box) return;
@@ -2677,13 +2705,15 @@ function cimgPaint(id, o){
   if(o.retry){ const b = document.createElement('button'); b.className = 'btn'; b.dataset.act = 'cimg'; b.dataset.id = id; b.textContent = 'もう一度読み込む'; ph.appendChild(b); }
   pane.appendChild(ph);
 }
-// タブの切り替え（開いている詳細のカードのバージョンだけ。showSheet を呼ばずにタブと画像の欄だけを書き換える）
+// タブの切り替え（開いている詳細のカードのバージョンだけ。showSheet を呼ばずにタブと画像の欄・今の版のフレーバー（ftNowHTML）だけを書き換える）
 function cimgTab(v){
   const id = String(v ?? ''), box = $('#cimg');
   if(!box || $('#sheet').hidden || box.dataset.id === id || !cimgVers(byId.get(box.dataset.card)).some(x => x[0] === id)) return;
   box.dataset.id = id;
   box.querySelectorAll('[role=tab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.id === id)); b.tabIndex = b.dataset.id === id ? 0 : -1; });
   const pane = $('#cimg-pane'); if(pane) pane.setAttribute('aria-labelledby', `cimgtab-${id}`);
+  const w = $('#ftnow'), f = ftNowText(byId.get(box.dataset.card), id);  // 今の版のフレーバーもその版の文にする（空なら欄を隠す）
+  if(w){ w.hidden = !f; $('#ftnow-body').innerHTML = nl(esc(f)); ftNowFit(); }
   cardImgShow(id);
 }
 // タブの上の ←→・Home・End で隣・端のタブへ移り、そのタブを選ぶ（roving tabindex。選んでいないタブは tabindex="-1"）。扱ったら true
@@ -2881,6 +2911,8 @@ async function imgAnswer(q, val){
 }
 
 /* ===== カード詳細 ===== */
+// シートの閉じるボタン（✖︎。カード詳細 cardBodyHTML・報告のポップアップ fbOpen で共通。showSheet が開いたときに .close にフォーカスする）
+const CLOSE_HTML = '<div class="dtop"><button class="btn close" data-act="close" aria-label="閉じる">✖︎</button></div>';
 function openDetail(id){
   const c = byId.get(id); if(!c) return;
   const s = stats.cards[c.id] || {r:0, w:0};
@@ -2889,11 +2921,13 @@ function openDetail(id){
   const grp = g && !(g.length === 2 && g.includes(c._twin)) ? `<div class="grpnav"><p class="note" style="margin-bottom:6px">まとめて表示するカード（${esc(g.length)}枚）</p><div class="row">${g.map(x => x === c
     ? `<button class="btn" disabled aria-current="true">${esc(x.name)}</button>`
     : `<button class="btn" data-act="detail" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div></div>` : '';
-  showSheet(`${cardBodyHTML(c, !CF_API, !CF_API && tab === 'search', !CF_API)}
+  // カードリスト（検索タブ）のカード詳細だけに報告ボタンを出す（文明・タイプの行の右端。cardBodyHTML の top）
+  const fb = FB_ON && tab === 'search' ? `<button class="btn" data-act="fb-card" data-id="${esc(c.id)}">報告</button>` : '';
+  showSheet(`${cardBodyHTML(c, !CF_API, !CF_API && tab === 'search', !CF_API, fb)}
     ${grp || (twin ? `<p><button class="btn" data-act="detail" data-id="${esc(twin.id)}">もう片面「${esc(twin.name)}」を見る</button></p>` : '')}
     ${c.aliases.length ? `<p class="note">別名：${esc(c.aliases.join('、'))}</p>` : ''}
-    <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>
-    ${FB_ON && tab === 'search' ? `<p><button class="btn" data-act="fb-card" data-id="${esc(c.id)}">報告</button></p>` : ''}`);  // カードリスト（検索タブ）のカード詳細だけに報告ボタンを出す
+    <p class="note">クイズの成績：正解${s.r}回、ミス${s.w}回</p>`);
+  ftNowFit();  // 今の版のフレーバーが3行に収まるか（収まれば ▼ を出さない）
   if(!CF_API) cardImgShow(c.id);  // カード画像（代表）を自動で読み込む（画像の欄が無いカードでは何もしない）
 }
 // カードの公開情報の表示（一人用の詳細 openDetail、大会の参加者が受け取った正解カード playerCardDetail、CF 版の正解カード cf-card・cf-hcard で共通。値はすべて esc する）
@@ -2901,27 +2935,36 @@ function openDetail(id){
 // refs が true のときだけ、本文の《》をリンクにする（refTextHTML）。refs を渡すのは openDetail だけ（CF 版を除く）。主催者の「カードを見る」も openDetail を通るのでリンクが出る
 // 大会の参加者・CF 版の正解カードはこの端末のカードではないので出さない
 // links が true のときだけ、キーワード能力・種族・カードタイプ・収録弾（弾ごと）を、ほかの条件をクリアしてその条件1つで検索するボタン（slink）にする。渡すのは検索タブから開いた openDetail だけ（CF 版を除く）
+// 閉じるボタン（✖︎）は右上に貼り付け（.dtop）、名前・読み・種族（名前・読みの下。「種族：」は付けない）・文明（丸印だけ。pips）とカードタイプの行は中央に出す
 // links が true のときは、種族は注釈（raceLabel）なしの元の名前で出し、本文（refs も true のとき）に現れるキーワード能力・種族名・カードタイプ名も本文の中の slink にする（refTextHTML）
 // キーワード能力（keywords。無ければ出さない）は1行で出す。links が true のときは、本文の中でリンクにできなかったものだけ（すべてリンクにできたら行を出さない。norm で同じものも除く）。ボタンの data-v は元の値
 // カードタイプが「ゴッド」（GOD_CARD。召喚するゴッド・クリーチャーを選ぶカード）は、keywords に選べるクリーチャーの能力がまとめて入っているので、links に関係なく「キーワード能力：」の行を出さない（本文への埋め込みはほかのカードと同じ）
 // コスト・パワー・レアリティ（無ければ出さない。付随元のレアリティがあれば括弧で添える。rarLabel）を1行に並べ、収録弾はその下の行で横幅いっぱい（.statsgrid .wide）
-// img が true のときだけ、文明・タイプの行の下にカード画像の欄（cimgBoxHTML。別バージョンのタブ）を出す。渡すのは openDetail だけ（CF 版を除く）
-function cardBodyHTML(c, refs = false, links = false, img = false){
+// img が true のときだけ、文明・タイプの行の下にカード画像の欄（cimgBoxHTML。別バージョンのタブ）を、コスト・パワー・レアリティの欄の上に今表示している版のフレーバー（ftNowHTML）を出す。渡すのは openDetail だけ（CF 版を除く）
+// 全版のフレーバーの一覧（flavorHTML）は img に関係なく本文の下に出す
+// top は文明・タイプの行の右端（✖︎ の下）に出す HTML（openDetail の報告ボタン。呼び出し側で esc 済みのもの）
+function cardBodyHTML(c, refs = false, links = false, img = false, top = ''){
   const race = Array.isArray(c.race) ? c.race : [], kwHit = new Set();
   const link = (k, v, label) => links && v ? slinkHTML(k, v, label) : esc(label);
   const text = c.text ? (refs ? refTextHTML(c, links, kwHit) : nl(esc(c.text))) : '';  // 先に本文を作り、本文の中でリンクにしたキーワード能力（kwHit）を行から除く
   const kw = c.type === GOD_CARD ? [] : (Array.isArray(c.keywords) ? c.keywords : []).filter(k => !kwHit.has(k) && !kwHit.has(norm(k)));
-  return `<button class="btn close" data-act="close">閉じる</button>
+  return `${CLOSE_HTML}
     <h2>${esc(c.name)}</h2><p class="reading">${esc(c.reading)}</p>
-    <p>${pips(c.civ)} ${esc(c.civ.join('/'))}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>${img ? cimgBoxHTML(c) : ''}
-    ${race.length ? `<p style="margin-top:-6px">種族：${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
+    ${race.length ? `<p class="dcenter drace">${race.map(r => link('race', r, links ? r : raceLabel(r))).join('／')}</p>` : ''}
+    <div class="dcivrow${top ? ' hastop' : ''}"><p class="dcenter dciv">${pips(c.civ)}　<span style="color:var(--sub)">${link('type', c.type, c.type)}</span></p>${top}</div>${img ? cimgBoxHTML(c) : ''}
     ${kw.length ? `<p style="margin-top:-6px">キーワード能力：${kw.map(k => link('kw', k, k)).join('、')}</p>` : ''}
+    ${img ? ftNowHTML(c) : ''}
     <div class="statsgrid"><div><span class="k">コスト</span><span class="v">${esc(costLabel(c.cost))}</span></div><div><span class="k">パワー</span><span class="v">${c.power == null || c.power === '' ? '—' : esc(c.power)}</span></div>${c.rarity !== undefined ? `<div><span class="k">レアリティ</span><span class="v">${esc(rarLabel(c)) || '—'}</span></div>` : ''}<div class="wide"><span class="k">収録弾</span><span class="v">${(links ? c.set.map(s => link('set', s, s)) : c.set.map(esc)).join('<br>') || '—'}</span></div></div>
     ${c.text ? `<div class="textbox">${text}</div>` : ''}${refs ? sameBackHTML(c) : ''}
     ${flavorHTML(c)}`;
 }
 // 弾ごとのフレーバー（flavors）が弾によって違えば、違うフレーバーごとの [フレーバー, 弾の名前の配列]（フレーバーの無い弾は入れない）。それ以外は null（flavor だけを使う）
+// 収録弾が1つで flavors が2つ以上（parseFlavors）なら、空でない違うフレーバーごとの [フレーバー, null]（見出しなし。最初に出てきた順）
 function flavorGroups(c){
+  if(Array.isArray(c.flavors) && Array.isArray(c.set) && c.set.length === 1 && c.flavors.length >= 2){
+    const l = [...new Set(c.flavors.filter(Boolean))];
+    return l.length > 1 ? l.map(f => [f, null]) : null;
+  }
   const fl = Array.isArray(c.flavors) && Array.isArray(c.set) && c.flavors.length === c.set.length && new Set(c.flavors).size > 1 ? c.flavors : null;
   if(!fl) return null;
   const by = new Map();
@@ -2947,6 +2990,32 @@ function flavorList(c){
 // フレーバーの表示（flavorList。見出しは .ftset）
 function flavorHTML(c){
   return flavorList(c).map(([f, h]) => `<div class="textbox ft">${h ? `<span class="ftset">${esc(h.join('・'))}</span>` : ''}${nl(esc(f))}</div>`).join('');
+}
+// 版 vid（画像のタブの id）のフレーバー。版ごとのフレーバー（vflavors。versions と同じ位置の要素）があればその文（空なら ''）、無ければ flavor
+function ftNowText(c, vid){
+  if(c && Array.isArray(c.vflavors) && Array.isArray(c.versions) && c.vflavors.length === c.versions.length){
+    const i = c.versions.findIndex(v => v[0] === vid); if(i >= 0) return c.vflavors[i][1] || '';
+  }
+  return c && c.flavor || '';
+}
+// 今表示している版（画像の欄の最初のタブ）のフレーバーの欄（cardBodyHTML の img のときだけ）。空なら欄を隠す。▼（data-act="ftmore"）で全文と3行を切り替える。
+// 3行に収まるかは表示してから ftNowFit で測る。タブを切り替えたら cimgTab が中身を差し替える
+function ftNowHTML(c){
+  const vs = cimgVers(c), f = ftNowText(c, vs.length ? vs[0][0] : c.id);
+  return `<div class="ftnow" id="ftnow"${f ? '' : ' hidden'}><div class="ftbody"><div class="fttext" id="ftnow-body">${nl(esc(f))}</div></div><button type="button" class="ftmore" data-act="ftmore" aria-controls="ftnow-body" aria-expanded="false" aria-label="フレーバーを全文表示">▼</button></div>`;
+}
+// 今の版のフレーバーの欄を3行に戻し、3行に収まれば .short（▼ を出さず、薄くしない）
+function ftNowFit(){
+  const w = $('#ftnow'); if(!w) return;
+  w.classList.remove('open', 'short');
+  w.querySelector('.ftmore').setAttribute('aria-expanded', 'false');
+  const b = w.querySelector('.fttext');
+  if(b.scrollHeight <= b.clientHeight + 1) w.classList.add('short');
+}
+// ▼・▲：今の版のフレーバーの全文と3行を切り替える
+function ftNowToggle(){
+  const w = $('#ftnow'); if(!w) return;
+  w.querySelector('.ftmore').setAttribute('aria-expanded', String(w.classList.toggle('open')));
 }
 // カード詳細の本文（読み込み済みのカード c）。《X》の X が読み込み済みのカードの名前（norm で一致。NAME_SET・maskName と同じ）なら、そのカードの詳細を開くボタン
 // （名前で見つからなければ別名でも探す。同じ名前のカードが複数なら pickFace と同じく単独のカードを先に選ぶ）。自分の名前（同じ名前のカード・別名を含む）はリンクにしない
@@ -3091,6 +3160,12 @@ function closeDetail(){ $('#sheet').hidden = true; }
    新しい順に並べる。d は日付、items は1項目を短い一文（末尾の「。」なし）で、プレイヤーに分かる言葉で書く。
    固定文だが表示は esc を通す。本番（当面はテスト版だけ。判定は FB_ON と同じ siteOf）と CF 版（データタブが無い）では出さない */
 const UPDATES = [
+  {d:'2026-12-22', items:[
+    'カード詳細の閉じるボタンを右上の✖︎にし、下へスクロールしても上に残るようにしました（iPhone で上まで戻れず閉じられないことがある問題の対策も入れました）',
+    'カード詳細のカード名・読み・種族を中央に並べ、文明は色の円だけにし、報告ボタンを文明の行の右端に移しました',
+    'カード詳細で、いま表示しているバージョンのフレーバーテキストをコスト・パワーの上に出すようにしました（長いものは▼で全文表示）',
+    'カードリストの並べ替えで、文明とコストのボタンを左端の列にまとめました',
+    '公式データにまだ無いカード「宇宙 タコチュ」を仮に追加しました']},
   {d:'2026-12-20', items:[
     'イラスト当てのぼかし・モザイクを、段ごとに0.7倍ずつ弱まる7段にし、段階が変わる間隔の既定を8秒にして約1分弱でくっきりするようにしました',
     'カード詳細の画像を中央に置き、収録弾を弾ごとに改行して表示するようにしました',
@@ -3375,8 +3450,8 @@ function updNext(sel, rem){
 /* 正解発表で送る全員分の結果と正解カードの公開情報。主催者は送る前に、参加者は受け取ったあとに同じ関数で型と長さをそろえる */
 const strList = (a, n, len) => Array.isArray(a) ? a.slice(0, n).map(v => str(v, len)) : [];
 const cleanResult = r => ({name:nameStr(r.name), g:str(r.g, 4), pts:fin(r.pts), input:str(r.input, MAX_ANSWER), msg:str(r.msg, 200), me:r.me === true});
-// 弾ごとのフレーバー（flavors）は、set と同じ数（収録弾は30まで）で、要素がすべて FLAVOR_MAX 文字までの文字列のときだけ。それ以外・無いときは null（flavor だけを表示する）
-const cleanFlavors = (a, set) => Array.isArray(a) && Array.isArray(set) && set.length && set.length <= 30 && a.length === set.length && a.every(x => typeof x === 'string' && x.length <= FLAVOR_MAX) ? a.slice() : null;
+// 弾ごとのフレーバー（flavors）は、set と同じ数（収録弾は30まで。収録弾が1つなら2〜FLAVORS_ONE_MAX 個も可。flavorsLenOk）で、要素がすべて FLAVOR_MAX 文字までの文字列のときだけ。それ以外・無いときは null（flavor だけを表示する）
+const cleanFlavors = (a, set) => Array.isArray(a) && Array.isArray(set) && set.length && set.length <= 30 && flavorsLenOk(a.length, set.length) && a.every(x => typeof x === 'string' && x.length <= FLAVOR_MAX) ? a.slice() : null;
 const cleanCard = c => isObj(c) ? {
   name:str(c.name, 200), reading:str(c.reading, 200), type:str(c.type, 50), civ:strList(c.civ, 8, 20), cost:str(c.cost, 10), power:str(c.power, 10),
   race:strList(c.race, 8, 50), text:str(c.text, 2000), flavor:str(c.flavor, 1000), set:strList(c.set, 30, 100),  // 種族は主催者が注釈（raceLabel。RACE_LABEL_MAX 文字まで）を付けて送る
@@ -6392,9 +6467,9 @@ let fbCur = null;  // 開いている報告：{origin, mode, conditions, questio
 function fbOpen(d, origin){
   fbCur = {origin, mode:cpCut(d.mode, FB_MODE_MAX), conditions:cpCut(d.conditions, FB_COND_MAX), question:cpCut(d.question, FB_Q_MAX), need:origin === 'solo', busy:false, sent:false};
   const card = origin === 'card', title = card ? 'カードの情報を報告' : '問題を報告';
-  showSheet(`<button class="btn close" data-act="close">閉じる</button>
+  showSheet(`${CLOSE_HTML}
     <h2>${title}</h2>
-    <p class="note" style="margin-top:0">個人情報（名前や連絡先）は書かないでください。送った内容は最長1年保存します。IP アドレスは保存しません。</p>
+    <p class="note" style="margin-top:12px">個人情報（名前や連絡先）は書かないでください。送った内容は最長1年保存します。IP アドレスは保存しません。</p>
     ${card ? '' : '<h3>出題条件</h3>'}<pre class="fbtext">${esc(fbCur.conditions)}</pre>
     <p><button class="btn" data-act="fb-copy" data-k="cond">${card ? 'コピー' : '出題条件をコピー'}</button></p>
     <h3>${card ? 'カードの情報' : '問題文'}</h3><pre class="fbtext">${esc(fbCur.question)}</pre>
@@ -6653,6 +6728,7 @@ document.addEventListener('click', e => {
     case 'cimg-tab': cimgTab(t.dataset.id); break;  // カード詳細の画像のバージョンのタブ
     case 'detail': openDetail(t.dataset.id); break;
     case 'close': closeDetail(); break;
+    case 'ftmore': ftNowToggle(); break;
     case 'sciv': if(!SCIVS.includes(v)) break; toggle(search.civs, v); search.limit = 100; render(); break;
     case 'scivmode': search.civMode = v; render(); break;
     case 'smulti': search.multi = !search.multi; search.limit = 100; render(); break;
